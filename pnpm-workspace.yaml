@@ -1,0 +1,16 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "services/*"
+
+allowBuilds:
+  electron: true
+  electron-winstaller: true
+  esbuild: true
+  "@google/genai": false
+  "@parcel/watcher": false
+  koffi: false
+  protobufjs: false
+
+minimumReleaseAgeExclude:
+  - "@earendil-works/*"
