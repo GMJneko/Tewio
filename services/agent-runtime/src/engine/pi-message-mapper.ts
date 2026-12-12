@@ -1,0 +1,133 @@
+import type { AssistantMessage, ToolResultMessage, Usage, UserMessage } from '@earendil-works/pi-ai'
+import type { SessionEntry } from '@earendil-works/pi-coding-agent'
+import type {
+    SessionMessage,
+    SessionMessageAssistantPart,
+    SessionMessageToolPart,
+    TokenUsage
+} from '@tewio/protocol'
+import type { StoredSessionEntry } from '../storage/session-store.ts'
+
+export function extractUserText(content: UserMessage['content']): string {
+    if (typeof content === 'string') return content
+    return content
+        .map((part) => (part.type === 'text' ? part.text : `[image: ${part.mimeType}]`))
+        .filter(Boolean)
+        .join('\n')
+}
+
+export function toTokenUsage(usage: Usage | undefined): TokenUsage | undefined {
+    if (!usage) return undefined
+    const input = Math.max(0, Math.round(usage.input))
+    const output = Math.max(0, Math.round(usage.output))
+    const reasoning = Math.max(0, Math.round(usage.reasoning ?? 0))
+    const cacheRead = Math.max(0, Math.round(usage.cacheRead))
+    const cacheWrite = Math.max(0, Math.round(usage.cacheWrite))
+    const totalTokens =
+        usage.totalTokens > 0
+            ? Math.round(usage.totalTokens)
+            : input + output + cacheRead + cacheWrite
+    if (totalTokens === 0) return undefined
+    return { input, output, reasoning, cacheRead, cacheWrite, totalTokens }
+}
+
+export function extractResultText(result: unknown): string {
+    if (!result || typeof result !== 'object') return ''
+    const content = (result as { content?: unknown }).content
+    if (!Array.isArray(content)) return ''
+    return content
+        .map((part) => {
+            if (!part || typeof part !== 'object') return ''
+            const typed = part as { type?: string; text?: string; mimeType?: string }
+            if (typed.type === 'text' && typeof typed.text === 'string') return typed.text
+            if (typed.type === 'image') return `[image: ${typed.mimeType ?? 'image'}]`
+            return ''
+        })
+        .filter(Boolean)
+        .join('\n')
+}
+
+export function projectSessionEntriesToMessages(
+    entries: readonly StoredSessionEntry[]
+): SessionMessage[] {
+    const messages: SessionMessage[] = []
+    const toolById = new Map<string, SessionMessageToolPart>()
+
+    for (const stored of entries) {
+        const entry = JSON.parse(stored.payload) as SessionEntry
+        if (entry.type === 'message') {
+            const msg = entry.message
+            if (msg.role === 'user') {
+                messages.push({
+                    id: stored.messageId ?? entry.id,
+                    type: 'user',
+                    text: extractUserText(msg.content),
+                    created: msg.timestamp
+                })
+            } else if (msg.role === 'assistant') {
+                const assistant = msg as AssistantMessage
+                toolById.clear()
+                const parts: SessionMessageAssistantPart[] = []
+                for (const block of assistant.content) {
+                    if (block.type === 'thinking' && block.thinking) {
+                        parts.push({ type: 'reasoning', text: block.thinking })
+                    } else if (block.type === 'text' && block.text) {
+                        parts.push({ type: 'text', text: block.text })
+                    } else if (block.type === 'toolCall') {
+                        const toolPart: SessionMessageToolPart = {
+                            type: 'tool',
+                            id: block.id,
+                            name: block.name,
+                            input: (block.arguments ?? {}) as Record<string, unknown>,
+                            output: '',
+                            status: 'running'
+                        }
+                        toolById.set(block.id, toolPart)
+                        parts.push(toolPart)
+                    }
+                }
+                const completed =
+                    assistant.durationMs !== undefined
+                        ? assistant.timestamp + Math.max(0, Math.round(assistant.durationMs))
+                        : assistant.timestamp
+                messages.push({
+                    id: stored.messageId ?? entry.id,
+                    type: 'assistant',
+                    content: parts,
+                    tokens: toTokenUsage(assistant.usage),
+                    stopReason: assistant.stopReason,
+                    ...(assistant.errorMessage
+                        ? { error: { message: assistant.errorMessage } }
+                        : {}),
+                    created: assistant.timestamp,
+                    completed
+                })
+            } else if (msg.role === 'toolResult') {
+                const result = msg as ToolResultMessage
+                const text = extractResultText(result)
+                const target = toolById.get(result.toolCallId)
+                if (target) {
+                    target.output = text
+                    target.status = result.isError ? 'error' : 'completed'
+                    if (result.durationMs !== undefined) {
+                        target.durationMs = Math.max(0, Math.round(result.durationMs))
+                    }
+                    if (result.isError) {
+                        target.error = { message: text || 'Tool execution failed' }
+                    }
+                }
+            }
+        } else if (entry.type === 'compaction') {
+            const parsedTs = Date.parse(entry.timestamp)
+            messages.push({
+                id: stored.messageId ?? entry.id,
+                type: 'compaction',
+                summary: entry.summary,
+                tokensBefore: entry.tokensBefore,
+                created: Number.isFinite(parsedTs) ? parsedTs : Date.now()
+            })
+        }
+    }
+
+    return messages
+}

@@ -1,0 +1,79 @@
+# `@tewio/agent-runtime`
+
+内嵌 **Pi Agent（`@earendil-works/pi-coding-agent`）** 与 **SQLite（`node:sqlite`）** 的 Agent 运行时，对桌面端 / 云端暴露 HTTP + SSE 接口。
+
+## 分层
+
+```text
+src/
+├── main.ts            进程入口：读取配置 → createRuntime() → 启动 HTTP → 信号处理
+├── config.ts          进程配置（命令行参数 / 环境变量）
+├── runtime.ts         组装根：创建 SQLite 数据库、存储、引擎、服务并完成依赖接线
+│
+├── http/              传输层：CORS、鉴权、请求解析、领域错误 → HTTP 状态码
+│   ├── app.ts         createHttpApp()；/settings、/providers 仅本地模式挂载
+│   ├── middleware.ts
+│   ├── request.ts
+│   └── routes/        sessions / providers / settings / skills
+│
+├── services/          用例层：编排 engine + storage + extensions + clients
+│   ├── index.ts              应用服务集合 RuntimeServices
+│   ├── session-service.ts    会话查询、运行、SSE 订阅、steer / follow-up / abort、统一 HITL 交互回复
+│   ├── provider-service.ts   供应商目录、凭据、自定义模型配置、内置模型覆盖与模型发现参数选择
+│   ├── settings-service.ts   ~/.tewio/settings.json 偏好
+│   └── skill-service.ts      技能发现（会话注入与 GET /skills 共用）
+│
+├── clients/           外部服务客户端
+│   └── model-discovery.ts    兼容服务 /models 出站请求与响应归一化
+│
+├── engine/            Pi 适配层：唯一调用 createAgentSession() / ModelRuntime.create() 的地方
+│   ├── pi-host.ts                # 创建会话并发布准备完成的模型目录
+│   ├── pi-models.ts              # Pi 模型、认证与目录转换
+│   ├── pi-session.ts             # 队列、消息身份、运行和持久化进度
+│   ├── pi-message-mapper.ts      # 历史消息与实时事件共用数据转换
+│   ├── pi-event-mapper.ts    Pi AgentSessionEvent → 归一化点分 AgentEvent（session.*）
+│   ├── interaction-gate.ts   统一 HITL 交互门（AskUserQuestion 已接入，permission 已预留）
+│   └── session-stream.ts     会话事件缓冲与 SSE 断线重放
+│
+├── extensions/        Pi 进程内扩展：内置 ask_user_question 工具与 Tool / MCP / Skill / ExtensionFactory
+│                      （扩展写法见 src/extensions/README.md）
+│
+├── storage/           ~/.tewio/tewio.db (SQLite WAL) 与 ~/.tewio/settings.json / skills 读写
+│   ├── sqlite-db.ts          TewioSqliteDb：WAL 连接与 Schema 初始化
+│   ├── session-store.ts      异步 SessionStore 数据契约
+│   ├── sqlite-session-store.ts      批量追加原生 JSON 条目及关联的 Tewio 消息 ID
+│   ├── models-store.ts       读取、校验及分别保存 models.json 与 auth.json
+│   ├── paths.ts              TewioPaths（一次解析、注入各存储）
+│   ├── json-file.ts          JSON 读取与原子写入
+│   ├── settings-store.ts     ~/.tewio/settings.json 偏好存储
+│   └── skill-scanner.ts      SKILL.md 扫描与 frontmatter 解析
+│
+└── shared/            无依赖底层：领域错误、协议映射、串行锁
+```
+
+## 依赖规则
+
+```text
+main / runtime (组装根)
+        │
+       http ──→ services ──→ engine / storage / extensions ──→ shared
+```
+
+- 只能向下依赖；任何层都不 import `http/`。
+- `shared/` 不依赖任何其他目录。领域错误（`shared/errors.ts`）只表达失败类别，HTTP 状态码映射在 `http/middleware.ts`。
+- `engine/`、`storage/`、`extensions/` 彼此保持低耦合。
+- local / cloud 模式差异集中在：路由挂载（`http/app.ts`）、Cloud 强制显式 `endpoint` + 纯内存 `ModelRuntime`/`InMemoryCredentialStore`（`SessionService` + `PiHost`）。
+
+## 运行边界
+
+- 桌面端先读 `GET /sessions/:id/snapshot`，再通过 `run_id` 和 `Last-Event-ID` 增量订阅。详见[会话一致性](../../docs/agent-runtime/agent-runtime-design.md)。
+- 本地 API Key 明文保存在 SQLite。云端启用前还需处理环境凭据回退和上游错误回显。权限审批目前只保留接口。
+- 单文件构建使用 Electron 内置 Node。Bun 接口、Photon 图片缩放、QuickJS WASI、Koffi 和原生剪贴板模块使用占位实现，依赖这些模块的能力未在该产物中提供。
+
+## 常用命令（仓库根目录）
+
+```bash
+pnpm --filter @tewio/agent-runtime typecheck
+pnpm --filter @tewio/agent-runtime build
+pnpm --filter @tewio/agent-runtime test
+```

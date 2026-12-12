@@ -1,0 +1,891 @@
+@import 'tailwindcss';
+
+@theme {
+  /* Tewio Desktop 6-level semantic typography scale (floor = 12px) */
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-ui: 13.5px;
+  --text-ui--line-height: 20px;
+  --text-body: 14.5px;
+  --text-body--line-height: 24px;
+  --text-code: 13px;
+  --text-code--line-height: 21px;
+  --text-heading: 16px;
+  --text-heading--line-height: 24px;
+  --text-display: 30px;
+  --text-display--line-height: 40px;
+
+  /* Elevation scale → shadow-floating / shadow-menu / shadow-composer / shadow-composer-focus */
+  --shadow-floating: 0 8px 28px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-menu:
+    0 0 0 0.5px var(--menu-border), 0 1px 2px rgba(0, 0, 0, 0.05),
+    0 6px 14px -3px rgba(0, 0, 0, 0.075);
+  --shadow-composer:
+    0 0 0 0.5px rgba(0, 0, 0, 0.09), 0 2px 6px rgba(15, 23, 42, 0.045),
+    0 6px 22px -2px rgba(15, 23, 42, 0.085);
+  --shadow-composer-focus:
+    0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(15, 23, 42, 0.055),
+    0 8px 24px -2px rgba(15, 23, 42, 0.1);
+  --shadow-dialog: 0 24px 64px rgba(15, 23, 42, 0.16), 0 4px 16px rgba(15, 23, 42, 0.06);
+  --shadow-tab: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+/*
+ * Semantic colors exposed as Tailwind utilities. Values stay in :root so future themes
+ * only override :root. Text ink uses `fg-*` because `--text-*` is the font-size scale.
+ */
+@theme inline {
+  --color-fg: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-muted: var(--text-muted);
+
+  --color-sidebar: var(--bg-sidebar);
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+
+  --color-hairline: var(--border-hairline);
+  --color-card: var(--border-card);
+
+  --color-accent: var(--accent-primary);
+  --color-accent-fg: var(--accent-primary-fg);
+  --color-brand: var(--accent-brand);
+
+  --color-success: var(--status-success);
+  --color-danger: var(--status-danger);
+  --color-warning: var(--status-warning);
+  --color-danger-subtle: var(--status-danger-subtle);
+  --color-danger-hover: var(--status-danger-hover);
+  --color-danger-border: var(--status-danger-border);
+  --color-danger-border-strong: var(--status-danger-border-strong);
+
+  --color-bubble: var(--bg-bubble);
+  --color-disabled: var(--bg-disabled);
+
+  --color-diff-add: var(--diff-add-bg);
+  --color-diff-add-fg: var(--diff-add-fg);
+  --color-diff-del: var(--diff-del-bg);
+  --color-diff-del-fg: var(--diff-del-fg);
+
+  --color-menu: var(--menu-bg);
+  --color-menu-ink: var(--menu-ink);
+  --color-menu-hover: var(--menu-item-hover);
+  --color-menu-ink-muted: var(--menu-ink-muted);
+  --color-menu-icon: var(--menu-icon);
+  --color-menu-separator: var(--menu-separator);
+}
+
+:root {
+  /* Crisp cool-neutral light desktop palette */
+  --bg-sidebar: #fafafa;
+  --bg-canvas: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f3f4f6;
+  --bg-hover: #f2f2f2;
+  --bg-active: #ececec;
+
+  --border-hairline: #ededf0;
+  --border-card: #e5e6eb;
+
+  /* Shared surface/ink tokens for all menus (Dropdown, ContextMenu, SlashMenu) */
+  --menu-bg: #ffffff;
+  --menu-border: rgba(0, 0, 0, 0.09);
+  --menu-ink: #0d0d0d;
+  --menu-ink-muted: #52525b;
+  --menu-icon: #3f3f46;
+  --menu-item-hover: #f3f3f3;
+  --menu-separator: rgba(0, 0, 0, 0.06);
+
+  --text-primary: #17171a;
+  --text-secondary: #686870;
+  --text-muted: #93949c;
+
+  --accent-primary: #18181b;
+  --accent-primary-fg: #ffffff;
+  --accent-brand: #0ea5e9;
+  --status-success: #16a34a;
+  --status-danger: #dc2626;
+  --status-warning: #d97706;
+  --status-danger-subtle: #fff5f5;
+  --status-danger-hover: #fff0f0;
+  --status-danger-border: #f2c6c6;
+  --status-danger-border-strong: #e8b4b4;
+
+  --bg-bubble: #f5f5f5;
+  --bg-disabled: #d7d7d2;
+
+  --diff-add-bg: #edf9f0;
+  --diff-add-fg: #1e6638;
+  --diff-del-bg: #fdf0f0;
+  --diff-del-fg: #9e2626;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior-x: none;
+  background-color: var(--bg-sidebar);
+  color: var(--text-primary);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', 'Segoe UI',
+    sans-serif;
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Vertical-only scroll containers never rubber-band horizontally */
+.overflow-y-auto:not(.overflow-x-auto):not(.overflow-x-scroll) {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+
+/* Subtle macOS-like auto-hiding scrollbars (revealed while scrolling, fade out after idle) */
+@property --tewio-sb-alpha {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-scrolling] {
+  --tewio-sb-alpha: 0;
+  transition: --tewio-sb-alpha 360ms ease;
+}
+
+/* Prevent outer scroll activity from leaking scrollbar visibility into nested scrollboxes */
+[data-scrolling] * {
+  --tewio-sb-alpha: 0;
+}
+
+[data-scrolling='true'] {
+  --tewio-sb-alpha: 0.18;
+  transition: --tewio-sb-alpha 120ms ease;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(23, 23, 26, var(--tewio-sb-alpha));
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background: rgba(23, 23, 26, 0.3);
+}
+
+[data-no-overflow='true']::-webkit-scrollbar-thumb,
+[data-no-overflow='true']::-webkit-scrollbar-thumb:hover,
+[data-no-overflow='true']::-webkit-scrollbar-thumb:active {
+  background: transparent;
+}
+
+/* Subtle welcome entrance & restrained headline sheen */
+@keyframes tewio-rise-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes tewio-title-sheen {
+  0%,
+  65% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+.tewio-hero-title {
+  background-image: linear-gradient(
+    110deg,
+    var(--text-primary) 0%,
+    var(--text-primary) 42%,
+    #71717a 50%,
+    var(--text-primary) 58%,
+    var(--text-primary) 100%
+  );
+  background-size: 240% 100%;
+  background-position: 120% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    tewio-rise-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both,
+    tewio-title-sheen 7s ease-in-out 1.2s infinite;
+}
+
+.tewio-hero-composer {
+  animation: tewio-rise-in 560ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tewio-hero-title,
+  .tewio-hero-composer {
+    animation: none;
+    color: var(--text-primary);
+    background-image: none;
+  }
+}
+
+/* KoWork-inspired blur-to-clear motion system across disclosures, menus, dialogs, and pages */
+:root {
+  --tewio-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tewio-ease-popover: cubic-bezier(0.16, 1, 0.3, 1);
+  --tewio-ease-in: cubic-bezier(0.42, 0, 1, 1);
+  --tewio-blur: 4px;
+}
+
+@keyframes tewio-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tewio-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes tewio-blur-in {
+  from {
+    filter: blur(var(--tewio-blur));
+  }
+  to {
+    filter: blur(0);
+  }
+}
+
+@keyframes tewio-blur-out {
+  from {
+    filter: blur(0);
+  }
+  to {
+    filter: blur(var(--tewio-blur));
+  }
+}
+
+@keyframes tewio-section-blur {
+  from {
+    filter: blur(6px);
+  }
+  to {
+    filter: blur(0);
+  }
+}
+
+@keyframes tewio-scale-in-down {
+  from {
+    transform: translateY(-8px) scale(0.94);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tewio-scale-out-down {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    animation-timing-function: var(--tewio-ease-in);
+  }
+  78.6% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4.4px) scale(0.96);
+  }
+}
+
+@keyframes tewio-scale-in-up {
+  from {
+    transform: translateY(8px) scale(0.94);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tewio-scale-out-up {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    animation-timing-function: var(--tewio-ease-in);
+  }
+  78.6% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(4.4px) scale(0.96);
+  }
+}
+
+@keyframes tewio-scale-in-right {
+  from {
+    transform: translateX(-8px) scale(0.94);
+  }
+  to {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes tewio-scale-out-right {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    animation-timing-function: var(--tewio-ease-in);
+  }
+  78.6% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-4.4px) scale(0.96);
+  }
+}
+
+@keyframes tewio-scale-in-left {
+  from {
+    transform: translateX(8px) scale(0.94);
+  }
+  to {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes tewio-scale-out-left {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    animation-timing-function: var(--tewio-ease-in);
+  }
+  78.6% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(4.4px) scale(0.96);
+  }
+}
+
+@keyframes tewio-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tewio-dialog-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes tewio-fade-in-soft {
+  from {
+    opacity: 0;
+    filter: blur(var(--tewio-blur));
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes tewio-disclosure-height-in {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+  }
+}
+
+@keyframes tewio-disclosure-height-out {
+  from {
+    height: var(--radix-collapsible-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
+
+.tewio-menu {
+  transform-origin: var(
+    --radix-dropdown-menu-content-transform-origin,
+    var(
+      --radix-select-content-transform-origin,
+      var(
+        --radix-popover-content-transform-origin,
+        var(--radix-context-menu-content-transform-origin, center)
+      )
+    )
+  );
+  will-change: transform, opacity;
+}
+
+.tewio-menu[data-state='open'] {
+  animation:
+    tewio-fade-in 160ms var(--tewio-ease) backwards,
+    tewio-scale-in-down 240ms var(--tewio-ease-popover) backwards;
+}
+
+.tewio-menu[data-state='open'][data-side='top'] {
+  animation:
+    tewio-fade-in 160ms var(--tewio-ease) backwards,
+    tewio-scale-in-up 240ms var(--tewio-ease-popover) backwards;
+}
+
+.tewio-menu[data-state='open'][data-side='right'] {
+  animation:
+    tewio-fade-in 160ms var(--tewio-ease) backwards,
+    tewio-scale-in-right 240ms var(--tewio-ease-popover) backwards;
+}
+
+.tewio-menu[data-state='open'][data-side='left'] {
+  animation:
+    tewio-fade-in 160ms var(--tewio-ease) backwards,
+    tewio-scale-in-left 240ms var(--tewio-ease-popover) backwards;
+}
+
+.tewio-menu[data-state='closed'] {
+  animation: tewio-scale-out-down 140ms var(--tewio-ease-in) both;
+}
+
+.tewio-menu[data-state='closed'][data-side='top'] {
+  animation: tewio-scale-out-up 140ms var(--tewio-ease-in) both;
+}
+
+.tewio-menu[data-state='closed'][data-side='right'] {
+  animation: tewio-scale-out-right 140ms var(--tewio-ease-in) both;
+}
+
+.tewio-menu[data-state='closed'][data-side='left'] {
+  animation: tewio-scale-out-left 140ms var(--tewio-ease-in) both;
+}
+
+.tewio-overlay[data-state='open'] {
+  animation: tewio-fade-in 180ms var(--tewio-ease) backwards;
+}
+
+.tewio-overlay[data-state='closed'] {
+  animation: tewio-fade-out 160ms var(--tewio-ease) both;
+}
+
+.tewio-dialog[data-state='open'] {
+  animation:
+    tewio-dialog-in 220ms var(--tewio-ease) backwards,
+    tewio-blur-in 340ms var(--tewio-ease) backwards;
+}
+
+.tewio-dialog[data-state='closed'] {
+  animation:
+    tewio-dialog-out 180ms var(--tewio-ease) both,
+    tewio-blur-out 220ms var(--tewio-ease) both;
+}
+
+.tewio-collapsible {
+  overflow: hidden;
+}
+
+/* Open uses `backwards` (NOT `both`) so `height` releases back to `auto` once finished,
+   allowing nested collapsibles inside to expand freely without clipping. */
+.tewio-collapsible[data-state='open'] {
+  animation:
+    tewio-disclosure-height-in 420ms var(--tewio-ease) backwards,
+    tewio-fade-in 300ms var(--tewio-ease) backwards,
+    tewio-blur-in 360ms var(--tewio-ease) backwards;
+}
+
+.tewio-collapsible[data-state='closed'] {
+  animation:
+    tewio-disclosure-height-out 340ms var(--tewio-ease) both,
+    tewio-fade-out 240ms var(--tewio-ease) both,
+    tewio-blur-out 280ms var(--tewio-ease) both;
+}
+
+/* Continuous split-pane width track (left sidebar, floating card slot, right docked panel) */
+.tewio-width-track {
+  transition: width 320ms var(--tewio-ease);
+  will-change: width;
+}
+
+/* Nimble spring-like motion for floating overview card anchored near top-right trigger */
+.tewio-floating-card {
+  will-change: transform, opacity;
+}
+
+.tewio-floating-card-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    transform 360ms cubic-bezier(0.34, 1.28, 0.64, 1),
+    opacity 220ms var(--tewio-ease);
+}
+
+.tewio-floating-card-closed {
+  opacity: 0;
+  transform: translate3d(18px, -10px, 0) scale(0.92);
+  transition:
+    transform 240ms var(--tewio-ease),
+    opacity 180ms var(--tewio-ease);
+}
+
+.tewio-page-enter {
+  animation:
+    tewio-fade-in 200ms var(--tewio-ease) backwards,
+    tewio-blur-in 380ms var(--tewio-ease) backwards;
+}
+
+.tewio-section-blur {
+  animation: tewio-section-blur 240ms var(--tewio-ease) backwards;
+}
+
+.tewio-fade-in-soft {
+  animation: tewio-fade-in-soft 300ms var(--tewio-ease) backwards;
+}
+
+.tewio-chevron {
+  transition: transform 300ms var(--tewio-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tewio-menu,
+  .tewio-overlay,
+  .tewio-dialog,
+  .tewio-collapsible,
+  .tewio-page-enter,
+  .tewio-section-blur,
+  .tewio-fade-in-soft {
+    animation: none !important;
+  }
+
+  .tewio-width-track,
+  .tewio-floating-card-open,
+  .tewio-floating-card-closed,
+  .tewio-chevron {
+    transition: none !important;
+  }
+}
+
+/* Clean Markdown typography inside assistant messages */
+.tewio-prose {
+  color: #000000;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  word-break: break-word;
+  -webkit-font-smoothing: auto;
+}
+
+.tewio-prose > :first-child {
+  margin-top: 0;
+}
+
+.tewio-prose > :last-child {
+  margin-bottom: 0;
+}
+
+.tewio-prose h1,
+.tewio-prose h2,
+.tewio-prose h3,
+.tewio-prose h4 {
+  font-weight: 600;
+  color: #000000;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+  line-height: 1.35;
+}
+
+.tewio-prose h1 {
+  font-size: 1.25em;
+}
+
+.tewio-prose h2 {
+  font-size: var(--text-heading);
+}
+
+.tewio-prose h3 {
+  font-size: 1.02em;
+}
+
+.tewio-prose p {
+  margin: 0.6em 0;
+}
+
+.tewio-prose strong {
+  font-weight: 600;
+}
+
+.tewio-prose del {
+  color: var(--text-muted);
+}
+
+.tewio-prose a {
+  color: #0284c7;
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+
+.tewio-prose a:hover {
+  text-decoration: underline;
+}
+
+.tewio-prose ul,
+.tewio-prose ol {
+  margin: 0.6em 0;
+  padding-left: 1.5em;
+}
+
+.tewio-prose ul {
+  list-style-type: disc;
+}
+
+.tewio-prose ul ul {
+  list-style-type: circle;
+}
+
+.tewio-prose ul ul ul {
+  list-style-type: square;
+}
+
+.tewio-prose ol {
+  list-style-type: decimal;
+}
+
+.tewio-prose ul.contains-task-list {
+  list-style-type: none;
+  padding-left: 0.2em;
+}
+
+.tewio-prose li.task-list-item input[type='checkbox'] {
+  margin-right: 0.45em;
+  vertical-align: -1px;
+}
+
+.tewio-prose li {
+  margin: 0.25em 0;
+}
+
+.tewio-prose li > ul,
+.tewio-prose li > ol {
+  margin: 0.25em 0;
+}
+
+.tewio-prose img {
+  max-width: 100%;
+  border-radius: 10px;
+  margin: 0.75em 0;
+}
+
+.tewio-prose :not(pre) > code {
+  font-family: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--text-code);
+  background-color: var(--bg-subtle);
+  padding: 0.12em 0.38em;
+  border-radius: 5px;
+}
+
+.tewio-prose pre code {
+  background: transparent;
+  padding: 0;
+  font-size: var(--text-code);
+  line-height: var(--text-code--line-height);
+}
+
+.tewio-prose blockquote {
+  margin: 0.75em 0;
+  padding-left: 0.9em;
+  border-left: 2.5px solid var(--border-card);
+  color: var(--text-secondary);
+}
+
+.tewio-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+  margin: 1.25em 0;
+}
+
+.tewio-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+  font-size: var(--text-ui);
+}
+
+.tewio-prose th,
+.tewio-prose td {
+  border-bottom: 1px solid var(--border-hairline);
+  border-right: 1px solid var(--border-hairline);
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.tewio-prose th:last-child,
+.tewio-prose td:last-child {
+  border-right: 0;
+}
+
+.tewio-prose tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.tewio-prose th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+
+/* KaTeX math display block scrolling & vertical rhythm */
+.tewio-prose .katex-display {
+  margin: 0.9em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2em 0;
+}
+
+/* Crisp light syntax highlighting theme (GitHub Light inspired) for rehype-highlight */
+.tewio-prose .hljs {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.tewio-prose .hljs-comment,
+.tewio-prose .hljs-quote,
+.tewio-prose .hljs-meta {
+  color: #6e7781;
+}
+
+.tewio-prose .hljs-keyword,
+.tewio-prose .hljs-selector-tag,
+.tewio-prose .hljs-subst,
+.tewio-prose .hljs-doctag,
+.tewio-prose .hljs-template-tag,
+.tewio-prose .hljs-template-variable,
+.tewio-prose .hljs-type {
+  color: #cf222e;
+}
+
+.tewio-prose .hljs-string,
+.tewio-prose .hljs-regexp,
+.tewio-prose .hljs-addition,
+.tewio-prose .hljs-attribute,
+.tewio-prose .hljs-meta .hljs-string {
+  color: #0a3069;
+}
+
+.tewio-prose .hljs-number,
+.tewio-prose .hljs-literal,
+.tewio-prose .hljs-variable,
+.tewio-prose .hljs-attr,
+.tewio-prose .hljs-selector-attr,
+.tewio-prose .hljs-selector-pseudo,
+.tewio-prose .hljs-bullet,
+.tewio-prose .hljs-symbol {
+  color: #0550ae;
+}
+
+.tewio-prose .hljs-title,
+.tewio-prose .hljs-title.class_,
+.tewio-prose .hljs-title.function_,
+.tewio-prose .hljs-section {
+  color: #8250df;
+}
+
+.tewio-prose .hljs-built_in,
+.tewio-prose .hljs-name,
+.tewio-prose .hljs-tag {
+  color: #116329;
+}
+
+.tewio-prose .hljs-params,
+.tewio-prose .hljs-property {
+  color: #24292f;
+}
+
+.tewio-prose .hljs-deletion {
+  color: #82071e;
+  background-color: #ffebe9;
+}
+
+.tewio-prose .hljs-addition {
+  color: #116329;
+  background-color: #dafbe1;
+}
+
+.tewio-prose .hljs-emphasis {
+  font-style: italic;
+}
+
+.tewio-prose .hljs-strong {
+  font-weight: 600;
+}
+
+/* 流式文本逐字淡入：只作用于本帧新增的字符 */
+@keyframes tewio-stream-fresh {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tewio-stream-fresh {
+  animation: tewio-stream-fresh 120ms var(--tewio-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tewio-stream-fresh {
+    animation: none;
+  }
+}

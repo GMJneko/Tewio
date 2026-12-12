@@ -1,0 +1,528 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { projectSessionToTimeline } from '@renderer/sdk/event-projection'
+import { RuntimeClient } from '@renderer/sdk/runtime-client'
+import type {
+  AgentEvent,
+  RuntimeEvent,
+  SessionMessage,
+  SessionSummary,
+  SessionSnapshot
+} from '@renderer/sdk/runtime-types'
+import { useRuntimeStore } from './runtime-store'
+import { useSessionStore } from './session-store'
+import { useWorkbenchStore } from './workbench-store'
+
+interface Deferred<T = void> {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (err: unknown) => void
+}
+
+function createDeferred<T = void>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (err: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const BASE_MS = Date.parse('2026-12-01T10:00:00.000Z')
+
+function makeSummary(sessionId: string, overrides: Partial<SessionSummary> = {}): SessionSummary {
+  return {
+    session_id: sessionId,
+    workspace_dir: overrides.workspace_dir ?? `/workspace/${sessionId}`,
+    title: overrides.title ?? `Task ${sessionId}`,
+    status: overrides.status ?? 'idle',
+    created_at: '2026-12-01T10:00:00.000Z',
+    updated_at: '2026-12-01T10:00:00.000Z',
+    ...overrides
+  }
+}
+
+function makeMessage(
+  id: string,
+  role: 'user' | 'assistant',
+  text: string,
+  seq = 1
+): SessionMessage {
+  const ts = BASE_MS + seq * 1000
+  if (role === 'user') {
+    return { id, type: 'user', text, created: ts }
+  }
+  return {
+    id,
+    type: 'assistant',
+    content: [{ type: 'text', text }],
+    stopReason: 'stop',
+    created: ts,
+    completed: ts
+  }
+}
+
+function makeEvent(seq: number, event: AgentEvent): RuntimeEvent {
+  return { runId: 'run', seq, event }
+}
+
+function snapshot(
+  session: SessionSummary,
+  messages: SessionMessage[] = [],
+  seq = 0
+): SessionSnapshot {
+  return {
+    session,
+    messages,
+    seq,
+    runId: session.status === 'running' ? 'run' : null,
+    pendingInteractions: [],
+    queue: [],
+    returned: []
+  }
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  })
+}
+
+interface SseChannel {
+  response: Response
+  push: (ev: RuntimeEvent) => void
+  close: () => void
+  isAborted: () => boolean
+}
+
+function createSseChannel(signal?: AbortSignal | null): SseChannel {
+  const encoder = new TextEncoder()
+  let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null
+  let closed = false
+  let aborted = Boolean(signal?.aborted)
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controllerRef = controller
+      if (signal) {
+        signal.addEventListener(
+          'abort',
+          () => {
+            aborted = true
+            if (!closed) {
+              closed = true
+              try {
+                controller.error(new DOMException('Aborted', 'AbortError'))
+              } catch {
+                // Ignore
+              }
+            }
+          },
+          { once: true }
+        )
+      }
+    },
+    cancel() {
+      closed = true
+    }
+  })
+
+  return {
+    response: new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' }
+    }),
+    push(ev) {
+      if (closed || !controllerRef) return
+      const frame = `id: ${ev.seq}\nevent: ${ev.event.type}\ndata: ${JSON.stringify(ev)}\n\n`
+      controllerRef.enqueue(encoder.encode(frame))
+    },
+    close() {
+      if (closed || !controllerRef) return
+      closed = true
+      controllerRef.close()
+    },
+    isAborted: () => aborted
+  }
+}
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve()
+  await new Promise((r) => setTimeout(r, 15))
+}
+
+describe('useSessionStore async races, session switching, and live stream sync', () => {
+  const originalFetch = globalThis.fetch
+
+  beforeEach(() => {
+    useSessionStore.getState().startNewTask()
+    useSessionStore.setState({
+      sessions: [],
+      activeSessionId: null,
+      activeWorkspaceDir: null,
+      isStreaming: false,
+      messages: [],
+      drafts: {},
+      loadingSession: false,
+      submittingSessionIds: {},
+      error: null
+    })
+    useWorkbenchStore.setState({
+      selectedWorkspaceDir: null,
+      savedWorkspaces: [],
+      selectedModel: null,
+      selectedThinkingLevel: null,
+      activePageId: 'chat'
+    })
+    useRuntimeStore.setState({
+      client: new RuntimeClient({ baseUrl: 'http://127.0.0.1:9999', authToken: 'tok' }),
+      connection: {
+        baseUrl: 'http://127.0.0.1:9999',
+        authToken: 'tok',
+        status: 'ready',
+        mode: 'managed',
+        error: null
+      }
+    })
+  })
+
+  afterEach(() => {
+    useSessionStore.getState().startNewTask()
+    globalThis.fetch = originalFetch
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('switching to session B while session A submitPrompt is in-flight must not hijack B stream, workspace, or error', async () => {
+    const promptADeferred = createDeferred<Response>()
+    const streamCalls: string[] = []
+    const messagesB: SessionMessage[] = [makeMessage('mb-1', 'user', 'Hello B')]
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+
+      if (url.endsWith('/sessions/ses_A/start') && method === 'POST') {
+        return promptADeferred.promise
+      }
+      if (url.includes('/sessions/ses_B/snapshot')) {
+        return jsonResponse(snapshot(makeSummary('ses_B'), messagesB))
+      }
+      if (url.endsWith('/sessions/ses_B') && method === 'GET') {
+        return jsonResponse(makeSummary('ses_B'))
+      }
+      if (url.includes('/stream')) {
+        streamCalls.push(url)
+        const ch = createSseChannel(init?.signal)
+        ch.close()
+        return ch.response
+      }
+      if (url.includes('/sessions?limit=')) {
+        return jsonResponse([makeSummary('ses_A', { status: 'running' }), makeSummary('ses_B')])
+      }
+      return jsonResponse({})
+    }) as typeof fetch
+
+    useSessionStore.setState({
+      activeSessionId: 'ses_A',
+      activeWorkspaceDir: '/workspace/ses_A',
+      messages: [],
+      drafts: {}
+    })
+
+    const submitAPromise = useSessionStore.getState().submitPrompt('Prompt for A')
+    await flushMicrotasks()
+
+    await useSessionStore.getState().openSession(makeSummary('ses_B'))
+    expect(useSessionStore.getState().activeSessionId).toBe('ses_B')
+    expect(useSessionStore.getState().messages).toEqual(messagesB)
+
+    promptADeferred.resolve(jsonResponse({ session_id: 'ses_A', status: 'running' }, 202))
+    await submitAPromise
+    await flushMicrotasks()
+
+    const state = useSessionStore.getState()
+    expect(state.activeSessionId).toBe('ses_B')
+    expect(state.activeWorkspaceDir).toBe('/workspace/ses_B')
+    expect(state.messages).toEqual(messagesB)
+    expect(state.submittingSessionIds).toEqual({})
+    expect(streamCalls).toEqual([])
+  })
+
+  it('prevents ABA stale overwrite when rapidly switching A -> B -> A', async () => {
+    const firstGetA = createDeferred<Response>()
+    const secondGetA = createDeferred<Response>()
+    let getACallCount = 0
+
+    const staleMessagesA: SessionMessage[] = [makeMessage('ma-old', 'user', 'Stale A')]
+    const freshMessagesA: SessionMessage[] = [
+      makeMessage('ma-1', 'user', 'Fresh A', 1),
+      makeMessage('ma-2', 'assistant', 'Fresh reply', 2)
+    ]
+    const messagesB: SessionMessage[] = [makeMessage('mb-1', 'user', 'Task B')]
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/sessions/ses_A/snapshot')) {
+        getACallCount += 1
+        return getACallCount === 1 ? firstGetA.promise : secondGetA.promise
+      }
+      if (url.includes('/sessions/ses_B/snapshot')) {
+        return jsonResponse(snapshot(makeSummary('ses_B'), messagesB))
+      }
+      return jsonResponse([])
+    }) as typeof fetch
+
+    const openA1 = useSessionStore.getState().openSession(makeSummary('ses_A'))
+    const openB = useSessionStore.getState().openSession(makeSummary('ses_B'))
+    const openA2 = useSessionStore.getState().openSession(makeSummary('ses_A'))
+
+    secondGetA.resolve(jsonResponse(snapshot(makeSummary('ses_A'), freshMessagesA)))
+    await openA2
+    expect(useSessionStore.getState().messages).toEqual(freshMessagesA)
+
+    firstGetA.resolve(jsonResponse(snapshot(makeSummary('ses_A'), staleMessagesA)))
+    await Promise.all([openA1, openB])
+
+    expect(useSessionStore.getState().activeSessionId).toBe('ses_A')
+    expect(useSessionStore.getState().messages).toEqual(freshMessagesA)
+  })
+
+  it('loads prior messages and merges live stream without duplicating active turn when opening a running session', async () => {
+    const priorMessages: SessionMessage[] = [
+      makeMessage('m1', 'user', 'Turn 1', 1),
+      makeMessage('m2', 'assistant', 'Reply 1', 2),
+      makeMessage('m3', 'user', 'Turn 2', 3)
+    ]
+    let activeChannel: SseChannel | null = null
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/sessions/ses_live/snapshot')) {
+        return jsonResponse(
+          snapshot(makeSummary('ses_live', { status: 'running' }), priorMessages, 2)
+        )
+      }
+      if (url.includes('/sessions/ses_live/stream')) {
+        activeChannel = createSseChannel(init?.signal)
+        return activeChannel.response
+      }
+      if (url.includes('/sessions?limit=')) {
+        return jsonResponse([makeSummary('ses_live', { status: 'running' })])
+      }
+      return jsonResponse({})
+    }) as typeof fetch
+
+    await useSessionStore.getState().openSession(makeSummary('ses_live', { status: 'running' }))
+    await flushMicrotasks()
+
+    expect(activeChannel).not.toBeNull()
+
+    activeChannel!.push(
+      makeEvent(3, {
+        created: BASE_MS + 3200,
+        type: 'session.text.delta',
+        data: {
+          sessionId: 'ses_live',
+          messageId: 'm4',
+          ordinal: 0,
+          delta: 'Streaming...'
+        }
+      })
+    )
+    await flushMicrotasks()
+
+    const { messages, isStreaming } = useSessionStore.getState()
+    const timeline = projectSessionToTimeline(messages, isStreaming)
+    expect(timeline.turns).toHaveLength(2)
+    expect(timeline.turns[0].userText).toBe('Turn 1')
+    expect(timeline.turns[1].userText).toBe('Turn 2')
+    expect(timeline.isRunning).toBe(true)
+  })
+
+  it('resumes partial content after an unexpected EOF and ignores repeated frames', async () => {
+    let requests = 0
+    const session = makeSummary('resume', { status: 'running' })
+    const channels: SseChannel[] = []
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/snapshot')) {
+        requests++
+        return jsonResponse(snapshot(session, [makeMessage('reply', 'assistant', 'before')], 7))
+      }
+      if (!url.includes('/stream')) return jsonResponse([session])
+      const channel = createSseChannel(init?.signal)
+      channels.push(channel)
+      return channel.response
+    }) as typeof fetch
+    await useSessionStore.getState().openSession(session)
+    channels[0].close()
+    await flushMicrotasks()
+    expect(requests).toBe(2)
+    const frame = makeEvent(8, {
+      created: BASE_MS,
+      type: 'session.text.delta',
+      data: { sessionId: 'resume', messageId: 'reply', ordinal: 0, delta: ' after' }
+    })
+    channels[1].push(frame)
+    channels[1].push(frame)
+    await flushMicrotasks()
+    expect(useSessionStore.getState().messages).toMatchObject([
+      { content: [{ text: 'before after' }] }
+    ])
+  })
+
+  it('resyncs an expired cursor and restores returned drafts only once after switching', async () => {
+    let requests = 0
+    const session = makeSummary('retry')
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/stream')) {
+        expect(new Headers(init?.headers).get('Last-Event-ID')).toBe('9')
+        return jsonResponse({ error: { code: 'resync_required', message: 'expired' } }, 409)
+      }
+      if (!url.endsWith('/snapshot')) return jsonResponse([])
+      if (++requests === 1) return jsonResponse(snapshot({ ...session, status: 'running' }, [], 9))
+      return jsonResponse({
+        ...snapshot(session),
+        returned: [{ id: 'back', text: 'pending', delivery: 'steer' }]
+      })
+    }) as typeof fetch
+    useSessionStore.setState({ drafts: { retry: 'editing' } })
+    await useSessionStore.getState().openSession(session)
+    await flushMicrotasks()
+    expect(requests).toBe(2)
+    useSessionStore.getState().startNewTask()
+    await useSessionStore.getState().openSession(session)
+    expect(useSessionStore.getState().drafts.retry).toBe('editing\n\npending')
+  })
+
+  it('keeps draft after rejected queue input and preserves new edits on late acceptance', async () => {
+    useSessionStore.setState({
+      activeSessionId: 'edit',
+      isStreaming: true,
+      drafts: { edit: 'original' }
+    })
+    const response = createDeferred<Response>()
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ error: { message: 'failed' } }, 409))
+      .mockReturnValueOnce(response.promise)
+    await useSessionStore.getState().sendSteer('original')
+    expect(useSessionStore.getState().drafts.edit).toBe('original')
+    const sending = useSessionStore.getState().sendFollowUp('original')
+    useSessionStore.getState().setDraft('next')
+    response.resolve(new Response(null, { status: 204 }))
+    await sending
+    expect(useSessionStore.getState().drafts.edit).toBe('next')
+  })
+
+  it('refreshSessions registers discovered workspaces without hijacking selectedWorkspaceDir', async () => {
+    useWorkbenchStore.setState({
+      selectedWorkspaceDir: '/workspace/chosen',
+      savedWorkspaces: ['/workspace/chosen']
+    })
+
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse([
+        makeSummary('ses_1', { workspace_dir: '/workspace/discovered-1' }),
+        makeSummary('ses_2', { workspace_dir: '/workspace/discovered-2' })
+      ])
+    ) as typeof fetch
+
+    await useSessionStore.getState().refreshSessions()
+    const wb = useWorkbenchStore.getState()
+    expect(wb.selectedWorkspaceDir).toBe('/workspace/chosen')
+    expect(wb.savedWorkspaces).toContain('/workspace/discovered-1')
+    expect(wb.savedWorkspaces).toContain('/workspace/discovered-2')
+  })
+
+  it('syncs background session status transitions and stops polling once all sessions settle', async () => {
+    vi.useFakeTimers()
+    let pollCount = 0
+
+    globalThis.fetch = vi.fn(async () => {
+      pollCount += 1
+      if (pollCount === 1) {
+        return jsonResponse([makeSummary('ses_bg', { status: 'running' })])
+      }
+      return jsonResponse([makeSummary('ses_bg', { status: 'idle' })])
+    }) as typeof fetch
+
+    await useSessionStore.getState().refreshSessions()
+    expect(useSessionStore.getState().sessions[0].status).toBe('running')
+
+    await vi.advanceTimersByTimeAsync(2050)
+    expect(useSessionStore.getState().sessions[0].status).toBe('idle')
+    expect(pollCount).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(pollCount).toBe(2)
+  })
+
+  it('does not leak error from a previous session control request after switching sessions', async () => {
+    const abortDeferred = createDeferred<Response>()
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/sessions/ses_A/abort') && init?.method === 'POST') {
+        return abortDeferred.promise
+      }
+      if (url.endsWith('/sessions/ses_B')) {
+        return jsonResponse(makeSummary('ses_B'))
+      }
+      if (url.includes('/sessions/ses_B/snapshot')) {
+        return jsonResponse(snapshot(makeSummary('ses_B')))
+      }
+      return jsonResponse([])
+    }) as typeof fetch
+
+    useSessionStore.setState({
+      activeSessionId: 'ses_A',
+      activeWorkspaceDir: '/workspace/ses_A',
+      isStreaming: true
+    })
+
+    const abortPromise = useSessionStore.getState().abortActiveTurn()
+    await useSessionStore.getState().openSession(makeSummary('ses_B'))
+
+    abortDeferred.resolve(
+      jsonResponse({ error: { code: 'state_conflict', message: 'Not running' } }, 409)
+    )
+    await abortPromise
+
+    expect(useSessionStore.getState().activeSessionId).toBe('ses_B')
+    expect(useSessionStore.getState().error).toBeNull()
+  })
+
+  it('submits interaction reply and cancel requests to unified interaction routes', async () => {
+    const calls: Array<{ url: string; body: unknown }> = []
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({
+        url: String(input),
+        body: init?.body ? JSON.parse(String(init.body)) : undefined
+      })
+      return new Response(null, { status: 204 })
+    }) as typeof fetch
+
+    useSessionStore.setState({ activeSessionId: 'ses_int' })
+
+    await useSessionStore
+      .getState()
+      .replyInteraction('int_1', { kind: 'question', answers: { db: 'sqlite' } })
+    await useSessionStore.getState().cancelInteraction('int_2', { reason: 'Skip' })
+
+    expect(calls).toEqual([
+      {
+        url: 'http://127.0.0.1:9999/sessions/ses_int/interactions/int_1/reply',
+        body: { kind: 'question', answers: { db: 'sqlite' } }
+      },
+      {
+        url: 'http://127.0.0.1:9999/sessions/ses_int/interactions/int_2/cancel',
+        body: { reason: 'Skip' }
+      }
+    ])
+  })
+})

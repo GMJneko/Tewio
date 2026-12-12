@@ -1,0 +1,46 @@
+import { useEffect } from 'react'
+import { Tooltip } from 'radix-ui'
+import { NotificationsDialog } from '@renderer/features/notifications/NotificationsDialog'
+import { SettingsDialog } from '@renderer/features/settings/SettingsDialog'
+import { ToolRendererContext } from '@renderer/shell/contracts'
+import { toolRendererRegistry } from '@renderer/shell/registries'
+import { WorkbenchShell } from '@renderer/shell/WorkbenchShell'
+import { useRuntimeStore } from '@renderer/stores/runtime-store'
+import { useSessionStore } from '@renderer/stores/session-store'
+import { bootstrapWorkbench } from './bootstrap'
+
+bootstrapWorkbench()
+
+const listToolRenderers = (): ReturnType<typeof toolRendererRegistry.list> =>
+  toolRendererRegistry.list()
+
+export function App(): React.JSX.Element {
+  const initialize = useRuntimeStore((s) => s.initialize)
+  const client = useRuntimeStore((s) => s.client)
+  const refreshSessions = useSessionStore((s) => s.refreshSessions)
+
+  useEffect(() => {
+    void initialize()
+  }, [initialize])
+
+  useEffect(() => {
+    if (client) {
+      void refreshSessions()
+    }
+  }, [client, refreshSessions])
+
+  return (
+    <ToolRendererContext.Provider value={listToolRenderers}>
+      <Tooltip.Provider delayDuration={300}>
+        <WorkbenchShell
+          overlays={
+            <>
+              <SettingsDialog />
+              <NotificationsDialog />
+            </>
+          }
+        />
+      </Tooltip.Provider>
+    </ToolRendererContext.Provider>
+  )
+}

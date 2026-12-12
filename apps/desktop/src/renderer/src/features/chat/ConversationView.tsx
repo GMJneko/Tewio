@@ -1,0 +1,369 @@
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Collapsible } from 'radix-ui'
+import {
+  AlertCircle,
+  Check,
+  ChevronRight,
+  Copy,
+  Loader2,
+  MoreHorizontal,
+  Pencil
+} from 'lucide-react'
+import {
+  formatDurationZh,
+  projectSessionToTimeline,
+  type ProjectedTurn,
+  type ProjectedTurnItem
+} from '@renderer/sdk/event-projection'
+import { useSessionStore } from '@renderer/stores/session-store'
+import { cn } from '@renderer/ui/cn'
+import { MarkdownRenderer } from '@renderer/ui/markdown/MarkdownRenderer'
+import { ScrollArea } from '@renderer/ui/ScrollArea'
+import { ComposerCard } from './ComposerCard'
+import { InteractionBanner } from './InteractionBanner'
+import { ActivityCluster, type ActivityStep } from './ToolGroupSummary'
+
+type GroupedRenderBlock =
+  | { id: string; kind: 'activity'; steps: ActivityStep[] }
+  | Extract<ProjectedTurnItem, { kind: 'text' | 'notice' }>
+
+/**
+ * Merge consecutive silent thinking + tool_group steps into a single collapsible ActivityCluster,
+ * while preserving exact chronological interleaving around visible narration texts and notices.
+ */
+function groupConsecutiveActivity(items: ProjectedTurnItem[]): GroupedRenderBlock[] {
+  const blocks: GroupedRenderBlock[] = []
+  for (const item of items) {
+    if (item.kind === 'thinking' || item.kind === 'tool_group') {
+      const last = blocks[blocks.length - 1]
+      if (last && last.kind === 'activity') {
+        last.steps.push(item)
+      } else {
+        blocks.push({ id: `cluster:${item.id}`, kind: 'activity', steps: [item] })
+      }
+    } else {
+      blocks.push(item)
+    }
+  }
+  return blocks
+}
+
+function TurnItemList({
+  items,
+  streaming = false
+}: {
+  items: ProjectedTurnItem[]
+  /** 本轮仍在运行：最后一个正文块逐字动画。 */
+  streaming?: boolean
+}): React.JSX.Element {
+  const blocks = useMemo(() => groupConsecutiveActivity(items), [items])
+
+  return (
+    <div className="space-y-3">
+      {blocks.map((block, idx) => {
+        switch (block.kind) {
+          case 'activity':
+            return <ActivityCluster key={block.id} steps={block.steps} />
+          case 'text':
+            return (
+              <MarkdownRenderer
+                key={block.id}
+                content={block.text}
+                streaming={streaming && idx === blocks.length - 1}
+              />
+            )
+          case 'notice':
+            return (
+              <div key={block.id} className="flex flex-wrap gap-1.5">
+                <span className="rounded-full bg-subtle px-2.5 py-0.5 text-caption text-fg-muted">
+                  {block.text}
+                </span>
+              </div>
+            )
+        }
+      })}
+    </div>
+  )
+}
+
+function formatMessageTime(iso: string): string {
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms)) return ''
+  const d = new Date(ms)
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+function UserMessageBubble({
+  text,
+  startedAt,
+  canEdit
+}: {
+  text: string
+  startedAt: string
+  canEdit: boolean
+}): React.JSX.Element {
+  const [copied, setCopied] = useState(false)
+  const timerRef = useRef<number | null>(null)
+  const timeLabel = useMemo(() => formatMessageTime(startedAt), [startedAt])
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const handleCopy = (): void => {
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true)
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+      timerRef.current = window.setTimeout(() => {
+        setCopied(false)
+        timerRef.current = null
+      }, 1600)
+    })
+  }
+
+  return (
+    <div className="flex justify-end">
+      <div className="group/user flex max-w-[78%] flex-col items-end">
+        <div className="rounded-2xl bg-bubble px-4 py-2.5 text-body text-black [-webkit-font-smoothing:auto] whitespace-pre-wrap">
+          {text}
+        </div>
+        <div
+          className={cn(
+            'flex items-center gap-0.5 pt-1 pr-0.5 text-caption text-fg-secondary transition-opacity duration-150',
+            copied
+              ? 'opacity-100'
+              : 'opacity-0 group-hover/user:opacity-100 focus-within:opacity-100'
+          )}
+        >
+          {timeLabel && <span className="mr-1.5 tabular-nums select-none">{timeLabel}</span>}
+          <button
+            type="button"
+            onClick={handleCopy}
+            title={copied ? '已复制' : '复制'}
+            aria-label={copied ? '已复制' : '复制'}
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+          >
+            {copied ? (
+              <Check className="h-4 w-4 text-fg" strokeWidth={1.85} />
+            ) : (
+              <Copy className="h-4 w-4" strokeWidth={1.85} />
+            )}
+          </button>
+          {canEdit && (
+            <button
+              type="button"
+              title="编辑消息"
+              aria-label="编辑消息"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+            >
+              <Pencil className="h-4 w-4" strokeWidth={1.85} />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ReplyActionBar({ content }: { content: string }): React.JSX.Element {
+  const [copied, setCopied] = useState(false)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const handleCopy = (): void => {
+    void navigator.clipboard.writeText(content).then(() => {
+      setCopied(true)
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+      timerRef.current = window.setTimeout(() => {
+        setCopied(false)
+        timerRef.current = null
+      }, 1600)
+    })
+  }
+
+  return (
+    <div className="-ml-1.5 flex items-center gap-1 pt-0.5">
+      <button
+        type="button"
+        onClick={handleCopy}
+        title={copied ? '已复制' : '复制'}
+        aria-label={copied ? '已复制' : '复制'}
+        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+      >
+        {copied ? (
+          <Check className="h-4 w-4 text-fg" strokeWidth={1.85} />
+        ) : (
+          <Copy className="h-4 w-4" strokeWidth={1.85} />
+        )}
+      </button>
+      <button
+        type="button"
+        title="更多操作"
+        aria-label="更多操作"
+        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+      >
+        <MoreHorizontal className="h-4 w-4" strokeWidth={1.85} />
+      </button>
+    </div>
+  )
+}
+
+const TurnItem = memo(function TurnItem({
+  turn,
+  canEditUserMessage
+}: {
+  turn: ProjectedTurn
+  canEditUserMessage: boolean
+}): React.JSX.Element {
+  const [processOpen, setProcessOpen] = useState(false)
+  const isRunning = turn.status === 'running'
+  const lastItem = turn.items[turn.items.length - 1]
+  const finalItem = !isRunning && lastItem?.kind === 'text' ? lastItem : null
+
+  const durationText = formatDurationZh(turn.durationMs)
+  const collapsedLabel = durationText ? `用时 ${durationText}` : '执行过程'
+
+  return (
+    <div className="space-y-2">
+      {turn.userText && (
+        <UserMessageBubble
+          text={turn.userText}
+          startedAt={turn.startedAt}
+          canEdit={canEditUserMessage}
+        />
+      )}
+
+      <div className="space-y-3">
+        {finalItem && turn.items.length > 1 && (
+          <Collapsible.Root
+            open={processOpen}
+            onOpenChange={setProcessOpen}
+            className="border-b border-hairline pb-3"
+          >
+            <Collapsible.Trigger className="inline-flex items-center gap-1 rounded-lg py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
+              <span>{collapsedLabel}</span>
+              <ChevronRight className={cn('tewio-chevron h-4 w-4', processOpen && 'rotate-90')} />
+            </Collapsible.Trigger>
+            <Collapsible.Content className="tewio-collapsible">
+              <div className="pt-3">
+                <TurnItemList items={turn.items.slice(0, -1)} />
+              </div>
+            </Collapsible.Content>
+          </Collapsible.Root>
+        )}
+
+        {turn.items.length > 0 && (
+          <TurnItemList items={finalItem ? [finalItem] : turn.items} streaming={isRunning} />
+        )}
+        {finalItem && <ReplyActionBar content={finalItem.text} />}
+
+        {turn.error && (
+          <div className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>{turn.error}</div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+})
+
+export function ConversationView(): React.JSX.Element {
+  const activeSessionId = useSessionStore((s) => s.activeSessionId)
+  const messages = useSessionStore((s) => s.messages)
+  const pendingInteractions = useSessionStore((state) => state.pendingInteractions)
+  const notice = useSessionStore((state) => state.notice)
+  const isStreaming = useSessionStore((s) => s.isStreaming)
+  const loadingSession = useSessionStore((s) => s.loadingSession)
+  const error = useSessionStore((s) => s.error)
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const positionedSessionRef = useRef<string | null>(null)
+  const timeline = useMemo(
+    () => projectSessionToTimeline(messages, isStreaming, pendingInteractions, notice),
+    [messages, isStreaming, pendingInteractions, notice]
+  )
+
+  const isRunning = isStreaming || timeline.isRunning
+
+  const lastUserTurnId = useMemo(() => {
+    for (let i = timeline.turns.length - 1; i >= 0; i--) {
+      if (timeline.turns[i].userText) return timeline.turns[i].id
+    }
+    return null
+  }, [timeline.turns])
+
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current
+    if (!el) return
+    if (loadingSession) {
+      positionedSessionRef.current = null
+      return
+    }
+    if (positionedSessionRef.current !== activeSessionId) {
+      el.scrollTop = el.scrollHeight
+      positionedSessionRef.current = activeSessionId
+      return
+    }
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+    if (distanceFromBottom < 180) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    }
+  }, [activeSessionId, loadingSession, messages, timeline.pendingInteractions.length])
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <ScrollArea
+        ref={scrollContainerRef}
+        className="flex-1 px-6 [scrollbar-gutter:stable_both-edges]"
+        contentClassName="mx-auto max-w-[760px] space-y-8 py-6"
+      >
+        {loadingSession ? (
+          <div className="flex items-center justify-center gap-2 py-16 text-ui text-fg-muted">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>正在加载历史会话...</span>
+          </div>
+        ) : (
+          timeline.turns.map((turn) => (
+            <TurnItem
+              key={turn.id}
+              turn={turn}
+              canEditUserMessage={turn.id === lastUserTurnId && !isRunning}
+            />
+          ))
+        )}
+
+        {error && (
+          <div className="rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger">
+            {error}
+          </div>
+        )}
+
+        <div className="h-4" />
+      </ScrollArea>
+
+      <div className="shrink-0 px-[30px] pb-3 pt-1">
+        <div className="mx-auto max-w-[760px]">
+          <InteractionBanner
+            key={activeSessionId ?? 'none'}
+            pendingInteractions={timeline.pendingInteractions}
+          >
+            <ComposerCard isRunning={isRunning} latestUsage={timeline.latestUsage} />
+          </InteractionBanner>
+          <div className="mt-1.5 text-center text-caption text-fg-muted">
+            内容由 AI 生成，请注意核实
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

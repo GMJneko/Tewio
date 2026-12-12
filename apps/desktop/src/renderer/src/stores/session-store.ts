@@ -1,0 +1,552 @@
+import { create } from 'zustand'
+import { applyTranscriptEvent } from '@tewio/protocol'
+import { RuntimeApiError } from '@renderer/sdk/runtime-client'
+import type { ProjectedTurnItem } from '@renderer/sdk/event-projection'
+import type {
+  InteractionCancelRequest,
+  InteractionReplyRequest,
+  InteractionRequest,
+  SessionQueue,
+  RuntimeEvent,
+  SessionMessage,
+  SessionStatus,
+  SessionSummary
+} from '@renderer/sdk/runtime-types'
+import { useRuntimeStore } from './runtime-store'
+import { useWorkbenchStore } from './workbench-store'
+
+const BACKGROUND_POLL_INTERVAL_MS = 2000
+
+type FrameHandle = number | ReturnType<typeof setTimeout>
+
+interface SessionStoreState {
+  sessions: SessionSummary[]
+
+  activeSessionId: string | null
+  activeWorkspaceDir: string | null
+  isStreaming: boolean
+  messages: SessionMessage[]
+  queue: SessionQueue
+  pendingInteractions: InteractionRequest[]
+  notice: Extract<ProjectedTurnItem, { kind: 'notice' }> | null
+  drafts: Record<string, string>
+  setDraft: (text: string) => void
+  loadingSession: boolean
+  submittingSessionIds: Record<string, true>
+  error: string | null
+
+  refreshSessions: () => Promise<void>
+  startNewTask: () => void
+  openSession: (session: SessionSummary) => Promise<void>
+  submitPrompt: (prompt: string) => Promise<void>
+  sendFollowUp: (message: string) => Promise<void>
+  sendSteer: (message: string) => Promise<void>
+  abortActiveTurn: () => Promise<void>
+  replyInteraction: (interactionId: string, body: InteractionReplyRequest) => Promise<void>
+  cancelInteraction: (interactionId: string, body?: InteractionCancelRequest) => Promise<void>
+  clearError: () => void
+}
+
+function createSessionId(): string {
+  return `ses_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`
+}
+
+function isActiveStatus(status: SessionStatus): boolean {
+  return status === 'running' || status === 'waiting_interaction'
+}
+
+function omitSessionFlag(flags: Record<string, true>, sessionId: string): Record<string, true> {
+  if (!(sessionId in flags)) return flags
+  const next = { ...flags }
+  delete next[sessionId]
+  return next
+}
+
+function upsertSessionSummary(
+  sessions: readonly SessionSummary[],
+  latest: SessionSummary
+): SessionSummary[] {
+  const index = sessions.findIndex((s) => s.session_id === latest.session_id)
+  if (index === -1) return [latest, ...sessions]
+  const next = sessions.slice()
+  next[index] = latest
+  return next
+}
+
+const HIGH_FREQUENCY_EVENTS = new Set<string>([
+  'session.text.delta',
+  'session.reasoning.delta',
+  'session.tool.progress'
+])
+
+function isHighFrequencyEvent(ev: RuntimeEvent): boolean {
+  return HIGH_FREQUENCY_EVENTS.has(ev.event.type)
+}
+
+function scheduleFrame(cb: () => void): FrameHandle {
+  if (typeof globalThis.requestAnimationFrame === 'function') {
+    return globalThis.requestAnimationFrame(cb)
+  }
+  return setTimeout(cb, 0)
+}
+
+function cancelFrame(handle: FrameHandle): void {
+  if (typeof globalThis.cancelAnimationFrame === 'function') {
+    globalThis.cancelAnimationFrame(handle as number)
+  } else {
+    clearTimeout(handle)
+  }
+}
+
+export const useSessionStore = create<SessionStoreState>((set, get) => {
+  const recovered = new Set<string>()
+  const restore = (sessionId: string, returned: SessionQueue): void => {
+    // 同一条退回消息可能先由 SSE 推送，再出现在重连快照里。按 ID 去重，保留内容相同的不同提交。
+    const items = returned.filter((item) => !recovered.has(item.id))
+    if (!items.length) return
+    for (const item of items) recovered.add(item.id)
+    set((state) => ({
+      drafts: {
+        ...state.drafts,
+        [sessionId]: [state.drafts[sessionId], ...items.map((item) => item.text)]
+          .filter(Boolean)
+          .join('\n\n')
+      }
+    }))
+  }
+  const clearSent = (key: string, draft: string): void => {
+    // 请求返回时用户可能已输入下一条，只清空仍与提交时一致的草稿。
+    set((state) =>
+      state.drafts[key] === draft ? { drafts: { ...state.drafts, [key]: '' } } : state
+    )
+  }
+  let viewEpoch = 0
+  let refreshSeq = 0
+  let activeAbortController: AbortController | null = null
+  let pendingEventsBuffer: RuntimeEvent[] = []
+  let pendingBufferEpoch = 0
+  let frameHandle: FrameHandle | null = null
+  let pollTimer: ReturnType<typeof setTimeout> | null = null
+
+  const isCurrentView = (epoch: number, sessionId: string): boolean =>
+    viewEpoch === epoch && get().activeSessionId === sessionId
+
+  const clearPollTimer = (): void => {
+    if (pollTimer !== null) {
+      clearTimeout(pollTimer)
+      pollTimer = null
+    }
+  }
+
+  const hasActiveSessions = (): boolean => {
+    const state = get()
+    return (
+      state.isStreaming ||
+      Object.keys(state.submittingSessionIds).length > 0 ||
+      state.sessions.some((s) => isActiveStatus(s.status))
+    )
+  }
+
+  const syncBackgroundPolling = (): void => {
+    const client = useRuntimeStore.getState().client
+    if (!client || !hasActiveSessions()) {
+      clearPollTimer()
+      return
+    }
+    if (pollTimer !== null) return
+    pollTimer = setTimeout(() => {
+      pollTimer = null
+      void fetchSessions(false)
+    }, BACKGROUND_POLL_INTERVAL_MS)
+  }
+
+  const cancelActiveStream = (): void => {
+    if (activeAbortController) {
+      activeAbortController.abort()
+      activeAbortController = null
+    }
+    if (frameHandle !== null) {
+      cancelFrame(frameHandle)
+      frameHandle = null
+    }
+    pendingEventsBuffer = []
+  }
+
+  const flushBufferedEvents = (epoch: number, sessionId: string): void => {
+    if (frameHandle !== null) {
+      cancelFrame(frameHandle)
+      frameHandle = null
+    }
+    if (pendingBufferEpoch !== epoch || !isCurrentView(epoch, sessionId)) {
+      if (pendingBufferEpoch === epoch) {
+        pendingEventsBuffer = []
+      }
+      return
+    }
+    if (pendingEventsBuffer.length === 0) return
+    const batch = pendingEventsBuffer
+    pendingEventsBuffer = []
+    set((state) => {
+      const messages = state.messages.slice()
+      let { queue, pendingInteractions, notice, error } = state
+      for (const { event, seq } of batch) {
+        applyTranscriptEvent(messages, event)
+        switch (event.type) {
+          case 'session.queue.updated':
+            queue = event.data.queue
+            break
+          case 'session.queue.returned':
+            queue = []
+            break
+          case 'interaction.requested':
+            pendingInteractions = [...pendingInteractions, event.data.interaction]
+            break
+          case 'interaction.cancelled':
+          case 'interaction.replied': {
+            const { interactionId } = event.data
+            pendingInteractions = pendingInteractions.filter((item) => item.id !== interactionId)
+            break
+          }
+          case 'session.execution.failed':
+            error = event.data.error.message
+            break
+          case 'session.compaction.started':
+            notice = {
+              id: String(seq),
+              kind: 'notice',
+              noticeKind: 'compaction',
+              text: '正在压缩对话上下文…'
+            }
+            break
+          case 'session.retry.scheduled':
+            notice = {
+              id: String(seq),
+              kind: 'notice',
+              noticeKind: 'retry',
+              text: '正在自动重试（第 ' + event.data.attempt + ' 次）'
+            }
+            break
+          case 'session.compaction.failed':
+            notice = {
+              id: String(seq),
+              kind: 'notice',
+              noticeKind: 'compaction',
+              text: event.data.error.message
+            }
+            break
+          case 'session.compaction.ended':
+          case 'session.retry.ended':
+            notice = null
+            break
+        }
+      }
+      return { messages, queue, pendingInteractions, notice, error }
+    })
+    for (const { event } of batch)
+      if (event.type === 'session.queue.returned') restore(sessionId, event.data.queue)
+  }
+
+  const enqueueEvent = (epoch: number, sessionId: string, ev: RuntimeEvent): void => {
+    if (!isCurrentView(epoch, sessionId)) return
+    pendingBufferEpoch = epoch
+    pendingEventsBuffer.push(ev)
+    if (!isHighFrequencyEvent(ev)) {
+      flushBufferedEvents(epoch, sessionId)
+      return
+    }
+    if (frameHandle === null) {
+      frameHandle = scheduleFrame(() => flushBufferedEvents(epoch, sessionId))
+    }
+  }
+
+  const fetchSessions = async (reportError: boolean): Promise<void> => {
+    const client = useRuntimeStore.getState().client
+    if (!client) {
+      clearPollTimer()
+      return
+    }
+    const seq = ++refreshSeq
+    try {
+      const sessions = await client.listSessions({ limit: 100 })
+      if (seq !== refreshSeq) return
+      set({ sessions })
+      const dirs = sessions.map((s) => s.workspace_dir).filter(Boolean)
+      if (dirs.length > 0) {
+        useWorkbenchStore.getState().registerWorkspaces(dirs)
+      }
+    } catch (err) {
+      if (reportError && seq === refreshSeq) {
+        set({ error: err instanceof Error ? err.message : String(err) })
+      }
+    } finally {
+      syncBackgroundPolling()
+    }
+  }
+
+  const syncSession = async (sessionId: string, epoch: number): Promise<void> => {
+    const client = useRuntimeStore.getState().client
+    if (!client || !isCurrentView(epoch, sessionId)) return
+    cancelActiveStream()
+    const controller = new AbortController()
+    activeAbortController = controller
+    const current = (): boolean => !controller.signal.aborted && isCurrentView(epoch, sessionId)
+    const fail = (error: unknown): void => {
+      if (!current()) return
+      set({
+        loadingSession: false,
+        isStreaming: false,
+        error: error instanceof Error ? error.message : String(error)
+      })
+      void fetchSessions(false)
+    }
+    try {
+      const snapshot = await client.snapshot(sessionId)
+      if (!current()) return
+      const { session, runId, seq, messages, queue, pendingInteractions, returned } = snapshot
+      restore(sessionId, returned)
+      set((state) => ({
+        messages,
+        queue,
+        pendingInteractions,
+        notice: null,
+        loadingSession: false,
+        isStreaming: !!runId,
+        sessions: upsertSessionSummary(state.sessions, session)
+      }))
+      syncBackgroundPolling()
+      if (!runId) return
+      void client.streamSessionEvents(sessionId, {
+        runId,
+        afterSeq: seq,
+        signal: controller.signal,
+        onEvent: (event) => {
+          if (!current()) return
+          enqueueEvent(epoch, sessionId, event)
+          if (event.event.type.startsWith('interaction.')) void fetchSessions(false)
+        },
+        onError: (error) => {
+          if (!current()) return
+          if (error instanceof RuntimeApiError && error.code === 'resync_required') {
+            void syncSession(sessionId, epoch)
+          } else fail(error)
+        },
+        onDone: () => {
+          if (!current()) return
+          flushBufferedEvents(epoch, sessionId)
+          void syncSession(sessionId, epoch)
+          void fetchSessions(false)
+        }
+      })
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  const sendQueued = async (message: string, delivery: 'steer' | 'followUp'): Promise<void> => {
+    const { activeSessionId: sessionId, isStreaming, drafts } = get()
+    const client = useRuntimeStore.getState().client
+    if (!message.trim() || !sessionId || !isStreaming || !client) return
+    const epoch = viewEpoch
+    try {
+      if (delivery === 'steer') await client.steerSession(sessionId, message)
+      else await client.followUpSession(sessionId, message)
+      clearSent(sessionId, drafts[sessionId])
+    } catch (error) {
+      if (isCurrentView(epoch, sessionId))
+        set({ error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  return {
+    sessions: [],
+    drafts: {},
+    setDraft: (text) =>
+      set((state) => ({ drafts: { ...state.drafts, [state.activeSessionId ?? '']: text } })),
+
+    activeSessionId: null,
+    activeWorkspaceDir: null,
+    isStreaming: false,
+    messages: [],
+    queue: [],
+    pendingInteractions: [],
+    notice: null,
+    loadingSession: false,
+    submittingSessionIds: {},
+    error: null,
+
+    clearError: () => set({ error: null }),
+
+    refreshSessions: () => fetchSessions(true),
+
+    startNewTask: () => {
+      viewEpoch += 1
+      cancelActiveStream()
+      const wb = useWorkbenchStore.getState()
+      wb.setActivePage('chat')
+      set({
+        activeSessionId: null,
+        activeWorkspaceDir: null,
+        isStreaming: false,
+        loadingSession: false,
+        messages: [],
+        queue: [],
+        pendingInteractions: [],
+        notice: null,
+        error: null
+      })
+      syncBackgroundPolling()
+    },
+
+    openSession: async (session) => {
+      const client = useRuntimeStore.getState().client
+      if (!client) return
+      viewEpoch += 1
+      const epoch = viewEpoch
+      cancelActiveStream()
+
+      const wb = useWorkbenchStore.getState()
+      wb.setActivePage('chat')
+      wb.setSelectedWorkspace(session.workspace_dir)
+
+      set({
+        activeSessionId: session.session_id,
+        activeWorkspaceDir: session.workspace_dir,
+        isStreaming: isActiveStatus(session.status),
+        loadingSession: true,
+        messages: [],
+        queue: [],
+        pendingInteractions: [],
+        notice: null,
+        error: null
+      })
+
+      await syncSession(session.session_id, epoch)
+    },
+
+    submitPrompt: async (prompt) => {
+      const trimmed = prompt.trim()
+      if (!trimmed) return
+      const client = useRuntimeStore.getState().client
+      if (!client) {
+        set({ error: '本地 Runtime 尚未就绪' })
+        return
+      }
+
+      const wb = useWorkbenchStore.getState()
+      const state = get()
+
+      const workspaceDir = state.activeWorkspaceDir || wb.selectedWorkspaceDir
+      if (!workspaceDir) {
+        set({ error: '请先在下方选择一个本地项目目录' })
+        return
+      }
+
+      const isNewSession = !state.activeSessionId
+      const sessionId = state.activeSessionId || createSessionId()
+      if (state.submittingSessionIds[sessionId]) return
+
+      if (isNewSession) {
+        viewEpoch += 1
+        cancelActiveStream()
+      }
+      const epoch = viewEpoch
+
+      set((s) => ({
+        submittingSessionIds: { ...s.submittingSessionIds, [sessionId]: true },
+        error: null,
+        activeSessionId: sessionId,
+        activeWorkspaceDir: workspaceDir,
+        ...(isNewSession
+          ? { drafts: { ...s.drafts, '': '', [sessionId]: s.drafts[''] ?? prompt } }
+          : {}),
+        ...(isNewSession
+          ? {
+              messages: [],
+              queue: [],
+              pendingInteractions: [],
+              notice: null,
+              isStreaming: false,
+              loadingSession: false
+            }
+          : {})
+      }))
+      syncBackgroundPolling()
+
+      const draft = get().drafts[sessionId]
+      try {
+        await client.startSession(sessionId, {
+          prompt: trimmed,
+          workspace_dir: workspaceDir,
+          model: wb.selectedModel,
+          thinking_level: wb.selectedThinkingLevel
+        })
+        clearSent(sessionId, draft)
+        wb.registerWorkspaces([workspaceDir])
+        set((s) => ({
+          submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId)
+        }))
+        if (isCurrentView(epoch, sessionId)) {
+          await syncSession(sessionId, epoch)
+        }
+        void fetchSessions(false)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        set((s) => ({
+          submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId),
+          ...(isCurrentView(epoch, sessionId) ? { error: message } : {})
+        }))
+        syncBackgroundPolling()
+      }
+    },
+
+    sendFollowUp: (message) => sendQueued(message, 'followUp'),
+    sendSteer: (message) => sendQueued(message, 'steer'),
+
+    abortActiveTurn: async () => {
+      const { activeSessionId, isStreaming } = get()
+      const client = useRuntimeStore.getState().client
+      if (!activeSessionId || !isStreaming || !client) return
+      const sessionId = activeSessionId
+      const epoch = viewEpoch
+      try {
+        await client.abortSession(sessionId)
+      } catch (err) {
+        if (isCurrentView(epoch, sessionId)) {
+          set({ error: err instanceof Error ? err.message : String(err) })
+        }
+      }
+    },
+
+    replyInteraction: async (interactionId, body) => {
+      const { activeSessionId } = get()
+      const client = useRuntimeStore.getState().client
+      if (!client || !activeSessionId) return
+      const sessionId = activeSessionId
+      const epoch = viewEpoch
+      set({ error: null })
+      try {
+        await client.replyInteraction(sessionId, interactionId, body)
+      } catch (err) {
+        if (isCurrentView(epoch, sessionId)) {
+          set({ error: err instanceof Error ? err.message : String(err) })
+        }
+      }
+    },
+
+    cancelInteraction: async (interactionId, body) => {
+      const { activeSessionId } = get()
+      const client = useRuntimeStore.getState().client
+      if (!client || !activeSessionId) return
+      const sessionId = activeSessionId
+      const epoch = viewEpoch
+      set({ error: null })
+      try {
+        await client.cancelInteraction(sessionId, interactionId, body)
+      } catch (err) {
+        if (isCurrentView(epoch, sessionId)) {
+          set({ error: err instanceof Error ? err.message : String(err) })
+        }
+      }
+    }
+  }
+})

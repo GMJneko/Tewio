@@ -1,0 +1,534 @@
+# Tewio 桌面端前端设计与开发规范
+
+> **文档状态**：v3.0（规范版）。本文是 `apps/desktop` 的**唯一设计与代码规范来源**；现有代码与本文冲突时，以本文为准，并在改动相关代码时顺手修正。  
+> **关联文档**：[总体架构](../architecture.md) · [Agent Runtime 设计](../agent-runtime/agent-runtime-design.md)  
+> **适用范围**：`apps/desktop`（Electron Main / Preload / Renderer）
+
+文中标注 **【整改】** 的条目表示现有实现不符合规范，需要按本文写法迁移。
+
+---
+
+## 1. 定位与原则
+
+`apps/desktop` 是 Tewio AI Agent 工作台的桌面客户端：左侧会话/项目导航，中间流式对话画布，右侧上下文抽屉。界面要求**克制、低噪音、信息密度适中**，不做 IDE 式堆砌，也不做后台管理风。
+
+工程原则：
+
+1. **分层单向依赖**：`app → shell / features → stores → sdk → @tewio/protocol`，`ui` 是谁都能用的叶子层；禁止反向依赖（见 §5.2）。
+2. **派生优先**：会话状态、思考时长、工具聚合计数等全部由运行时事件推导，不维护可推导的冗余布尔标志。
+3. **静态注册式扩展**：页面、抽屉 Widget、工具卡片通过编译期注册表扩展；不引入微前端、远程 JS 加载或全局事件总线。
+4. **Renderer 零特权**：Renderer 不接触 Node / 文件系统 / 子进程，本地能力一律经 Preload 白名单桥接。
+5. **规则可执行**：能用 ESLint / TypeScript 检查的约束必须落到配置里，不靠口头约定（见 §9）。
+
+---
+
+## 2. 技术栈
+
+| 能力 | 选型 | 约束 |
+| :--- | :--- | :--- |
+| 壳与构建 | Electron 44 + electron-vite + Vite | 三入口：`src/main`、`src/preload`、`src/renderer` |
+| UI | React 19 + TypeScript 5.9（strict） | 只写函数组件，不写 class 组件 |
+| 样式 | Tailwind CSS v4（`@tailwindcss/vite`） + CSS 变量 Token | 不引入 CSS-in-JS / CSS Modules |
+| 交互原语 | Radix UI Primitives | 弹窗、菜单、Tooltip、折叠统一基于 Radix，不手写焦点管理 |
+| 图标 | lucide-react | 统一 `size={16} strokeWidth={1.6}`，特殊尺寸走 `ui/Icon` 封装 |
+| 状态 | Zustand 5 | 按领域拆 store（§6） |
+| Markdown | react-markdown + remark-gfm + remark-math + rehype-katex + rehype-highlight | 只在 `ui/markdown` 内使用 |
+| 协议类型 | `@tewio/protocol`（workspace 包） | 前后端共用的 TS 类型与常量，**不再走 JSON Schema/OpenAPI 代码生成** |
+| 测试 | Vitest；E2E 使用 Playwright（Electron） | 见 §10 |
+
+新增依赖前先确认现有依赖能不能解决；重型库（Monaco、Ant Design、MUI 等）不予引入。
+
+---
+
+## 3. 界面设计规范
+
+### 3.1 布局
+
+```text
+┌──────────────┬──────────────────────────────────┬──────────────┐
+│ Sidebar      │ TopBar（会话标题 / 打开位置 / 抽屉开关）│              │
+│ 新建任务      ├──────────────────────────────────┤ Inspector    │
+│ Skill        │                                  │ floating：   │
+│ MCP          │   Conversation / EmptyWelcome     │ 悬浮白卡     │
+│ 项目 ▾       │                                  │ panel：      │
+│ 最近 ▾       │   ┌ Composer ───────────────────┐ │ 停靠面板 +   │
+│              │   └─────────────────────────────┘ │ 详情视图     │
+│ 空间 · 设置   │                                  │              │
+└──────────────┴──────────────────────────────────┴──────────────┘
+```
+
+| 区域 | 规范 |
+| :--- | :--- |
+| Sidebar | 可折叠、可拖拽调宽（有最小/最大值，宽度持久化）。顶部固定 3 个一级入口：**新建任务 / Skill / MCP**；下方是 `项目` 分组树和 `最近` 会话；左下角放空间卡与设置入口；通知铃铛放在侧栏顶行。 |
+| 主画布 | 内容区最大宽度 `768px` 居中；空态页居中展示品牌标语 + Composer + 项目目录胶囊。 |
+| Inspector | 三态 `closed / floating / panel`。`floating` 是约 280px 的悬浮卡，按 Widget 垂直堆叠；打开详情（Diff、文件预览、产物）时切到 `panel`，原地拉宽到 560–720px（可拖拽），顶部 `← 返回概览` 回到 `floating`。任何状态都不能遮挡对话流。 |
+| 标题栏 | macOS 用 `hiddenInset` 融合标题栏，可拖拽区域显式声明 `app-region: drag`，交互控件设为 `no-drag`。 |
+
+### 3.2 对话交互
+
+| 行为 | 规范 |
+| :--- | :--- |
+| 用户消息 | 右对齐，背景 `--bg-subtle` 的气泡。 |
+| 思考 | 默认折叠为 `已思考 Xs`，点击展开。 |
+| 工具调用 | 连续工具调用聚合成一行摘要：`已执行 N 个操作 · 已读取 N 个文件 · 已运行 N 条命令 >`。分类规则：`read/grep/glob/list` → 读取；`bash/shell` → 命令；其余 → 操作。点击原地展开明细。 |
+| 完成态 | 本轮折叠为 `已完成 Xm Ys >`，正文完整渲染 Markdown。 |
+| 运行中输入 | `Enter` = follow-up（排队），`⌘/Ctrl+Enter` = steer（插话），黑色 `■` = abort。占位文案必须提示这两个快捷键。 |
+| 审批 / 表单 | 权限请求与表单请求以内联卡片出现在时间线末尾，由事件驱动，不弹模态。 |
+| 免责声明 | Composer 下方显示 `内容由 AI 生成，请注意核实`（`text-caption`、`--text-muted`）。 |
+
+### 3.3 交互状态
+
+所有可交互元素都必须覆盖以下状态，并且只用 Token 表达：
+
+| 状态 | 表现 |
+| :--- | :--- |
+| hover | `bg-hover` |
+| active / selected | `bg-active` + `text-primary` + `font-medium` |
+| focus-visible | `outline` 2px `--focus-ring`，偏移 2px；**不能去掉焦点环** |
+| disabled | `opacity-50` + `cursor-not-allowed`，并设置原生 `disabled` / `aria-disabled` |
+| loading | 按钮内用 `Loader2` 旋转图标替换左侧图标，保持宽度不变 |
+
+异步区域必须设计 **加载 / 空 / 错误** 三种态：空态说明原因并给出下一步操作；错误态展示可读信息和重试按钮，不能只 `console.error`。
+
+### 3.4 动效
+
+- 时长：微交互 `120ms`，面板展开/拉宽 `200ms`，缓动统一 `cubic-bezier(0.2, 0, 0, 1)`，由 Token `--ease-standard` 提供。
+- 遵守 `prefers-reduced-motion`，开启时关闭位移与逐字动画。
+- **浮层（菜单、下拉选择、ContextMenu、Popover）统一使用 `.tewio-menu` 弹出动画**：以 Radix `transform-origin` 为原点，按 `data-side` 方向做小幅缩放 + 淡入，关闭时反向收起。下拉选择统一用 `ui/primitives/Select`（Radix Select），禁止原生 `<select>` 或自写弹出层。
+- **界面/组件入场不做上浮（translateY）动画**：页面切换、设置页分区、空态欢迎页、卡片出现只用淡入（可叠加轻微 blur→clear）。位移只允许出现在“跟随触发点方向”的浮层弹出上。
+- **流式文本做逐字动画**：新增字符以短淡入（约 120ms）呈现，按 `requestAnimationFrame` 合批推进，不重复解析已渲染部分的 Markdown；轮次完成后移除动画包装，历史消息直接渲染。
+
+### 3.5 可访问性
+
+- 纯图标按钮必须有 `aria-label` 和 Tooltip（Radix Tooltip，`delayDuration=300`）。
+- 全部功能可用键盘完成；弹窗与菜单的焦点管理交给 Radix。
+- 文本与背景对比度 ≥ 4.5:1（`--text-muted` 只用于辅助信息，不用于正文）。
+
+---
+
+## 4. Design Tokens
+
+Token 统一定义在 `app/styles/tokens.css`，**业务代码禁止写死色值、像素字号、任意阴影**。
+
+### 4.1 字号（下限 12px）
+
+| 工具类 | 字号 / 行高 | 用途 |
+| :--- | :---: | :--- |
+| `text-caption` | 12 / 16 | 分组头、路径副标题、统计徽章、免责声明 |
+| `text-ui` | 13.5 / 20 | 控件、列表、菜单、抽屉、表单 |
+| `text-body` | 14.5 / 24 | 输入框、消息气泡、Markdown 正文 |
+| `text-code` | 13 / 21 | 代码块、Diff、文件预览、日志 |
+| `text-heading` | 16 / 24 | 页面与弹窗标题、Markdown H2 |
+| `text-display` | 30 / 40 | 空态欢迎标语 |
+
+禁止 `text-xs/sm/base/lg` 和 `text-[11px]` 这类写法。
+
+### 4.2 颜色
+
+当前采用冷中性浅色主题（以 `tokens.css` 现值为准）。语义变量分组如下：
+
+| 分组 | 变量 |
+| :--- | :--- |
+| 背景 | `--bg-sidebar`、`--bg-canvas`、`--bg-surface`、`--bg-subtle`、`--bg-hover`、`--bg-active` |
+| 边框 / 阴影 | `--border-hairline`、`--border-card`、`--shadow-floating` |
+| 文本 | `--text-primary`、`--text-secondary`、`--text-muted` |
+| 强调 / 状态 | `--accent-primary`、`--status-success`、`--status-danger`、`--status-warning`、`--focus-ring` |
+
+**【整改】颜色要映射成 Tailwind 主题色。** 现在代码里大量写 `text-[var(--text-muted)]`、`bg-[var(--bg-hover)]`，既冗长又绕过了主题系统。规范写法是在 `@theme` 中用 `--color-*` 引用语义变量：
+
+```css
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-subtle: var(--bg-subtle);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+  --color-hairline: var(--border-hairline);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-success: var(--status-success);
+  --color-danger: var(--status-danger);
+}
+```
+
+业务代码因此写成 `text-muted bg-hover border-hairline`。暗色主题只需要在 `[data-theme='dark']` 下覆盖语义变量，组件代码不用改。
+
+**【整改】Main 进程同样不能写死色值。** `BrowserWindow.backgroundColor` 现在写死为 `#fafafa`，应改为从 `src/shared/theme.ts` 导出的常量，并和 `--bg-sidebar` 保持一致。
+
+### 4.3 间距、圆角、层级
+
+- 间距只用 Tailwind 4px 刻度（`1/1.5/2/3/4/6/8`），不写 `p-[7px]` 这类任意值。
+- 圆角：控件 `rounded-lg`（8px），卡片/浮层 `rounded-xl`（12px），气泡 `rounded-2xl`。
+- 层级 Token：`--z-drawer`、`--z-popover`、`--z-dialog`、`--z-toast`，不写零散的 `z-50`。
+
+---
+
+## 5. 工程结构与分层
+
+### 5.1 目录
+
+```text
+apps/desktop/src/
+├── shared/                    # 三进程共享：纯类型 + 常量，零运行时依赖
+│   ├── ipc-contracts.ts       # IPC_CHANNELS、TewioDesktopBridge 及入参/返回类型
+│   └── theme.ts               # Main 进程需要的少量主题常量
+├── main/                      # Electron 主进程
+│   ├── index.ts               # 应用生命周期、窗口创建、单实例
+│   ├── window.ts              # BrowserWindow 配置（从 index.ts 拆出）
+│   ├── sidecar/               # agent-runtime 子进程管理
+│   │   ├── sidecar-manager.ts
+│   │   └── runtime-locator.ts
+│   ├── workspace/             # 本地能力，一种能力一个文件
+│   │   ├── git.ts             # 【整改】由 local-tools.ts 拆出
+│   │   ├── files.ts
+│   │   ├── external-open.ts
+│   │   └── path-guard.ts      # 工作区边界校验
+│   └── ipc/
+│       └── register-handlers.ts
+├── preload/
+│   ├── index.ts               # contextBridge 暴露 window.tewioDesktop
+│   └── index.d.ts
+└── renderer/src/
+    ├── main.tsx
+    ├── app/                   # 组装根：App、bootstrap、全局样式
+    ├── shell/                 # 工作台骨架：布局、Sidebar、TopBar、InspectorDrawer、注册表
+    ├── features/              # 业务模块，互不 import
+    │   ├── chat/
+    │   ├── inspector-widgets/
+    │   │   ├── environment/   # 【整改】由 widgets.tsx 按 Widget 拆目录
+    │   │   ├── artifacts/
+    │   │   └── references/
+    │   ├── settings/
+    │   │   ├── models/        # 【整改】ModelsSection 拆分后的子组件与 hooks
+    │   │   └── ...
+    │   ├── skills/  mcp/  notifications/
+    ├── stores/                # 按领域划分的 Zustand store
+    ├── sdk/                   # 通信与协议层（无 React 依赖）
+    │   ├── runtime-client.ts  # HTTP + SSE 客户端
+    │   ├── sse-parser.ts
+    │   ├── event-projection.ts
+    │   ├── desktop-bridge.ts  # 【新增】window.tewioDesktop 的唯一访问点
+    │   └── runtime-types.ts   # 只做 @tewio/protocol 的再导出与前端补充类型
+    └── ui/                    # 无业务的基础组件
+        ├── primitives/        # Button、IconButton、Dialog、Menu、Tooltip、ScrollArea…
+        ├── markdown/
+        └── cn.ts
+```
+
+### 5.2 依赖规则
+
+| 层 | 可以依赖 | 禁止依赖 |
+| :--- | :--- | :--- |
+| `app/` | 全部 | — |
+| `shell/` | `stores`、`sdk`、`ui`、`shared` | `features/*` |
+| `features/<x>/` | `shell/contracts`、`stores`、`sdk`、`ui`、`shared` | 其他 `features/*`、`shell` 的实现文件 |
+| `stores/` | `sdk`、`shared`、其他 store 暴露的 action | `features`、`shell`、`ui`、React 组件 |
+| `sdk/` | `@tewio/protocol`、`shared` | React、`stores` 以及以上各层 |
+| `ui/` | 第三方 UI 库、`ui` 内部 | 任何业务层（`stores`、`sdk`、`features`） |
+| `main/` | `shared`、Node / Electron | `renderer`、`preload` |
+
+补充规定：
+
+- **【整改】** `App.tsx` 现在直接 import `features/settings/SettingsDialog` 和 `features/notifications/NotificationsDialog`。弹窗类功能要新增 `OverlayContribution` 注册表，由 `bootstrap.ts` 注册，`App` 只渲染注册表内容。
+- **【整改】** `shell/contracts.ts` 依赖了 `sdk/event-projection` 的 `ProjectedToolCall`。允许这种依赖（shell → sdk 合法），但契约文件只能 `import type`。
+- **【整改】** `bootstrap.ts` 里的 `installAutoHideScrollbars` 是 UI 行为，要移到 `ui/scrollbar.ts`，由 bootstrap 调用；bootstrap 只做装配。
+- 跨 feature 共享的逻辑如果是纯 UI，下沉到 `ui/`；如果是数据，下沉到 `stores/` 或 `sdk/`。不允许复制粘贴。
+
+### 5.3 扩展点（注册表）
+
+注册表统一用 `shell/registries.ts` 的 `ContributionRegistry<T extends { id; order }>`：id 重复时抛错，`list()` 按 `order` 排序。
+
+| 注册表 | 契约 | 用途 |
+| :--- | :--- | :--- |
+| `pageRegistry` | `PageContribution` | 侧栏一级入口与主视图；`onSelect` 可选，用于“新建任务”这类动作 |
+| `inspectorWidgetRegistry` | `InspectorWidgetContribution` | 右侧抽屉卡片；通过注入的 `openDetail/closeDetail` 打开详情视图 |
+| `toolRendererRegistry` | `ToolRendererContribution` | 按 `matches(toolCall)` 选专用工具卡片，没有匹配时用默认渲染 |
+| `overlayRegistry`【新增】 | `OverlayContribution { id; order; Component }` | 全局弹窗（设置、通知等） |
+
+规则：
+
+- 每个 feature 的 `index.ts` 只导出 Contribution 描述符，不导出内部组件。
+- **`app/bootstrap.ts` 是唯一调用 `register` 的地方**。
+- `order` 取 10 的倍数，方便插入。
+- 新增一个页面 / Widget 只需改两处：新建 feature 目录，在 bootstrap 里加一行注册；不改 shell。
+
+---
+
+## 6. 状态管理规范
+
+### 6.1 Store 划分
+
+**【整改】** 现在 `workbench-store` 同时管导航、布局、弹窗、工作区收藏、模型/思考级别/agent 选择；`runtime-store` 同时管连接、设置、Provider、Skill。按领域拆成：
+
+| Store | 职责 | 是否持久化 |
+| :--- | :--- | :--- |
+| `layout-store` | 侧栏开合与宽度、Inspector 模式/宽度/当前详情 | 宽度持久化 |
+| `navigation-store` | 当前页面、搜索、弹窗开关（settings / notifications） | 否 |
+| `workspace-store` | 已保存的工作区、当前选中的工作区 | 是 |
+| `composer-prefs-store` | 选中的模型、思考级别、agent 模式 | 是 |
+| `connection-store` | Runtime 连接信息、`RuntimeClient` 实例、初始化/重启 | 否 |
+| `providers-store` / `settings-store` / `skills-store` | 对应资源的缓存与增删改 | 否（以服务端为准） |
+| `session-store` | 会话列表、当前会话、消息、实时事件缓冲、交互回复 | 否 |
+
+单个 store 文件不超过 300 行，超出就继续拆。
+
+### 6.2 写法
+
+```ts
+// stores/workspace-store.ts
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { safeLocalStorage } from './persist'
+
+interface WorkspaceState {
+  saved: string[]
+  selected: string | null
+  add: (dir: string) => void
+  remove: (dir: string) => void
+  select: (dir: string | null) => void
+}
+
+export const useWorkspaceStore = create<WorkspaceState>()(
+  persist(
+    (set) => ({
+      saved: [],
+      selected: null,
+      add: (dir) => set((s) => { const d = dir.trim(); return d ? { saved: s.saved.includes(d) ? s.saved : [d, ...s.saved], selected: d } : s }),
+      remove: (dir) => set((s) => { const saved = s.saved.filter((x) => x !== dir); return { saved, selected: s.selected === dir ? (saved[0] ?? null) : s.selected } }),
+      select: (selected) => set({ selected })
+    }),
+    { name: 'tewio.workspace', version: 1, storage: safeLocalStorage }
+  )
+)
+```
+
+规则：
+
+- **【整改】持久化统一用 `zustand/middleware` 的 `persist`**，配合 `stores/persist.ts` 提供的 `safeLocalStorage`（只在这一处 try/catch）。不要在每个 action 里手写 `localStorage` 加 try/catch。key 统一用 `tewio.<domain>` 前缀，并带 `version` 方便迁移。
+- **敏感数据**（authToken、API Key）不能进 localStorage，也不能进任何会持久化的 store。
+- 组件订阅必须用 selector 取最小切片：`useLayoutStore((s) => s.sidebarWidth)`。需要取多个字段时用 `useShallow`。禁止 `const store = useXxxStore()` 整体订阅。
+- 能从已有状态推导出来的值不进 store，用 selector 或 `useMemo` 计算（例如 `isStreaming` 由会话状态推导）。
+- 异步 action 自己负责 loading / error 状态，错误统一转成 `string` 给 UI 展示，原始错误交给日志。
+
+### 6.3 跨 store 协作
+
+- store 之间只能调用对方**公开的 action 或 `getState()` 只读取值**，不能直接 `setState` 别的 store。
+- **【整改】** `session-store` 通过 `useRuntimeStore.getState().client` 拿客户端，这个方式保留，但统一封装成 `connection-store` 导出的 `requireClient()`：未就绪时抛出类型化的 `RuntimeNotReadyError`。
+- 组件里不允许出现 `useXxxStore.getState()`（事件回调除外）；feature 的 `index.ts` 描述符中 `onSelect` 调用 action 属于允许范围。
+
+### 6.4 资源型 store 的变更模式
+
+**【整改】** `runtime-store` 的每个 action 都重复“判断 client → 调用 → 重新拉列表 → 失败时手动拼兜底列表”。手动拼兜底数据会造成前端状态和服务端不一致，必须去掉。统一写成：
+
+```ts
+async function mutate<T>(op: (c: RuntimeClient) => Promise<T>, refresh: Array<() => Promise<void>>): Promise<T> {
+  const result = await op(requireClient())
+  await Promise.allSettled(refresh.map((r) => r()))   // 刷新失败只记录错误，不伪造数据
+  return result
+}
+
+upsertCustomProvider: (id, input) =>
+  mutate((c) => c.upsertCustomProvider(id, input), [refreshProviders, refreshSettings])
+```
+
+- 服务端是唯一事实来源：变更成功后重新拉取；刷新失败时保留旧值，并设置 `error`。
+- `refreshXxx` 不能用 `.catch(() => [])` 吞错，否则 UI 无法区分“列表为空”和“请求失败”。
+
+### 6.5 流式事件
+
+- 高频事件（`session.text.delta`、`session.reasoning.delta`、`session.tool.input.delta`、`session.tool.progress`）先进 store 内的缓冲区，按 `requestAnimationFrame` 合批写入；低频事件立即刷新缓冲后写入。
+- 切换会话时：中止当前流（`AbortController`），清空缓冲，递增 `viewEpoch`；所有异步回调写状态前都要校验 epoch 和会话 id，防止旧请求覆盖新视图。
+- 后台轮询只在存在活跃会话（`running` / `waiting_interaction`）时开启，间隔 2s，没有活跃会话时立即停止。
+- 已完成的轮次组件用 `React.memo` 隔离，流式更新只重绘最后一轮。
+
+---
+
+## 7. 通信层规范（`sdk/`）
+
+### 7.1 RuntimeClient
+
+- 所有 HTTP 调用都经过 `RuntimeClient.request()`：统一拼 baseUrl、带 Bearer、解析 JSON、把错误转成 `RuntimeApiError(status, code, message)`。组件和 store 里不能直接调 `fetch`。
+- 路径参数一律 `encodeURIComponent`；query 用 `URLSearchParams` 构造。
+- 方法名 = 动词 + 资源，和后端路由一一对应：
+
+| 方法 | 接口 |
+| :--- | :--- |
+| `listSessions` / `getSession` / `deleteSession` | `GET /sessions`、`GET/DELETE /sessions/{id}` |
+| `getSessionMessages` | `GET /sessions/{id}/messages` |
+| `startSession` | `POST /sessions/{id}/start` |
+| `followUpSession` / `steerSession` / `abortSession` | `POST /sessions/{id}/follow-up \| steer \| abort` |
+| `replyPermission` / `replyForm` / `cancelForm` | 交互回复接口 |
+| `streamSession` | `GET /sessions/{id}/stream`（SSE） |
+| `getSettings` / `updateSettings` | `GET/PUT /settings` |
+| `listProviders` / `connectProvider` / `upsertCustomProvider` / … | `/providers/*` |
+| `listSkills` | `GET /skills` |
+
+### 7.2 SSE
+
+浏览器原生 `EventSource` 不支持自定义 Header，因此统一使用 `fetch + ReadableStream + SseFrameParser`：
+
+- 请求头带 `Authorization: Bearer` 和 `Last-Event-ID`（或 `afterSeq`），用于断线续传；
+- 忽略注释帧（`: keepalive`）；
+- 收到 `TERMINAL_EVENT_TYPES` 中的事件后主动结束流；
+- 由调用方传入 `AbortSignal` 控制生命周期，**中止流不等于中止会话**。
+
+### 7.3 事件投影
+
+`event-projection.ts` 是纯函数模块：输入历史消息和实时事件，输出渲染用的轮次结构（用户消息、思考段及耗时、工具分组计数、正文、待处理交互、Token 用量）。历史回放和实时流走同一套投影，保证重启前后展示一致。
+
+- 不依赖 React，不读 store，不产生副作用；
+- 每种事件类型都要有单测覆盖，包括乱序和重复事件；
+- **【整改】** 文件现有 745 行，按“合并事件 / 构建轮次 / 工具分类”拆成 `projection/` 子目录，每个文件不超过 300 行。
+
+### 7.4 类型
+
+- 协议类型只有一个来源：`@tewio/protocol`。`sdk/runtime-types.ts` 只做再导出，以及补充前端专用的派生类型，**不能重新声明后端已有的结构**。
+- 后端返回值在 `RuntimeClient` 边界按协议类型断言；关键接口（settings、providers）可以用 protocol 包里的 zod schema 做运行时校验。
+
+### 7.5 桌面桥接
+
+**【整改】** 现在组件里直接调用 `window.tewioDesktop.getGitFileDiff(...)`（如 `widgets.tsx`）。规范要求：
+
+- `sdk/desktop-bridge.ts` 导出 `desktop`（即 `window.tewioDesktop` 的类型化引用）和错误归一化函数，**这是 Renderer 访问桥接对象的唯一入口**；
+- 组件不能直接 `await` 桥接调用并手写 `cancelled` 标志，要封装成 feature 内的 hook（如 `useGitSummary(workspaceDir)`），返回 `{ data, loading, error, reload }`。
+
+---
+
+## 8. Electron Main / Preload 规范
+
+### 8.1 窗口安全
+
+- `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`（现状已满足，属于硬性要求）。
+- `setWindowOpenHandler` 一律 `deny`；只有 `http(s)` 协议的链接才交给 `shell.openExternal`。**【整改】** 现在没有校验协议。
+- 禁止 `webSecurity: false`、`allowRunningInsecureContent`，也不能关闭 CSP；`index.html` 必须设置 CSP，`connect-src` 只放行 `http://127.0.0.1:*`。
+
+### 8.2 IPC
+
+- 通道名在 `shared/ipc-contracts.ts` 的 `IPC_CHANNELS` 中集中定义，格式为 `tewio:<domain>:<action>`。
+- 只用 `invoke/handle` 这种请求-响应模式；需要推送时，用 `webContents.send` 加 Preload 中带退订函数的 `on*` 方法。
+- Preload 只暴露 `TewioDesktopBridge` 里声明的方法，**不能透传 `ipcRenderer`**。
+- **【整改】** Main 端 handler 现在直接信任 Renderer 传来的参数。所有 handler 都要先校验入参类型（字符串、长度、枚举），再执行。工作区路径还要校验是否是用户已选择或已登记的目录。
+- handler 抛出的错误统一转成 `{ code, message }`，不能把堆栈或本机绝对路径之外的敏感信息带给 Renderer。
+
+### 8.3 本地能力
+
+- `git` 等外部命令一律 `execFile(cmd, args, { cwd })`，禁止用 `exec` 拼字符串。
+- 文件读取先经过 `path-guard.ts`：`resolve(workspaceDir, rel)` 之后必须仍在 `workspaceDir` 内（还要防符号链接逃逸，用 `realpath` 比对）；单文件预览上限 256 KiB，超出时返回 `truncated: true`。
+- **【整改】** `local-tools.ts` 按能力拆成 `git.ts`、`files.ts`、`external-open.ts`、`path-guard.ts`。
+
+### 8.4 Sidecar
+
+- 由 `SidecarManager` 管理 `services/agent-runtime` 子进程（Node 进程；生产环境用 `ELECTRON_RUN_AS_NODE=1` 复用 Electron 内置的 Node 运行打包后的 `main.js`）。
+- 端口：在 `127.0.0.1` 上随机选空闲端口；令牌：`crypto.randomBytes(32)`，**只通过环境变量传递**。
+- 开发环境支持 `TEWIO_RUNTIME_URL` 直连外部 runtime（`mode: 'attached'`）。
+- 轮询 `GET /healthz` 判断就绪，超时报 `error`；stdout/stderr 存入有界环形日志（500 行），供设置页诊断。
+- 退出时先优雅停止，超过宽限期再强制结束进程树。
+
+---
+
+## 9. 代码规范
+
+### 9.1 命名与文件
+
+| 对象 | 规范 | 示例 |
+| :--- | :--- | :--- |
+| React 组件文件 | PascalCase.tsx，一个文件只导出一个主组件 | `ComposerCard.tsx` |
+| 非组件模块 | kebab-case.ts | `event-projection.ts` |
+| Hook | `useXxx`，放在 `hooks/` 或与使用方同目录 | `use-git-summary.ts` 导出 `useGitSummary` |
+| Store | `xxx-store.ts` 导出 `useXxxStore` | `layout-store.ts` |
+| 常量 | `SCREAMING_SNAKE_CASE` | `BACKGROUND_POLL_INTERVAL_MS` |
+| 类型 / 接口 | PascalCase；Props 命名为 `XxxProps` | `InspectorWidgetProps` |
+| 测试 | 与源文件同目录，`*.test.ts(x)` | `sse-parser.test.ts` |
+
+- 一律用命名导出，不用 `export default`（配置文件除外）。
+- 导入路径：跨层用别名 `@renderer/*`、`@shared/*`，同一 feature 内用相对路径；禁止 `../../..` 跨层。
+- **【整改】文件体量上限**：组件文件 ≤ 300 行，其他模块 ≤ 400 行。超标的 `ModelsSection.tsx`（1831 行）、`CustomProviderEditors.tsx`（968 行）、`InteractionBanner.tsx`（623 行）、`Sidebar.tsx`（451 行）、`ComposerCard.tsx`（428 行）要优先拆分：先把数据逻辑抽成 hook，再按 UI 区块拆子组件。
+
+### 9.2 TypeScript
+
+- 开启 `strict`，并开启 `noUncheckedIndexedAccess`、`noImplicitOverride`。
+- 禁止 `any`（必须用时写 `unknown` 再收窄）；禁止非空断言 `!`，除非紧跟注释说明为什么一定非空。
+- 联合类型的状态用判别联合，并用 `switch` 加 `satisfies never` 做穷尽检查。
+- 导出函数显式写返回类型；组件返回类型写 `React.JSX.Element`。
+- 纯类型导入用 `import type`。
+
+### 9.3 React
+
+- 组件只负责渲染和交互，数据获取、订阅、副作用放进 hook 或 store action。
+- `useEffect` 只用来和外部系统同步（订阅、DOM、桥接调用），不用来派生状态；异步 effect 必须可取消（`AbortController` 或卸载标志由 hook 统一封装）。
+- 列表 `key` 用稳定 id，禁止用数组下标（静态列表除外）。
+- 只在 Profiler 确认有性能问题时才用 `useMemo/useCallback`；流式路径（时间线、Markdown）属于已确认的热点。
+- 条件 class 用 `cn()`（clsx + tailwind-merge）；重复出现 3 次以上的 class 组合，提成 `ui/primitives` 组件或在组件内定义 `variants` 对象。
+- **【整改】** `ui/menu-styles.ts` 这类“导出 class 字符串”的写法要改成组件封装（`ui/primitives/Menu`），调用方不再拼 class。
+
+### 9.4 文案与注释
+
+- 界面文案用中文，标点用全角；术语统一使用：会话、工作区、技能（Skill）、模型、供应商。
+- 文案集中写在组件顶部的常量里，暂不引入 i18n 框架，但不要在 JSX 里分散写长句。
+- 注释说明“为什么”，不复述代码；对外导出的 API 用 TSDoc。注释语言跟随所在文件（中文优先）。
+
+### 9.5 错误处理
+
+- 禁止空 `catch`。确实可以忽略的错误，要写一行注释说明原因（现有 `// Ignore` 会因 persist 迁移而消失）。
+- 用户触发的操作失败时，必须在 UI 上可见：内联错误或 Toast。
+- 错误转字符串统一用 `sdk/errors.ts` 的 `toErrorMessage(err)`，不要到处写 `err instanceof Error ? err.message : String(err)`。
+
+### 9.6 Lint 与格式化（落到配置）
+
+`eslint.config.mjs` 需要补充：
+
+```js
+{
+  files: ['src/renderer/src/**/*.{ts,tsx}'],
+  rules: {
+    'no-restricted-imports': ['error', { patterns: [
+      { group: ['@renderer/features/*'], message: 'features 只能由 app/bootstrap 引用' }
+    ]}],
+    '@typescript-eslint/no-explicit-any': 'error',
+    '@typescript-eslint/consistent-type-imports': 'error',
+    'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }]
+  }
+},
+{ files: ['src/renderer/src/app/**'], rules: { 'no-restricted-imports': 'off' } }
+```
+
+- features 之间互相引用、shell 引用 features 等边界规则，用 `eslint-plugin-boundaries`（或 dependency-cruiser）按 §5.2 表格配置，并接入 CI。
+- 增加一条自定义规则或 `no-restricted-syntax`，禁止 className 里出现 `#hex`、`text-[Npx]` 和 `text-(xs|sm|base|lg)`。
+- Prettier 以仓库现有 `.prettierrc.yaml` 为准，不单独争论格式。
+
+---
+
+## 10. 测试规范
+
+| 类型 | 范围 | 要求 |
+| :--- | :--- | :--- |
+| 单测（Vitest） | `sdk/`（SSE 解析、事件投影、客户端错误映射）、`stores/`（action 与竞态）、纯 helper | sdk 和 store 新增逻辑必须附测试；覆盖失败模式（断流、乱序、重复、过期 epoch） |
+| 组件测试 | 复杂交互组件（Composer 快捷键、交互卡片） | 用 Testing Library，按用户行为断言，不断言实现细节 |
+| E2E（Playwright + Electron） | 启动 → 连接 runtime → 发起会话 → 流式完成 → 重启后恢复历史 | 每次发布前跑；关键路径回归 |
+
+- 测试不依赖真实网络，`RuntimeClient` 用注入的 fake 替代；store 测试每个用例前重置状态。
+- 提交前执行 `pnpm lint && pnpm typecheck && pnpm test`。
+
+---
+
+## 11. 整改清单（按优先级）
+
+| # | 事项 | 涉及 |
+| :---: | :--- | :--- |
+| 1 | 增加 ESLint 边界规则与样式禁用规则，接入 CI | `eslint.config.mjs` |
+| 2 | 颜色映射为 Tailwind 主题色，批量替换 `[var(--…)]` 和硬编码色值 / 字号 | `tokens.css`、各组件、`main/index.ts` |
+| 3 | 拆分 `workbench-store` / `runtime-store`，persist 统一，去掉伪造兜底数据 | `stores/` |
+| 4 | 新增 `sdk/desktop-bridge.ts` 与数据 hook，组件不直接访问桥接 | `features/inspector-widgets`、`features/settings` |
+| 5 | IPC 入参校验、`openExternal` 协议校验、CSP | `main/`、`renderer/index.html` |
+| 6 | 拆分超大文件（ModelsSection、CustomProviderEditors、InteractionBanner、event-projection） | `features/settings`、`features/chat`、`sdk/` |
+| 7 | `overlayRegistry` 替代 App 直接 import 弹窗；滚动条逻辑移出 bootstrap | `app/`、`shell/` |
+| 8 | `local-tools.ts` 按能力拆分，并补充 `path-guard` 符号链接校验 | `main/workspace/` |
+
+---
+
+## 12. 已确认决策
+
+1. 侧栏一级入口固定为 **新建任务 / Skill / MCP**；通知放在顶行铃铛，设置放在左下角空间卡；以后的新页面通过 `pageRegistry` 扩展。
+2. 右侧抽屉的详情视图在原地拉宽（`panel` 模式），通过 `← 返回概览` 回到悬浮卡，不遮挡对话。
+3. 暂不拆分 `packages/sdk-client` / `packages/ui-core`；`sdk/` 和 `ui/` 保持零业务依赖，等出现第二个消费端时再平移出去。
+4. 前后端协议只通过 `@tewio/protocol` 共享，不走代码生成。

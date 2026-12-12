@@ -1,0 +1,124 @@
+import { isValidElement, memo, useMemo, useState, type ReactNode } from 'react'
+import ReactMarkdown from 'react-markdown'
+import type { Pluggable } from 'unified'
+import rehypeHighlight from 'rehype-highlight'
+import rehypeKatex from 'rehype-katex'
+import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import 'katex/dist/katex.min.css'
+import { Check, Code2, Copy } from 'lucide-react'
+import { normalizeMathDelimiters } from './math-normalize'
+import { rehypeStreamFresh, type StreamCursor } from './rehype-stream-fresh'
+import { useStreamingText } from './use-streaming-text'
+
+interface CodeBlockProps {
+  language: string | null
+  rawCode: string
+  children: ReactNode
+}
+
+function CodeBlock({ language, rawCode, children }: CodeBlockProps): React.JSX.Element {
+  const [copied, setCopied] = useState(false)
+
+  const handleCopy = (): void => {
+    void navigator.clipboard.writeText(rawCode).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+    })
+  }
+
+  return (
+    <div className="my-3 overflow-hidden rounded-xl border border-hairline bg-subtle/60">
+      <div className="flex items-center justify-between border-b border-hairline px-3.5 py-2 text-caption text-fg-secondary">
+        <span className="inline-flex items-center gap-1.5 font-mono">
+          <Code2 className="h-3.5 w-3.5 text-fg-muted" />
+          {language || 'text'}
+        </span>
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-caption text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+        >
+          {copied ? (
+            <Check className="h-3.5 w-3.5 text-success" />
+          ) : (
+            <Copy className="h-3.5 w-3.5" />
+          )}
+          {copied ? '已复制' : '复制'}
+        </button>
+      </div>
+      <pre className="m-0 overflow-x-auto bg-transparent px-3.5 py-3 font-mono text-code text-fg">
+        {children}
+      </pre>
+    </div>
+  )
+}
+
+function extractText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(extractText).join('')
+  if (isValidElement<{ children?: ReactNode }>(node)) return extractText(node.props.children)
+  return ''
+}
+
+export const MarkdownRenderer = memo(function MarkdownRenderer({
+  content,
+  streaming = false
+}: {
+  content: string
+  /** 正在流式输出：逐字推进并淡入新增字符。完成后传 false 直接全量渲染。 */
+  streaming?: boolean
+}): React.JSX.Element {
+  const { visible } = useStreamingText(content, streaming)
+  const normalized = useMemo(() => normalizeMathDelimiters(visible), [visible])
+  // 游标由插件自行推进；streaming 切换时换一个新对象即为重置。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cursor = useMemo<StreamCursor>(() => ({ freshFrom: 0, renderedLength: 0 }), [streaming])
+  const animate = streaming
+
+  return (
+    <div className="tewio-prose">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[
+          [rehypeKatex, { strict: false }],
+          [rehypeHighlight, { detect: false, ignoreMissing: true }],
+          ...(animate ? [[rehypeStreamFresh, cursor] satisfies Pluggable] : [])
+        ]}
+        components={{
+          a({ href, children, ...props }) {
+            return (
+              <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
+                {children}
+              </a>
+            )
+          },
+          table({ children, ...props }) {
+            return (
+              <div className="my-3 overflow-hidden rounded-xl border border-hairline">
+                <div className="overflow-x-auto">
+                  <table {...props}>{children}</table>
+                </div>
+              </div>
+            )
+          },
+          pre({ children }) {
+            let language: string | null = null
+            if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
+              const match = /language-([\w-]+)/.exec(children.props.className || '')
+              language = match ? match[1] : null
+            }
+            const rawCode = extractText(children).replace(/\n$/, '')
+            return (
+              <CodeBlock language={language} rawCode={rawCode}>
+                {children}
+              </CodeBlock>
+            )
+          }
+        }}
+      >
+        {normalized}
+      </ReactMarkdown>
+    </div>
+  )
+})

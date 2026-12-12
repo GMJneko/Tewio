@@ -1,0 +1,222 @@
+import { applyTranscriptEvent } from '@tewio/protocol'
+import { describe, expect, it } from 'vitest'
+import { classifyTool, projectSessionToTimeline } from './event-projection'
+import type { AgentEvent, RuntimeEvent, SessionMessage } from './runtime-types'
+
+function makeEvent(seq: number, event: AgentEvent): RuntimeEvent {
+  return { runId: 'run', seq, event }
+}
+
+const BASE_MS = Date.parse('2026-12-01T07:00:00.000Z')
+
+describe('event-projection', () => {
+  it('projects persisted SessionMessage[] with reasoning, text, tool calls, and usage', () => {
+    const messages: SessionMessage[] = [
+      {
+        id: 'msg_u1',
+        type: 'user',
+        text: 'Check git status',
+        created: BASE_MS + 1000
+      },
+      {
+        id: 'msg_a1',
+        type: 'assistant',
+        content: [
+          {
+            type: 'reasoning',
+            text: 'Inspecting repo...',
+            durationMs: 800
+          },
+          { type: 'text', text: '我先看一下 Git 状态。' },
+          {
+            type: 'tool',
+            id: 'tc-1',
+            name: 'bash',
+            input: { command: 'git status' },
+            output: 'On branch main',
+            status: 'completed',
+            durationMs: 1200
+          }
+        ],
+        tokens: {
+          input: 100,
+          output: 40,
+          reasoning: 10,
+          cacheRead: 20,
+          cacheWrite: 0,
+          totalTokens: 170
+        },
+        stopReason: 'toolUse',
+        created: BASE_MS + 2000,
+        completed: BASE_MS + 4200
+      },
+      {
+        id: 'msg_a2',
+        type: 'assistant',
+        content: [{ type: 'text', text: '全部检查完成。' }],
+        tokens: {
+          input: 120,
+          output: 30,
+          reasoning: 0,
+          cacheRead: 20,
+          cacheWrite: 0,
+          totalTokens: 170
+        },
+        stopReason: 'stop',
+        created: BASE_MS + 4300,
+        completed: BASE_MS + 5000
+      }
+    ]
+
+    const timeline = projectSessionToTimeline(messages)
+    expect(timeline.turns).toHaveLength(1)
+    const turn = timeline.turns[0]
+    expect(turn.userText).toBe('Check git status')
+    expect(turn.status).toBe('completed')
+    expect(turn.items.map((item) => item.kind)).toEqual(['thinking', 'text', 'tool_group', 'text'])
+
+    const toolGroup = turn.items[2]
+    expect(toolGroup.kind).toBe('tool_group')
+    if (toolGroup.kind === 'tool_group') {
+      expect(toolGroup.counts).toEqual({ actions: 0, reads: 0, commands: 1 })
+      expect(toolGroup.toolCalls[0].output).toBe('On branch main')
+      expect(toolGroup.toolCalls[0].status).toBe('completed')
+    }
+
+    expect(timeline.latestUsage).toEqual({
+      input: 120,
+      output: 30,
+      reasoning: 0,
+      cacheRead: 20,
+      cacheWrite: 0,
+      totalTokens: 170
+    })
+  })
+
+  it('projects live normalized events including reasoning, text, tools, and unified interactions', () => {
+    const live: RuntimeEvent[] = [
+      makeEvent(1, {
+        created: BASE_MS + 1000,
+        type: 'session.execution.started',
+        data: { sessionId: 'ses_1' }
+      }),
+      makeEvent(2, {
+        created: BASE_MS + 1100,
+        type: 'session.user.submitted',
+        data: {
+          sessionId: 'ses_1',
+          messageId: 'msg_u1',
+          text: 'Run tests',
+          delivery: 'prompt'
+        }
+      }),
+      makeEvent(3, {
+        created: BASE_MS + 1200,
+        type: 'session.reasoning.delta',
+        data: {
+          sessionId: 'ses_1',
+          messageId: 'msg_a1',
+          ordinal: 0,
+          delta: 'Planning...'
+        }
+      }),
+      makeEvent(4, {
+        created: BASE_MS + 1300,
+        type: 'session.text.delta',
+        data: {
+          sessionId: 'ses_1',
+          messageId: 'msg_a1',
+          ordinal: 1,
+          delta: 'Running now.'
+        }
+      }),
+      makeEvent(5, {
+        created: BASE_MS + 1400,
+        type: 'session.tool.input.started',
+        data: { sessionId: 'ses_1', messageId: 'msg_a1', id: 'tc-1', name: 'bash' }
+      }),
+      makeEvent(6, {
+        created: BASE_MS + 1500,
+        type: 'session.tool.called',
+        data: {
+          sessionId: 'ses_1',
+          messageId: 'msg_a1',
+          id: 'tc-1',
+          name: 'bash',
+          input: { command: 'pnpm test' }
+        }
+      }),
+      makeEvent(7, {
+        created: BASE_MS + 1600,
+        type: 'interaction.requested',
+        data: {
+          sessionId: 'ses_1',
+          interaction: {
+            id: 'int_1',
+            session_id: 'ses_1',
+            kind: 'question',
+            title: 'Select test scope',
+            questions: [
+              {
+                id: 'scope',
+                question: 'Which suite?',
+                type: 'single_select',
+                options: [{ value: 'all', label: 'All tests' }],
+                allow_custom: true
+              }
+            ]
+          }
+        }
+      })
+    ]
+
+    const messages: SessionMessage[] = []
+    for (const { event } of live) applyTranscriptEvent(messages, event)
+    const active = projectSessionToTimeline(messages, true)
+    expect(active.isRunning).toBe(true)
+    expect(active.turns[0].items.map((item) => item.kind)).toEqual([
+      'thinking',
+      'text',
+      'tool_group'
+    ])
+    applyTranscriptEvent(messages, {
+      type: 'session.tool.succeeded',
+      created: BASE_MS + 2500,
+      data: {
+        sessionId: 'ses_1',
+        messageId: 'msg_a1',
+        id: 'tc-1',
+        name: 'bash',
+        output: 'All tests passed'
+      }
+    })
+    expect(projectSessionToTimeline(messages).turns[0].items.at(-1)).toMatchObject({
+      toolCalls: [{ status: 'completed', output: 'All tests passed' }]
+    })
+  })
+
+  it('keeps identical prompts and reused tool identifiers in separate turns', () => {
+    const messages: SessionMessage[] = []
+    for (const id of ['first', 'second']) {
+      messages.push({ type: 'user', text: 'same', id, created: BASE_MS })
+      applyTranscriptEvent(messages, {
+        type: 'session.tool.succeeded',
+        created: BASE_MS,
+        data: { sessionId: 's', messageId: 'reply_' + id, id: 'tc', name: 'read', output: id }
+      })
+    }
+    expect(projectSessionToTimeline(messages).turns.map((turn) => turn.items[0])).toMatchObject([
+      { toolCalls: [{ output: 'first' }] },
+      { toolCalls: [{ output: 'second' }] }
+    ])
+  })
+
+  it('classifies read, command, and action tools deterministically', () => {
+    expect(classifyTool('read')).toBe('read')
+    expect(classifyTool('grep')).toBe('read')
+    expect(classifyTool('shell')).toBe('command')
+    expect(classifyTool('bash')).toBe('command')
+    expect(classifyTool('write')).toBe('action')
+    expect(classifyTool('edit')).toBe('action')
+  })
+})
