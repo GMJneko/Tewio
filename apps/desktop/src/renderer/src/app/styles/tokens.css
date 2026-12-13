@@ -1,11 +1,13 @@
 @import 'tailwindcss';
 
 @theme {
-  /* Tewio Desktop 6-level semantic typography scale (floor = 12px) */
+  /* Tewio Desktop semantic typography scale (floor = 12px) */
   --text-caption: 12px;
   --text-caption--line-height: 16px;
   --text-ui: 13.5px;
   --text-ui--line-height: 20px;
+  --text-nav: 14px;
+  --text-nav--line-height: 20px;
   --text-body: 14.5px;
   --text-body--line-height: 24px;
   --text-code: 13px;

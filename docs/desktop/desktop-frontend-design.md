@@ -119,6 +119,7 @@ Token 统一定义在 `app/styles/tokens.css`，**业务代码禁止写死色值
 | :--- | :---: | :--- |
 | `text-caption` | 12 / 16 | 分组头、路径副标题、统计徽章、免责声明 |
 | `text-ui` | 13.5 / 20 | 控件、列表、菜单、抽屉、表单 |
+| `text-nav` | 14 / 20 | 侧栏一级导航 |
 | `text-body` | 14.5 / 24 | 输入框、消息气泡、Markdown 正文 |
 | `text-code` | 13 / 21 | 代码块、Diff、文件预览、日志 |
 | `text-heading` | 16 / 24 | 页面与弹窗标题、Markdown H2 |

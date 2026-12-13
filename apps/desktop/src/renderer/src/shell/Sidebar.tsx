@@ -176,7 +176,6 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
         </div>
       )}
 
-      {/* Primary navigation buttons (新建任务 / Skill / MCP) — calm unboxed hover style */}
       <nav className="space-y-0.5 px-2.5 pb-3 pt-0.5">
         {primaryPages.map((page) => {
           const Icon = page.icon
@@ -193,11 +192,11 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                 }
               }}
               className={cn(
-                'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-body font-medium transition-colors',
+                'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-nav font-medium transition-colors',
                 isSelected ? 'bg-active text-fg' : 'text-fg hover:bg-hover'
               )}
             >
-              <Icon className="h-[17px] w-[17px] shrink-0 text-fg/80" strokeWidth={1.7} />
+              <Icon size={16.5} className="shrink-0 text-fg/80" strokeWidth={1.7} />
               <span className="truncate">{page.title}</span>
             </button>
           )
