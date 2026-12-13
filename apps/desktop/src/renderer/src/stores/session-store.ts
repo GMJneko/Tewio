@@ -388,7 +388,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
 
     refreshSessions: () => fetchSessions(true),
 
-    /** 使写入前发出的列表请求失效；仅更新目标行，不切换当前会话或中断 SSE。 */
+    /** 重命名指定会话并更新会话列表。使写入前发出的列表请求失效；仅更新目标行，不切换当前会话或中断 SSE。 */
     renameSession: async (sessionId, title) => {
       const client = useRuntimeStore.getState().client
       if (!client) throw new Error('本地 Runtime 尚未就绪')
@@ -401,7 +401,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       syncBackgroundPolling()
     },
 
-    /** 删除成功后清理对应草稿，仅在用户仍停留于被删会话时重置工作区视图。 */
+    /** 删除指定会话并从会话列表移除。删除成功后清理对应草稿，仅在用户仍停留于被删会话时重置工作区视图。 */
     deleteSession: async (sessionId) => {
       const client = useRuntimeStore.getState().client
       if (!client) throw new Error('本地 Runtime 尚未就绪')

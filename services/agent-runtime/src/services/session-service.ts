@@ -202,7 +202,7 @@ export class SessionService {
         }
     }
 
-    /** 手动改名可在运行中执行；自动改名必须携带临时标题，不能覆盖后续的命名。 */
+    /** 重命名会话标题。手动改名可在运行中执行；自动生成标题必须携带临时标题，不能覆盖后续的命名。 */
     public async rename(raw: string, title: string, initialTitle?: string): Promise<SessionSummary> {
         const sessionId = assertValidSessionId(raw)
         this.assertNotShuttingDown()

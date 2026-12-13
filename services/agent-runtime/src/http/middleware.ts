@@ -46,7 +46,7 @@ export function authMiddleware(token: string | null): MiddlewareHandler {
     }
 }
 
-/** 领域错误 → 4xx，Zod 校验错误 → 422，其余 → 500（云端模式隐藏内部错误信息）。 */
+/** 创建统一错误处理中间件，将异常映射为 JSON 错误响应：领域错误 → 4xx，Zod 校验错误 → 422，其余 → 500（云端模式隐藏内部错误信息）。 */
 export function errorHandler(config: Pick<RuntimeConfig, 'mode'>): ErrorHandler {
     return (err: Error, c: Context) => {
         if (err instanceof RuntimeError) {

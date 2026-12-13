@@ -40,7 +40,7 @@ export class SettingsService {
         return { default_model, skills: [...skills] }
     }
 
-    /** 合并前端提交的更新；未显式携带 default_model 或 skills 时保留既有配置。 */
+    /** 校验并局部更新本地偏好配置，返回更新后的配置。未显式携带 default_model 或 skills 时保留既有配置。 */
     public update(rawUpdate: unknown): Promise<LocalSettingsResponse> {
         const parsed = LocalSettingsUpdateSchema.safeParse(rawUpdate)
         if (!parsed.success) {
@@ -65,7 +65,7 @@ export class SettingsService {
     }
 
     /**
-     * 默认模型满足条件时将其清空（供应商/模型被删除后同步）。
+     * 检查当前默认模型是否仍可用，不可用时将其清空（用于供应商/模型被删除后的同步）。
      * 调用方须已持有共享串行锁。
      */
     public clearUnavailableDefault(): void {

@@ -74,10 +74,6 @@ export type SessionMessage =
 
 export type UserMessageDelivery = 'prompt' | 'steer' | 'follow_up'
 
-/**
- * Normalized dotted `<domain>.<subject>.<action>` agent event stream.
- * Produced by `services/agent-runtime` from Pi `AgentSessionEvent` and Tewio HITL lifecycle.
- */
 export interface QueuedMessage {
     id: string
     delivery: 'steer' | 'follow_up'
@@ -96,6 +92,10 @@ export interface SessionSnapshot {
     returned: SessionQueue
 }
 
+/**
+ * Normalized dotted `<domain>.<subject>.<action>` agent event stream.
+ * Produced by `services/agent-runtime` from Pi `AgentSessionEvent` and Tewio HITL lifecycle.
+ */
 export type AgentEvent =
     | {
           type: 'session.queue.updated' | 'session.queue.returned'

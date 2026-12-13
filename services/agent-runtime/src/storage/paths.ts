@@ -14,7 +14,7 @@ export interface TewioPaths {
     readonly skillsDir: string
 }
 
-/** 显式传入时取其绝对路径，否则默认为 `~/.tewio`。 */
+/** 解析 Tewio 数据根目录路径：显式传入时取其绝对路径，否则默认为 `~/.tewio`。 */
 export function resolveTewioHome(explicit?: string): string {
     return explicit ? resolve(explicit) : join(homedir(), '.tewio')
 }

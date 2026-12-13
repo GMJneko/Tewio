@@ -66,7 +66,7 @@ export class SkillService {
         return { result, sources }
     }
 
-    /** GET /skills 返回默认会话合并去重后的可用 Skill。GET /plugins 仍列出被同名 Skill 覆盖的资源。 */
+    /** 列出指定工作区下合并去重后的可用 Skill（同名按优先级覆盖，被覆盖项仍可在 Plugin 目录中查看）。 */
     public async list(workspaceDir: string | null): Promise<SkillInfo[]> {
         const configuredSkills = this.mode === 'local' ? this.settings.read().skills : []
         const { skills: packageSkills } = await this.enabledPlugins()

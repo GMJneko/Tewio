@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { SettingsService } from '../../services/settings-service.ts'
 import { readJsonBody } from '../request.ts'
 
-/** Tewio 本地偏好（仅本地模式挂载）。 */
+/** 创建本地偏好设置 Router，提供配置读取与更新接口（仅本地模式挂载）。 */
 export function settingsRoutes(settings: SettingsService): Hono {
     const app = new Hono()
 

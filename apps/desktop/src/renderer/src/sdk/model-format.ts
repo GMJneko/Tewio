@@ -420,7 +420,7 @@ export function buildCustomProviderPayloadWithModels(
   }
 }
 
-/** 切换全局默认模型（同时适用于内置供应商与自定义兼容服务）。 */
+/** 构造更新全局默认模型的设置载荷（同时适用于内置供应商与自定义兼容服务），保留既有 Skill 路径。 */
 export function buildSettingsUpdateWithDefaultModel(
   current: LocalSettingsResponse | null,
   defaultModel: ModelRef | null
@@ -431,7 +431,7 @@ export function buildSettingsUpdateWithDefaultModel(
   }
 }
 
-/** 更新自定义 Skill 扫描目录列表，同时保留全局默认模型。 */
+/** 构造更新自定义 Skill 扫描目录列表的设置载荷，同时保留全局默认模型。 */
 export function buildSettingsUpdateWithSkills(
   current: LocalSettingsResponse | null,
   skills: string[]

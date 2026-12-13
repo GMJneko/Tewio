@@ -163,7 +163,7 @@ export class PiModels {
         return new PiModels(runtime, providers)
     }
 
-    // 用未加载用户覆盖的目录判断模型来源和原生能力，否则被禁用的档位将无法重新启用。
+    /** 构建并返回未加载用户覆盖的原生模型目录，用于判断模型来源和原生能力（避免被禁用的档位无法重新启用）。 */
     static nativeCatalog() {
         return createModels(null, {})
     }

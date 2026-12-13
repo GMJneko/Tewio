@@ -34,7 +34,7 @@ export interface SessionStore {
     create(session: NewSessionRecord): Promise<void>
     loadEntries(sessionId: string): Promise<StoredSessionEntries>
     appendEntries(sessionId: string, entries: readonly StoredSessionEntry[]): Promise<void>
-    /** 指定 expectedTitle 时仅替换匹配的标题；会话不存在或标题已变更时返回 null。 */
+    /** 更新会话标题。指定 expectedTitle 时仅替换匹配的标题；会话不存在或标题已变更时返回 null。 */
     rename(sessionId: string, title: string, expectedTitle?: string): Promise<SessionSummary | null>
     updateStatus(sessionId: string, status: PersistedSessionStatus): Promise<void>
     delete(sessionId: string): Promise<boolean>

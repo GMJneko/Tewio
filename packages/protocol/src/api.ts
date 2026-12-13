@@ -139,7 +139,7 @@ export const SessionSummarySchema = z.object({
     session_id: z.string(),
     workspace_dir: z.string(),
     title: z.string(),
-    /** 仅在标题生成期间返回。即使会话已空闲，客户端仍需刷新摘要，直到该字段消失。 */
+    /** 标识会话标题是否仍在后台生成中，仅生成期间返回。即使会话已空闲，客户端仍需刷新摘要，直到该字段消失。 */
     title_pending: z.literal(true).optional(),
     status: SessionStatusSchema,
     created_at: z.string(),
@@ -147,7 +147,7 @@ export const SessionSummarySchema = z.object({
 })
 export type SessionSummary = z.infer<typeof SessionSummarySchema>
 
-/** 会话标题为单行文本。重命名不改变会话的最后活动时间。 */
+/** 重命名会话请求体。会话标题为单行文本；重命名不改变会话的最后活动时间。 */
 export const RenameSessionRequestSchema = z.object({
     title: z.string().trim().min(1).max(80).regex(/^[^\r\n]+$/)
 })
