@@ -266,11 +266,11 @@ function DefaultToolRow({ call }: { call: ProjectedToolCall }): React.JSX.Elemen
   const preview = formatCallPreview(call)
 
   return (
-    <Collapsible.Root open={expanded} onOpenChange={setExpanded} className="text-body">
+    <Collapsible.Root open={expanded} onOpenChange={setExpanded} className="text-ui">
       <Collapsible.Trigger className="flex w-full items-center justify-between gap-2 rounded-lg py-0.5 text-left text-fg-muted transition-colors hover:text-fg-secondary">
         <div className="flex min-w-0 items-center gap-2">
           <ToolCategoryIcon category={call.category} status={call.status} />
-          <span className="truncate font-mono text-body">{preview}</span>
+          <span className="truncate font-mono text-code">{preview}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 text-caption">
           {call.durationMs !== null && <span>{(call.durationMs / 1000).toFixed(2)}s</span>}
