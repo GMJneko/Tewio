@@ -1026,6 +1026,102 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
         }
     })
 
+    it('uses the listed skill files for automatic discovery and explicit invocation', async () => {
+        const tewioHome = makeTempDir('tewio-home-')
+        const workspace = makeTempDir('tewio-workspace-')
+        const global = join(tewioHome, 'skills', 'notes')
+        const nested = join(workspace, '.agents', 'skills', 'docs', 'notes')
+        const manual = join(tewioHome, 'manual.md')
+        mkdirSync(global, { recursive: true })
+        mkdirSync(nested, { recursive: true })
+        writeFileSync(join(global, 'SKILL.md'), '---\nname: notes\ndescription: Global notes\n---\nGlobal body')
+        writeFileSync(
+            join(nested, 'SKILL.md'),
+            '---\nname: notes\ndescription: >-\n  Workspace\n  notes\n---\nWorkspace body'
+        )
+        writeFileSync(
+            manual,
+            '---\nname: manual\ndescription: Manual only\ndisable-model-invocation: true\n---\nExplicit body'
+        )
+        writeFileSync(join(tewioHome, 'settings.json'), JSON.stringify({ skills: [manual] }))
+        const rt = await startTestRuntime({ tewioHome })
+        const fake = await startFakeOpenAiServer([])
+        const headers = rt.authHeaders
+        try {
+            const list = await fetch(`${rt.baseUrl}/skills?workspace_dir=${encodeURIComponent(workspace)}`, { headers })
+            expect.soft(await list.json()).toEqual([
+                { name: 'manual', path: tewioHome, source: 'configured', description: 'Manual only' },
+                { name: 'notes', path: nested, source: 'workspace', description: 'Workspace notes' }
+            ])
+            const url = `${rt.baseUrl}/sessions/skills`
+            const start = await fetch(`${url}/start`, {
+                method: 'POST', headers,
+                body: JSON.stringify({
+                    prompt: '/skill:manual sample', workspace_dir: workspace,
+                    endpoint: { model: 'chat', base_url: fake.baseUrl, api_key: 'test-key' }
+                })
+            })
+            expect(start.status).toBe(202)
+            const events = await readSseEvents(`${url}/stream`, headers)
+            expect(events.at(-1)?.event.type).toBe('session.execution.succeeded')
+            const messages = fake.requests[0].body.messages ?? []
+            const system = JSON.stringify(messages.filter(({ role }) => role !== 'user'))
+            expect(system).toContain(join(nested, 'SKILL.md'))
+            expect(system).not.toContain(join(global, 'SKILL.md'))
+            expect(system).not.toContain(manual)
+            expect(JSON.stringify(messages.find(({ role }) => role === 'user'))).toContain('Explicit body')
+        } finally {
+            await rt.close()
+            await fake.close()
+        }
+    })
+
+    it('restores explicit thinking changes across restart and adapts them to the selected model', async () => {
+        const tewioHome = makeTempDir('tewio-home-')
+        const fake = await startFakeOpenAiServer([])
+        let rt = await startTestRuntime({ tewioHome })
+        const run = async (session: string, level?: string | null, model = 'thinking') => {
+            const url = `${rt.baseUrl}/sessions/${session}`
+            const start = await fetch(`${url}/start`, {
+                method: 'POST', headers: rt.authHeaders,
+                body: JSON.stringify({
+                    prompt: 'hello', workspace_dir: tewioHome, thinking_level: level,
+                    model: { provider_id: 'test-gw', model_id: model }
+                })
+            })
+            expect(start.status).toBe(202)
+            const events = await readSseEvents(`${url}/stream`, rt.authHeaders)
+            expect(events.at(-1)?.event.type).toBe('session.execution.succeeded')
+            return fake.requests.at(-1)!.body.reasoning_effort
+        }
+        try {
+            const provider = await fetch(`${rt.baseUrl}/providers/custom/test-gw`, {
+                method: 'PUT', headers: rt.authHeaders,
+                body: JSON.stringify({
+                    name: 'Test', api_protocol: 'openai-completions', base_url: fake.baseUrl,
+                    api_key: 'test-key', models: [
+                        { id: 'thinking', reasoning: true },
+                        { id: 'plain', reasoning: false }
+                    ]
+                })
+            })
+            expect(provider.status).toBe(200)
+            expect(await run('resume', 'high')).toBe('high')
+            await rt.close()
+            rt = await startTestRuntime({ tewioHome })
+            expect.soft(await run('resume')).toBe('high')
+            expect(await run('resume', 'low')).toBe('low')
+            expect.soft(await run('resume', null)).toBe('low')
+            expect(await run('resume', undefined, 'plain')).toBeUndefined()
+            expect(await run('resume', 'off')).toBeUndefined()
+            expect(await run('resume')).toBeUndefined()
+            expect(await run('new')).toBeDefined()
+        } finally {
+            await rt.close()
+            await fake.close()
+        }
+    })
+
     it('supports three-state custom provider api_key updates in auth.json and skill discovery priority', async () => {
         const tewioHome = makeTempDir('tewio-home-')
         const workspace = makeTempDir('tewio-ws-')

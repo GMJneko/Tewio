@@ -243,7 +243,7 @@ export class SessionService {
             const config = this.resolveRunConfig(request)
             const title = existing?.title || deriveTitle(request.prompt)
 
-            const discoveredSkills = this.skills.discover({
+            const { result: skills } = this.skills.discover({
                 workspaceDir,
                 configuredSkills: config.skills
             })
@@ -261,7 +261,7 @@ export class SessionService {
                     : null,
                 endpoint: config.endpoint,
                 thinkingLevel: config.thinkingLevel,
-                skills: discoveredSkills
+                skills
             })
             this.assertNotShuttingDown()
             await createdSession.initialize(workspaceDir, title, !!existing)

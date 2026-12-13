@@ -79,8 +79,7 @@ services/agent-runtime/
 │   │   ├── models-store.ts              # 模型与认证文件读写、手动编辑冲突检测
 │   │   ├── paths.ts                     # TewioPaths：一次解析后注入各存储
 │   │   ├── json-file.ts                 # JSON 读取与原子写入（POSIX 0600）
-│   │   ├── settings-store.ts            # ~/.tewio/settings.json 结构校验与读写
-│   │   └── skill-scanner.ts             # SKILL.md 扫描与 frontmatter 解析
+│   │   └── settings-store.ts            # ~/.tewio/settings.json 结构校验与读写
 │   │
 │   └── shared/                          # 无依赖底层
 │       ├── errors.ts                    # 领域错误（invalid_input / not_found / state_conflict）
@@ -137,6 +136,8 @@ services/agent-runtime/
 
 ## 4. 会话一致性
 
+- 技能列表与会话注入共用 Pi `loadSkills({ includeDefaults: false, ... })`。Tewio 按工作区、全局、配置路径、内置文件传入来源；Pi 负责递归发现、YAML 解析、去重和诊断。`skillsOverride` 直接传入原生结果。列表按名称排序并返回技能目录和来源；模型使用文件路径，标记 `disable-model-invocation: true` 的技能不进入自动发现提示词，仍可通过 `/skill:name` 展开。
+- `thinking_level` 缺省或为 `null` 时由 Pi 选择新会话默认值或恢复历史等级，并按当前模型能力调整。新会话在创建时传入显式等级；续聊先恢复，再用 `session.setThinkingLevel()` 应用显式选择（包括 `off`），变更沿用原生会话条目持久化。
 - 打开会话时调用 `snapshot`，获得 `session, messages, runId, seq, pendingInteractions, queue, returned`。空闲时 `runId` 为 null。运行中携带 `run_id` 与 `after_seq` 或 `Last-Event-ID` 订阅增量。每轮从 1 编号，最多保留 4000 条，最多缓存 16 条空闲会话流。游标超出范围或运行身份不符返回 HTTP 409 和 `resync_required`。客户端在游标失效、事件跳号或未收到终态就断流时重新获取快照。
 - 消息的 Tewio ID 在生成时确定，与 Pi 原生 entry ID 一起保存。服务端与桌面端共用 `applyTranscriptEvent`，按消息 ID 和内容位置合并增量，工具调用 ID 的作用域是所属助手消息。
 - Pi 入队后发出 `session.queue.updated`。只有实际消费才发布 `session.user.submitted`。结束时 `session.queue.returned` 携带按提交顺序排列的未消费项。Runtime 在进程内保留上一轮退回记录，直到该会话再次启动或删除。桌面按消息 ID 去重并追加到对应草稿，等待手动发送。草稿不跨进程持久化。

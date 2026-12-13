@@ -2,19 +2,15 @@ import { PiSession, restoreManager } from './pi-session.ts'
 import type { InteractionGate } from './interaction-gate.ts'
 import type { SessionStore, StoredSessionEntries } from '../storage/session-store.ts'
 import { createBuiltinExtensions, createSessionBuiltinTools } from '../extensions/index.ts'
-import { dirname } from 'node:path'
-import { clampThinkingLevel } from '@earendil-works/pi-ai'
 import {
     createAgentSession,
-    createSyntheticSourceInfo,
     DefaultResourceLoader,
     SettingsManager,
     type ExtensionFactory,
-    type Skill
+    type LoadSkillsResult
 } from '@earendil-works/pi-coding-agent'
 import type { ModelEndpointInput, ThinkingLevel } from '@tewio/protocol'
 import type { ProviderCatalog } from '../storage/models-store.ts'
-import type { DiscoveredSkill } from '../storage/skill-scanner.ts'
 import { PiModels } from './pi-models.ts'
 
 export interface PiHostOptions {
@@ -31,21 +27,7 @@ export interface CreateSessionRunOptions {
     modelRef: { providerId: string; modelId: string } | null
     endpoint: ModelEndpointInput | null
     thinkingLevel: ThinkingLevel | null
-    skills: readonly DiscoveredSkill[]
-}
-
-function toPiSkill(skill: DiscoveredSkill): Skill {
-    return {
-        name: skill.name,
-        description: skill.description || skill.name,
-        filePath: skill.path,
-        baseDir: dirname(skill.path),
-        sourceInfo: createSyntheticSourceInfo(skill.path, {
-            source: skill.source,
-            scope: skill.source === 'workspace' ? 'project' : 'user'
-        }),
-        disableModelInvocation: false
-    }
+    skills: LoadSkillsResult
 }
 
 export class PiHost {
@@ -79,14 +61,11 @@ export class PiHost {
             options.endpoint
         )
 
-        const effectiveThinking = clampThinkingLevel(model, options.thinkingLevel ?? 'off')
-
         const settingsManager = SettingsManager.inMemory({
             compaction: { enabled: true },
             retry: { enabled: true, maxRetries: 2, baseDelayMs: 500 }
         })
 
-        const piSkills = options.skills.map(toPiSkill)
         const resourceLoader = new DefaultResourceLoader({
             cwd: options.workspaceDir,
             agentDir: this.options.agentDir,
@@ -96,7 +75,7 @@ export class PiHost {
             noPromptTemplates: true,
             noThemes: true,
             extensionFactories: [...createBuiltinExtensions(), ...(this.options.extensions ?? [])],
-            skillsOverride: () => ({ skills: piSkills, diagnostics: [] })
+            skillsOverride: () => options.skills
         })
         await resourceLoader.reload()
 
@@ -106,7 +85,7 @@ export class PiHost {
             agentDir: this.options.agentDir,
             modelRuntime,
             model,
-            thinkingLevel: effectiveThinking,
+            thinkingLevel: options.history ? undefined : (options.thinkingLevel ?? undefined),
             sessionManager: manager,
             settingsManager,
             resourceLoader,
@@ -114,6 +93,9 @@ export class PiHost {
         })
 
         try {
+            if (options.history && options.thinkingLevel !== null) {
+                session.setThinkingLevel(options.thinkingLevel)
+            }
             await session.bindExtensions({})
             return new PiSession(
                 options.sessionId,

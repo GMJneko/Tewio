@@ -1,7 +1,8 @@
-import { join, resolve } from 'node:path'
+import { statSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
+import { loadSkills } from '@earendil-works/pi-coding-agent'
 import type { RuntimeMode, SkillInfo } from '@tewio/protocol'
 import { BUILTIN_SKILL_NAMES, resolveBuiltinSkillsDir } from '../extensions/skills/index.ts'
-import { scanSkills, type DiscoveredSkill, type SkillSource } from '../storage/skill-scanner.ts'
 import type { SettingsService } from './settings-service.ts'
 
 export interface SkillServiceOptions {
@@ -28,38 +29,48 @@ export class SkillService {
         this.settings = options.settings
     }
 
-    /** 带正文的完整发现结果（供 Pi 会话注入）。 */
     public discover(options: {
         workspaceDir?: string | null
         configuredSkills?: readonly string[]
-    }): DiscoveredSkill[] {
-        const sources: SkillSource[] = []
+    }) {
+        const sources: { path: string; source: SkillInfo['source'] }[] = []
         if (options.workspaceDir) {
             sources.push({
-                dir: join(options.workspaceDir, '.agents', 'skills'),
+                path: resolve(options.workspaceDir, '.agents', 'skills'),
                 source: 'workspace'
             })
         }
-        sources.push({ dir: this.globalSkillsDir, source: 'global' })
+        sources.push({ path: this.globalSkillsDir, source: 'global' })
         for (const raw of options.configuredSkills ?? []) {
-            const dir = raw.endsWith('SKILL.md') ? resolve(raw, '..') : resolve(raw)
-            sources.push({ dir, source: 'configured' })
+            sources.push({ path: resolve(raw), source: 'configured' })
         }
         for (const name of BUILTIN_SKILL_NAMES) {
-            sources.push({
-                dir: join(this.builtinSkillsDir, name),
-                source: 'builtin',
-                required: true
-            })
+            const path = join(this.builtinSkillsDir, name, 'SKILL.md')
+            if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
+                throw new Error(`Built-in skill not found at ${path}`)
+            }
+            sources.push({ path, source: 'builtin' })
         }
-        return scanSkills(sources)
+        const result = loadSkills({
+            cwd: options.workspaceDir ?? process.cwd(),
+            agentDir: dirname(this.globalSkillsDir),
+            skillPaths: sources.map(({ path }) => path),
+            includeDefaults: false
+        })
+        return { result, sources }
     }
 
     /** 对外技能列表：本地模式额外包含 settings.json 中配置的技能路径。 */
     public list(workspaceDir: string | null): SkillInfo[] {
         const configuredSkills = this.mode === 'local' ? this.settings.read().skills : []
-        return this.discover({ workspaceDir, configuredSkills }).map(
-            ({ name, description, path, source }) => ({ name, description, path, source })
-        )
+        const { result, sources } = this.discover({ workspaceDir, configuredSkills })
+        return result.skills
+            .map(({ name, description, baseDir, filePath }) => {
+                const { source } = sources.find(
+                    ({ path }) => filePath === path || filePath.startsWith(join(path, sep))
+                )!
+                return { name, description, path: baseDir, source }
+            })
+            .sort((left, right) => left.name.localeCompare(right.name))
     }
 }

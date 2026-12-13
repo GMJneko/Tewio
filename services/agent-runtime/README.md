@@ -45,8 +45,7 @@ src/
 │   ├── models-store.ts       读取、校验及分别保存 models.json 与 auth.json
 │   ├── paths.ts              TewioPaths（一次解析、注入各存储）
 │   ├── json-file.ts          JSON 读取与原子写入
-│   ├── settings-store.ts     ~/.tewio/settings.json 偏好存储
-│   └── skill-scanner.ts      SKILL.md 扫描与 frontmatter 解析
+│   └── settings-store.ts     ~/.tewio/settings.json 偏好存储
 │
 └── shared/            无依赖底层：领域错误、协议映射、串行锁
 ```
@@ -66,6 +65,8 @@ main / runtime (组装根)
 
 ## 运行边界
 
+- `GET /skills` 和会话注入共用 Pi `loadSkills()`，仅加载工作区、全局、配置和内置来源。列表返回目录，Pi 使用实际文件路径。声明 `disable-model-invocation: true` 的技能仅支持显式 `/skill:name` 调用。
+- `thinking_level` 省略或为 `null` 时，新会话使用 Pi 默认等级，续聊恢复历史等级。显式选择（包括 `off`）由 Pi 适配模型能力并记录在会话树中。
 - 桌面端先读 `GET /sessions/:id/snapshot`，再通过 `run_id` 和 `Last-Event-ID` 增量订阅。详见[会话一致性](../../docs/agent-runtime/agent-runtime-design.md)。
 - 本地 API Key 明文保存在 SQLite。云端启用前还需处理环境凭据回退和上游错误回显。权限审批目前只保留接口。
 - 单文件构建使用 Electron 内置 Node。Bun 接口、Photon 图片缩放、QuickJS WASI、Koffi 和原生剪贴板模块使用占位实现，依赖这些模块的能力未在该产物中提供。
