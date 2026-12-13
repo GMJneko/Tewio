@@ -42,21 +42,21 @@ function prefersReducedMotion(): boolean {
 function StepIcon({ kind }: { kind: StepIconKind }): React.JSX.Element {
   switch (kind) {
     case 'thinking':
-      return <Brain className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+      return <Brain className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={1.65} />
     case 'search':
-      return <Search className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.7} />
+      return <Search className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={1.7} />
     case 'folder':
-      return <FolderSearch className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+      return <FolderSearch className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={1.65} />
     case 'read':
-      return <FileText className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+      return <FileText className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={1.65} />
     case 'command':
-      return <SquareTerminal className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+      return <SquareTerminal className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={1.65} />
     case 'edit':
-      return <FilePenLine className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+      return <FilePenLine className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={1.65} />
     case 'error':
-      return <AlertCircle className="h-3.5 w-3.5 shrink-0 text-danger" strokeWidth={1.7} />
+      return <AlertCircle className="h-4 w-4 shrink-0 text-danger" strokeWidth={1.7} />
     case 'action':
-      return <Wrench className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+      return <Wrench className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={1.65} />
   }
 }
 
@@ -166,8 +166,8 @@ export function ThinkingBlock({
 
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="inline-flex items-center gap-1.5 rounded-lg py-0.5 text-ui text-fg-muted transition-colors hover:text-fg-secondary">
-        <Brain className="h-3.5 w-3.5" strokeWidth={1.6} />
+      <Collapsible.Trigger className="inline-flex items-center gap-2 rounded-lg py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
+        <Brain className="h-4 w-4 shrink-0" strokeWidth={1.65} />
         <span className={cn(item.streaming && 'tewio-step-shimmer')}>
           {item.streaming
             ? '正在思考'
@@ -175,12 +175,10 @@ export function ThinkingBlock({
               ? `已思考 ${formatDurationZh(item.durationMs)}`
               : '已思考'}
         </span>
-        <ChevronRight className={cn('tewio-chevron h-3.5 w-3.5', open && 'rotate-90')} />
+        <ChevronRight className={cn('tewio-chevron -ml-0.5 h-4 w-4', open && 'rotate-90')} />
       </Collapsible.Trigger>
       <Collapsible.Content className="tewio-collapsible">
-        <div className="mt-1.5 rounded-xl border border-hairline bg-subtle/50 px-3.5 py-2.5 text-ui text-fg-secondary whitespace-pre-wrap">
-          {item.text}
-        </div>
+        <div className="pb-1.5 pt-1 text-ui text-fg-secondary whitespace-pre-wrap">{item.text}</div>
       </Collapsible.Content>
     </Collapsible.Root>
   )
@@ -194,18 +192,18 @@ function ToolCategoryIcon({
   status: ProjectedToolCall['status']
 }): React.JSX.Element {
   if (status === 'running') {
-    return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-fg-muted" />
+    return <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
   }
   if (status === 'error') {
-    return <AlertCircle className="h-3.5 w-3.5 shrink-0 text-danger" />
+    return <AlertCircle className="h-4 w-4 shrink-0 text-danger" />
   }
   if (category === 'command') {
-    return <SquareTerminal className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+    return <SquareTerminal className="h-4 w-4 shrink-0" strokeWidth={1.65} />
   }
   if (category === 'read') {
-    return <FileText className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+    return <FileText className="h-4 w-4 shrink-0" strokeWidth={1.65} />
   }
-  return <Wrench className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+  return <Wrench className="h-4 w-4 shrink-0" strokeWidth={1.65} />
 }
 
 /**
@@ -229,20 +227,20 @@ export function ActivityCluster({
 
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-lg py-0.5 text-ui text-fg-muted transition-colors hover:text-fg-secondary">
+      <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-lg py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
         <AnimatedStepStatus presentation={presentation} />
         <ChevronRight
-          className={cn('tewio-chevron h-3.5 w-3.5 shrink-0 text-fg-muted', open && 'rotate-90')}
+          className={cn('tewio-chevron h-4 w-4 shrink-0 text-fg-muted', open && 'rotate-90')}
         />
       </Collapsible.Trigger>
 
       <Collapsible.Content className="tewio-collapsible">
         {singleThinking ? (
-          <div className="mt-1.5 rounded-xl border border-hairline bg-subtle/50 px-3.5 py-2.5 text-ui text-fg-secondary whitespace-pre-wrap">
+          <div className="pb-1 pt-1.5 text-ui text-fg-secondary whitespace-pre-wrap">
             {singleThinking.text}
           </div>
         ) : (
-          <div className="ml-1.5 mt-1.5 space-y-1.5 border-l border-hairline pl-3">
+          <div className="ml-2 mt-1.5 space-y-1.5 border-l border-hairline pl-3">
             {steps.map((step) => {
               if (step.kind === 'thinking') {
                 return <ThinkingBlock key={step.id} item={step} />
@@ -268,15 +266,15 @@ function DefaultToolRow({ call }: { call: ProjectedToolCall }): React.JSX.Elemen
   const preview = formatCallPreview(call)
 
   return (
-    <Collapsible.Root open={expanded} onOpenChange={setExpanded} className="text-ui">
-      <Collapsible.Trigger className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left text-fg-muted transition-colors hover:bg-hover/70 hover:text-fg-secondary">
+    <Collapsible.Root open={expanded} onOpenChange={setExpanded} className="text-body">
+      <Collapsible.Trigger className="flex w-full items-center justify-between gap-2 rounded-lg py-0.5 text-left text-fg-muted transition-colors hover:text-fg-secondary">
         <div className="flex min-w-0 items-center gap-2">
           <ToolCategoryIcon category={call.category} status={call.status} />
-          <span className="truncate font-mono text-code">{preview}</span>
+          <span className="truncate font-mono text-body">{preview}</span>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 text-caption text-fg-muted">
+        <div className="flex shrink-0 items-center gap-1.5 text-caption">
           {call.durationMs !== null && <span>{(call.durationMs / 1000).toFixed(2)}s</span>}
-          <ChevronRight className={cn('tewio-chevron h-3 w-3', expanded && 'rotate-90')} />
+          <ChevronRight className={cn('tewio-chevron h-3.5 w-3.5', expanded && 'rotate-90')} />
         </div>
       </Collapsible.Trigger>
 
