@@ -2,7 +2,7 @@ import { statSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { loadSkills } from '@earendil-works/pi-coding-agent'
 import type { RuntimeMode, SkillInfo } from '@tewio/protocol'
-import { BUILTIN_SKILL_NAMES, resolveBuiltinSkillsDir } from '../extensions/skills/index.ts'
+import { BUILTIN_SKILL_NAMES, resolveBuiltinSkillsDir } from '../extensions/skills'
 import type { SettingsService } from './settings-service.ts'
 
 export interface SkillServiceOptions {

@@ -3,7 +3,8 @@ import type { InteractionGate } from './interaction-gate.ts'
 import type { SessionStore, StoredSessionEntries } from '../storage/session-store.ts'
 import { createBuiltinExtensions, createSessionBuiltinTools } from '../extensions/index.ts'
 import {
-    createAgentSession,
+    createAgentSessionFromServices,
+    createAgentSessionRuntime,
     DefaultResourceLoader,
     SettingsManager,
     type ExtensionFactory,
@@ -80,32 +81,44 @@ export class PiHost {
         await resourceLoader.reload()
 
         const manager = restoreManager(options.sessionId, options.workspaceDir, options.history)
-        const { session } = await createAgentSession({
-            cwd: options.workspaceDir,
-            agentDir: this.options.agentDir,
-            modelRuntime,
-            model,
-            thinkingLevel: options.history ? undefined : (options.thinkingLevel ?? undefined),
-            sessionManager: manager,
-            settingsManager,
-            resourceLoader,
-            customTools: createSessionBuiltinTools(options.gate, options.sessionId)
-        })
+        // 每轮由 AgentSessionRuntime 管理扩展生命周期。只释放 AgentSession 不会触发 session_shutdown。
+        const runtime = await createAgentSessionRuntime(
+            async ({ cwd, agentDir, sessionManager, sessionStartEvent }) => {
+                // 复用本轮选定的模型快照，避免 createAgentSessionServices 自动刷新并重读磁盘配置。
+                const services = {
+                    cwd,
+                    agentDir,
+                    modelRuntime,
+                    settingsManager,
+                    resourceLoader,
+                    diagnostics: []
+                }
+                const result = await createAgentSessionFromServices({
+                    services,
+                    sessionManager,
+                    sessionStartEvent,
+                    model,
+                    thinkingLevel: options.history ? undefined : (options.thinkingLevel ?? undefined),
+                    customTools: createSessionBuiltinTools(options.gate, options.sessionId)
+                })
+                return { ...result, services, diagnostics: services.diagnostics }
+            },
+            { cwd: options.workspaceDir, agentDir: this.options.agentDir, sessionManager: manager }
+        )
 
         try {
             if (options.history && options.thinkingLevel !== null) {
-                session.setThinkingLevel(options.thinkingLevel)
+                runtime.session.setThinkingLevel(options.thinkingLevel)
             }
-            await session.bindExtensions({})
+            await runtime.session.bindExtensions({})
             return new PiSession(
                 options.sessionId,
-                session,
-                manager,
+                runtime,
                 options.store,
                 options.history
             )
         } catch (error) {
-            session.dispose()
+            await runtime.dispose()
             throw error
         }
     }

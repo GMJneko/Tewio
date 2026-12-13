@@ -26,7 +26,7 @@ src/
 ├── clients/           外部服务客户端
 │   └── model-discovery.ts    兼容服务 /models 出站请求与响应归一化
 │
-├── engine/            Pi 适配层：唯一调用 createAgentSession() / ModelRuntime.create() 的地方
+├── engine/            Pi 适配层：创建 AgentSessionRuntime 与 ModelRuntime
 │   ├── pi-host.ts                # 创建会话并发布准备完成的模型目录
 │   ├── pi-models.ts              # Pi 模型、认证与目录转换
 │   ├── pi-session.ts             # 队列、消息身份、运行和持久化进度
@@ -68,7 +68,9 @@ main / runtime (组装根)
 - `GET /skills` 和会话注入共用 Pi `loadSkills()`，仅加载工作区、全局、配置和内置来源。列表返回目录，Pi 使用实际文件路径。声明 `disable-model-invocation: true` 的技能仅支持显式 `/skill:name` 调用。
 - `thinking_level` 省略或为 `null` 时，新会话使用 Pi 默认等级，续聊恢复历史等级。显式选择（包括 `off`）由 Pi 适配模型能力并记录在会话树中。
 - 桌面端先读 `GET /sessions/:id/snapshot`，再通过 `run_id` 和 `Last-Event-ID` 增量订阅。详见[会话一致性](../../docs/agent-runtime/agent-runtime-design.md)。
-- 本地 API Key 明文保存在 SQLite。云端启用前还需处理环境凭据回退和上游错误回显。权限审批目前只保留接口。
+- `POST /sessions/:id/abort` 返回 204 前会等待本轮结束、异步扩展关闭和最终持久化。无法取消的准备钩子需要先返回；已发出的请求只能尽力中止。
+- 每轮由 Pi `AgentSessionRuntime` 负责关闭扩展。显式 endpoint 使用独立内存目录和凭据，带 `base_url` 时通过 `registerProvider()` 注册模型，不创建临时配置文件。
+- 本地 API Key 明文保存在 `auth.json`。云端启用前还需处理环境凭据回退和上游错误回显。权限审批目前只保留接口。
 - 单文件构建使用 Electron 内置 Node。Bun 接口、Photon 图片缩放、QuickJS WASI、Koffi 和原生剪贴板模块使用占位实现，依赖这些模块的能力未在该产物中提供。
 
 ## 常用命令（仓库根目录）

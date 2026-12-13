@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import {
     InMemoryCredentialStore,
     InMemoryModelsStore,
@@ -8,7 +5,7 @@ import {
     type Api,
     type Model
 } from '@earendil-works/pi-ai'
-import { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import { ModelRuntime, type ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 import {
     ApiProtocolSchema,
     type ModelEndpointInput,
@@ -18,7 +15,6 @@ import {
 } from '@tewio/protocol'
 import { InvalidInputError } from '../shared/errors.ts'
 import { normalizeInputModalities } from '../shared/provider-protocol.ts'
-import { writeJsonFileAtomic } from '../storage/json-file.ts'
 import type { ProviderCatalog } from '../storage/models-store.ts'
 
 function levels(model: Model<Api>): ThinkingLevel[] {
@@ -39,13 +35,17 @@ async function createModels(modelsPath: string | null, auth: ProviderCatalog['au
         refreshOnCreate: true
     })
     const error = runtime.getError()
-    if (error) throw new InvalidInputError(error)
+    if (error) {
+        throw new InvalidInputError(error)
+    }
     return runtime
 }
 
 function resolveModel(runtime: ModelRuntime, providerId: string, modelId: string) {
     const model = runtime.getModel(providerId, modelId)
-    if (!model) throw new InvalidInputError(`Model '${providerId}/${modelId}' not found`)
+    if (!model) {
+        throw new InvalidInputError(`Model '${providerId}/${modelId}' not found`)
+    }
     if (!runtime.hasConfiguredAuth(providerId)) {
         throw new InvalidInputError(`供应商 ${providerId} 未配置可用凭据，请先设置 API Key`)
     }
@@ -57,35 +57,32 @@ async function resolveEndpoint(endpoint: ModelEndpointInput) {
     if (!endpoint.base_url && !endpoint.provider) {
         throw new InvalidInputError('endpoint requires base_url or provider')
     }
-    if (!endpoint.base_url) {
-        const runtime = await createModels(null, {})
-        if (endpoint.api_key) await runtime.setRuntimeApiKey(id, endpoint.api_key)
-        return resolveModel(runtime, id, endpoint.model)
+    if (endpoint.base_url && !endpoint.api_key) {
+        throw new InvalidInputError('自定义推理端点需要 API Key')
     }
-    if (!endpoint.api_key) throw new InvalidInputError('自定义推理端点需要 API Key')
-    // 单次端点也走 Pi 的配置加载流程以复用原生默认值。临时文件只含模型定义，密钥单独传入。
-    const dir = mkdtempSync(join(tmpdir(), 'tewio-endpoint-'))
-    try {
-        const path = join(dir, 'models.json')
-        const model = {
+    // 每次请求独占模型目录和凭据，允许并发端点使用相同的 provider 和模型 ID。
+    const runtime = await createModels(null, {})
+    if (endpoint.base_url) {
+        // Pi 1.10 的 registerProvider 不补齐模型字段。这里与 models.json 加载器的默认值保持一致。
+        const model: ProviderModelConfig = {
             id: endpoint.model,
-            name: endpoint.display_name ?? undefined,
+            name: endpoint.display_name ?? endpoint.model,
+            reasoning: false,
             input: endpoint.input_modalities,
-            contextWindow: endpoint.context_limit ?? undefined,
-            maxTokens: endpoint.output_limit ?? undefined
+            contextWindow: endpoint.context_limit ?? 128000,
+            maxTokens: endpoint.output_limit ?? 16384,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
         }
-        writeJsonFileAtomic(path, {
-            providers: {
-                [id]: { api: endpoint.api_protocol, baseUrl: endpoint.base_url, models: [model] }
-            }
+        runtime.registerProvider(id, {
+            api: endpoint.api_protocol,
+            baseUrl: endpoint.base_url,
+            models: [model]
         })
-        const runtime = await createModels(path, {
-            [id]: { type: 'api_key', key: endpoint.api_key }
-        })
-        return resolveModel(runtime, id, model.id)
-    } finally {
-        rmSync(dir, { recursive: true, force: true })
     }
+    if (endpoint.api_key) {
+        await runtime.setRuntimeApiKey(id, endpoint.api_key)
+    }
+    return resolveModel(runtime, id, endpoint.model)
 }
 
 export class PiModels {
@@ -178,10 +175,16 @@ export class PiModels {
         modelRef: { providerId: string; modelId: string } | null,
         endpoint: ModelEndpointInput | null
     ) {
-        if (endpoint) return resolveEndpoint(endpoint)
-        if (modelRef) return resolveModel(this.modelRuntime, modelRef.providerId, modelRef.modelId)
+        if (endpoint) {
+            return resolveEndpoint(endpoint)
+        }
+        if (modelRef) {
+            return resolveModel(this.modelRuntime, modelRef.providerId, modelRef.modelId)
+        }
         const model = this.modelRuntime.getAvailableSnapshot()[0]
-        if (!model) throw new InvalidInputError('没有可用的模型，请先配置 API Key')
+        if (!model) {
+            throw new InvalidInputError('没有可用的模型，请先配置 API Key')
+        }
         return { modelRuntime: this.modelRuntime, model }
     }
 }

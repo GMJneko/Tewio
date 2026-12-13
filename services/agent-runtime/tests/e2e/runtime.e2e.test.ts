@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { serve } from '@hono/node-server'
+import type { ExtensionFactory } from '@earendil-works/pi-coding-agent'
 import type {
     DiscoveredModel,
     LocalSettingsResponse,
@@ -38,6 +39,7 @@ type ScriptedResponse =
           chunks: string[]
           thinking?: string
           inputTokens?: number
+          holdOpen?: boolean
       }
     | {
           kind: 'tool_call'
@@ -148,6 +150,7 @@ async function startFakeOpenAiServer(
                         ]
                     })
                 }
+                if (step.holdOpen) return
                 writeSse({
                     id: 'chatcmpl-test',
                     object: 'chat.completion.chunk',
@@ -228,6 +231,7 @@ async function startTestRuntime(options: {
     tewioHome: string
     authToken?: string
     mode?: RuntimeMode
+    extensions?: ExtensionFactory[]
 }): Promise<{
     baseUrl: string
     authHeaders: Record<string, string>
@@ -242,7 +246,8 @@ async function startTestRuntime(options: {
     )
     const runtime = createRuntime({
         mode: config.mode,
-        tewioHome: config.tewioHome
+        tewioHome: config.tewioHome,
+        extensions: options.extensions
     })
     await runtime.start()
     const app = createHttpApp({ config, services: runtime.services })
@@ -317,9 +322,181 @@ afterEach(() => {
 })
 
 describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
+    it.each(['input', 'before_agent_start', 'session_before_compact'] as const)(
+        'cancels during %s without sending or recording the pending prompt',
+        async (phase) => {
+            const tewioHome = makeTempDir('tewio-home-')
+            const fake = await startFakeOpenAiServer([
+                { kind: 'text', chunks: ['first'] },
+                { kind: 'text', chunks: ['second'], inputTokens: 80000 }
+            ])
+            let entered!: () => void
+            let release!: () => void
+            const ready = new Promise<void>((resolve) => { entered = resolve })
+            const paused = new Promise<void>((resolve) => { release = resolve })
+            const pause = async () => {
+                entered()
+                await paused
+            }
+            const lifecycle: string[] = []
+            const rt = await startTestRuntime({
+                tewioHome,
+                extensions: [(pi) => {
+                    pi.on('session_start', () => { lifecycle.push('start') })
+                    if (phase === 'input') pi.on('input', async ({ text }) => {
+                        if (text === 'unsent') await pause()
+                        return { action: 'continue' }
+                    })
+                    if (phase === 'before_agent_start') pi.on('before_agent_start', pause)
+                    if (phase === 'session_before_compact') pi.on('session_before_compact', pause)
+                    pi.on('session_shutdown', async ({ reason }) => {
+                        await new Promise<void>((resolve) => setImmediate(resolve))
+                        pi.appendEntry('closed', { reason })
+                        lifecycle.push(reason)
+                    })
+                }]
+            })
+            const headers = rt.authHeaders
+            const url = `${rt.baseUrl}/sessions/cancel`
+            const post = (route: string, body: object = {}) =>
+                fetch(`${url}/${route}`, { method: 'POST', headers, body: JSON.stringify(body) })
+            const start = (prompt: string, context_limit = 128000) => post('start', {
+                workspace_dir: tewioHome, prompt,
+                endpoint: { model: 'chat', base_url: fake.baseUrl, api_key: 'test', context_limit }
+            })
+            try {
+                if (phase === 'session_before_compact') {
+                    await start('first')
+                    await readSseEvents(`${url}/stream`, headers)
+                    await start('history '.repeat(16000))
+                    await readSseEvents(`${url}/stream`, headers)
+                    lifecycle.length = 0
+                }
+                const count = fake.requests.length
+                expect((await start('unsent', phase === 'session_before_compact' ? 90000 : 128000)).status).toBe(202)
+                await ready
+                const abort = post('abort')
+                // 以拒绝入队确认服务端已收到取消。此时直接等待 abort 响应会与尚未放行的钩子互等。
+                await expect.poll(async () => (await post('follow-up', { message: 'queued' })).status).toBe(409)
+                release()
+                expect((await abort).status).toBe(204)
+                expect.soft(lifecycle).toEqual(['start', 'quit'])
+                const events = await readSseEvents(`${url}/stream`, headers)
+                const types = events.map(({ event }) => event.type)
+                expect(types).not.toContain('session.user.submitted')
+                expect(types.filter((type) => type === 'session.execution.interrupted')).toHaveLength(1)
+                expect(fake.requests).toHaveLength(count)
+                const snapshot = await (await fetch(`${url}/snapshot`, { headers })).json() as SessionSnapshot
+                expect(snapshot.session.status).toBe('aborted')
+                expect(JSON.stringify(snapshot.messages)).not.toContain('unsent')
+                expect((await start('resume')).status).toBe(202)
+                await readSseEvents(`${url}/stream`, headers)
+                expect(JSON.stringify(fake.requests.at(-1)?.body.messages)).not.toContain('unsent')
+                expect(lifecycle).toEqual(['start', 'quit', 'start', 'quit'])
+                const db = new DatabaseSync(join(tewioHome, 'tewio.db'), { readOnly: true })
+                try {
+                    expect(db.prepare(`SELECT * FROM session_entries WHERE json_extract(entry_json, '$.customType')='closed'`).all()).toHaveLength(count + 2)
+                } finally {
+                    db.close()
+                }
+            } finally {
+                release()
+                await rt.close()
+                await fake.close()
+            }
+        }
+    )
+
+    it('keeps concurrent endpoint registrations and credentials isolated across Pi refresh', async () => {
+        const tewioHome = makeTempDir('tewio-home-')
+        const servers = await Promise.all([startFakeOpenAiServer([]), startFakeOpenAiServer([])])
+        const models = new Map<string, unknown>()
+        const rt = await startTestRuntime({
+            tewioHome,
+            extensions: [(pi) => {
+                pi.on('session_start', async (_, ctx) => {
+                    await ctx.modelRegistry.refresh({ allowNetwork: false })
+                    const model = ctx.modelRegistry.find(ctx.model!.provider, ctx.model!.id)
+                    models.set(ctx.sessionManager.getSessionId(), model)
+                })
+            }]
+        })
+        const headers = rt.authHeaders
+        try {
+            await Promise.all(servers.map(async (server, index) => {
+                const url = `${rt.baseUrl}/sessions/ep-${index}`
+                const start = await fetch(`${url}/start`, {
+                    method: 'POST', headers,
+                    body: JSON.stringify({
+                        prompt: 'hello', workspace_dir: tewioHome,
+                        endpoint: {
+                            provider: 'openai', model: 'same', api_key: `key-${index}`, base_url: server.baseUrl,
+                            ...(index ? { display_name: 'Custom', context_limit: 64000, output_limit: 4096, input_modalities: ['text', 'image'] } : {})
+                        }
+                    })
+                })
+                expect(start.status).toBe(202)
+                const events = await readSseEvents(`${url}/stream`, headers)
+                expect(events.at(-1)?.event.type).toBe('session.execution.succeeded')
+                expect(server.requests).toMatchObject([{ authorization: `Bearer key-${index}`, body: { model: 'same' } }])
+            }))
+            expect(models.get('ep-0')).toMatchObject({ name: 'same', contextWindow: 128000, maxTokens: 16384, input: ['text'], reasoning: false })
+            expect(models.get('ep-1')).toMatchObject({ name: 'Custom', contextWindow: 64000, maxTokens: 4096, input: ['text', 'image'] })
+            const providers = await (await fetch(`${rt.baseUrl}/providers`, { headers })).json() as ProviderInfo[]
+            expect(providers.find(({ id }) => id === 'openai')?.models.some(({ id }) => id === 'same')).toBe(false)
+            for (const file of ['auth.json', 'models.json']) expect(existsSync(join(tewioHome, file))).toBe(false)
+        } finally {
+            await rt.close()
+            await Promise.all(servers.map((server) => server.close()))
+        }
+    })
+
+    it('closes extensions once on initialization failure, model failure and streaming abort', async () => {
+        const tewioHome = makeTempDir('tewio-home-')
+        const closed: string[] = []
+        const rt = await startTestRuntime({ tewioHome, extensions: [(pi) => {
+            pi.on('session_shutdown', (_, ctx) => { closed.push(ctx.sessionManager.getSessionId()) })
+        }] })
+        const fake = await startFakeOpenAiServer([
+            { kind: 'error', status: 400, body: 'bad request' },
+            { kind: 'text', chunks: ['partial'], holdOpen: true }
+        ])
+        const db = new DatabaseSync(join(tewioHome, 'tewio.db'))
+        const headers = rt.authHeaders
+        const url = `${rt.baseUrl}/sessions`
+        const start = (id: string) => fetch(`${url}/${id}/start`, {
+            method: 'POST', headers,
+            body: JSON.stringify({ prompt: 'hello', workspace_dir: tewioHome, endpoint: { model: 'chat', base_url: fake.baseUrl, api_key: 'test' } })
+        })
+        try {
+            db.exec(`CREATE TRIGGER reject_start BEFORE INSERT ON sessions WHEN NEW.session_id='init'
+                     BEGIN SELECT RAISE(ABORT,'start failed'); END;`)
+            expect((await start('init')).status).toBe(500)
+            expect((await start('error')).status).toBe(202)
+            const failed = await readSseEvents(`${url}/error/stream`, headers)
+            expect(failed.at(-1)?.event.type).toBe('session.execution.failed')
+            expect((await start('streaming')).status).toBe(202)
+            const events = await readSseEvents(`${url}/streaming/stream`, headers, async ({ event }) => {
+                if (event.type !== 'session.text.delta') return
+                const abort = await fetch(`${url}/streaming/abort`, { method: 'POST', headers })
+                expect(abort.status).toBe(204)
+                expect(closed).toEqual(['init', 'error', 'streaming'])
+            })
+            expect(events.at(-1)?.event.type).toBe('session.execution.interrupted')
+            expect(fake.requests).toHaveLength(2)
+        } finally {
+            db.close()
+            await rt.close()
+            await fake.close()
+        }
+    })
+
     it('drains a waiting session on shutdown before closing its database', async () => {
         const tewioHome = makeTempDir('tewio-home-')
-        const rt = await startTestRuntime({ tewioHome })
+        const closed: string[] = []
+        const rt = await startTestRuntime({ tewioHome, extensions: [(pi) => {
+            pi.on('session_shutdown', ({ reason }) => { closed.push(reason) })
+        }] })
         const fake = await startFakeOpenAiServer([
             {
                 kind: 'tool_call',
@@ -345,6 +522,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                 if (event.type === 'interaction.requested') stopping = rt.close()
             })
             await stopping
+            expect(closed).toEqual(['quit'])
             expect(events.at(-1)?.event.type).toBe('session.execution.interrupted')
             const db = new DatabaseSync(join(tewioHome, 'tewio.db'), { readOnly: true })
             expect(db.prepare('SELECT status FROM sessions').get()?.status).toBe('aborted')

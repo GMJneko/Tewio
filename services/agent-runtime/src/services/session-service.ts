@@ -39,7 +39,6 @@ interface ActiveSession {
     agentSession: PiSession | null
     stream: SessionStream | null
     status: SessionStatus
-    aborted: boolean
     readyPromise: Promise<void>
     donePromise: Promise<void>
     resolveDone: () => void
@@ -221,7 +220,6 @@ export class SessionService {
             agentSession: null,
             stream: null,
             status: 'running',
-            aborted: false,
             readyPromise: new Promise<void>((res) => {
                 resolveReady = res
             }),
@@ -283,7 +281,7 @@ export class SessionService {
             return { session_id: sessionId, runId: stream.runId, status: 'running' }
         } catch (err) {
             try {
-                createdSession?.dispose()
+                await createdSession?.dispose()
             } finally {
                 this.activeSessions.delete(sessionId)
                 active.resolveDone()
@@ -324,10 +322,10 @@ export class SessionService {
     public async abort(sessionIdRaw: string): Promise<void> {
         const active = await this.requireActiveSession(sessionIdRaw)
         const sessionId = active.stream!.sessionId
-        active.aborted = true
-        const stopped = active.agentSession!.abort()
+        active.agentSession!.abort()
         this.interactionGate.cancelAllForSession(sessionId, ABORT_MESSAGE)
-        await stopped
+        // 等本轮发布终态并释放会话占位，确保客户端收到 204 后可以立即续聊。
+        await active.donePromise
     }
 
     public async replyInteraction(
@@ -361,6 +359,24 @@ export class SessionService {
         this.unsubscribeGate()
     }
 
+    private async closeRun(session: PiSession, stream: SessionStream): Promise<void> {
+        const { sessionId } = stream
+        try {
+            this.interactionGate.cancelAllForSession(sessionId, ABORT_MESSAGE)
+            const queue = session.takeRemaining()
+            if (queue.length) {
+                this.returned.set(sessionId, queue)
+                this.streamHub.emit(stream, {
+                    type: 'session.queue.returned',
+                    created: Date.now(),
+                    data: { sessionId, queue }
+                })
+            }
+        } finally {
+            await session.dispose()
+        }
+    }
+
     private async runPromptLifecycle(
         active: ActiveSession,
         session: PiSession,
@@ -372,20 +388,12 @@ export class SessionService {
         let failure: unknown
         try {
             try {
-                status = await session.run(prompt, (event) => this.streamHub.emit(stream, event))
-                if (active.aborted) status = 'aborted'
+                status = await session
+                    .run(prompt, (event) => this.streamHub.emit(stream, event))
+                    .finally(() => this.closeRun(session, stream))
             } catch (error) {
+                status = 'failed'
                 failure = error
-            }
-            this.interactionGate.cancelAllForSession(sessionId, ABORT_MESSAGE)
-            const queue = session.takeRemaining()
-            if (queue.length) {
-                this.returned.set(sessionId, queue)
-                this.streamHub.emit(stream, {
-                    type: 'session.queue.returned',
-                    created: Date.now(),
-                    data: { sessionId, queue }
-                })
             }
             await this.sessionStore.updateStatus(sessionId, status)
             if (status === 'failed') throw failure ?? new Error('Agent execution failed')
@@ -405,15 +413,9 @@ export class SessionService {
                 data: { sessionId, error: { message } }
             })
         } finally {
-            try {
-                session.dispose()
-            } catch (error) {
-                console.error('Session disposal failed', error)
-            } finally {
-                this.streamHub.finish(stream)
-                this.activeSessions.delete(sessionId)
-                active.resolveDone()
-            }
+            this.streamHub.finish(stream)
+            this.activeSessions.delete(sessionId)
+            active.resolveDone()
         }
     }
 
