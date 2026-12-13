@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Select as RadixSelect } from 'radix-ui'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '../cn'
+import { preventPointerCloseAutoFocus } from '../focus'
 import { MENU_CLASSES } from '../menu-styles'
 
 export interface SelectOption<V extends string> {
@@ -42,7 +43,7 @@ export function Select<V extends string>({
         className={cn(
           'group flex h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-card bg-surface px-3 text-left text-ui text-fg transition-colors',
           'hover:border-accent/25 data-[state=open]:border-accent/45 data-[state=open]:ring-2 data-[state=open]:ring-accent/8',
-          'focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+          'disabled:cursor-not-allowed disabled:opacity-50',
           className
         )}
       >
@@ -62,6 +63,7 @@ export function Select<V extends string>({
           position="popper"
           sideOffset={6}
           collisionPadding={8}
+          onCloseAutoFocus={preventPointerCloseAutoFocus}
           className={cn(
             MENU_CLASSES.surface,
             'w-[var(--radix-select-trigger-width)] max-h-[min(280px,var(--radix-select-content-available-height))]'
@@ -82,7 +84,9 @@ export function Select<V extends string>({
                 <span className="flex min-w-0 items-baseline gap-2">
                   <RadixSelect.ItemText>{opt.label}</RadixSelect.ItemText>
                   {opt.hint && (
-                    <span className="truncate font-mono text-caption text-fg-muted">{opt.hint}</span>
+                    <span className="truncate font-mono text-caption text-fg-muted">
+                      {opt.hint}
+                    </span>
                   )}
                 </span>
                 <RadixSelect.ItemIndicator>

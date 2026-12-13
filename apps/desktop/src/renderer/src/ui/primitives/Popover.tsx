@@ -1,6 +1,7 @@
 import type { ComponentPropsWithoutRef } from 'react'
 import { Popover as RadixPopover } from 'radix-ui'
 import { cn } from '../cn'
+import { preventPointerCloseAutoFocus } from '../focus'
 import { MENU_CLASSES } from '../menu-styles'
 
 export const Popover = RadixPopover.Root
@@ -15,6 +16,7 @@ export function PopoverContent({
   className,
   sideOffset = 6,
   collisionPadding = 8,
+  onCloseAutoFocus,
   ...props
 }: ComponentPropsWithoutRef<typeof RadixPopover.Content>): React.JSX.Element {
   return (
@@ -22,6 +24,12 @@ export function PopoverContent({
       <RadixPopover.Content
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          if (!event.defaultPrevented) {
+            preventPointerCloseAutoFocus(event)
+          }
+        }}
         className={cn(MENU_CLASSES.surface, className)}
         {...props}
       />

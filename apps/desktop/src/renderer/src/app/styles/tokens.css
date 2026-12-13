@@ -52,6 +52,7 @@
   --color-accent: var(--accent-primary);
   --color-accent-fg: var(--accent-primary-fg);
   --color-brand: var(--accent-brand);
+  --color-focus-ring: var(--focus-ring);
 
   --color-success: var(--status-success);
   --color-danger: var(--status-danger);
@@ -105,6 +106,7 @@
   --accent-primary: #18181b;
   --accent-primary-fg: #ffffff;
   --accent-brand: #0ea5e9;
+  --focus-ring: rgba(24, 24, 27, 0.28);
   --status-success: #16a34a;
   --status-danger: #dc2626;
   --status-warning: #d97706;
@@ -120,6 +122,29 @@
   --diff-add-fg: #1e6638;
   --diff-del-bg: #fdf0f0;
   --diff-del-fg: #9e2626;
+}
+
+@layer base {
+  /* Desktop chrome is non-selectable by default; editable controls and readable content opt in. */
+  html,
+  body,
+  #root {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* Unified keyboard focus ring replacing Chromium's default -webkit-focus-ring-color. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 * {
@@ -658,6 +683,8 @@ body,
   line-height: var(--text-body--line-height);
   word-break: break-word;
   -webkit-font-smoothing: auto;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .tewio-prose > :first-child {

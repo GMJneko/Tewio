@@ -178,7 +178,9 @@ export function ThinkingBlock({
         <ChevronRight className={cn('tewio-chevron -ml-0.5 h-4 w-4', open && 'rotate-90')} />
       </Collapsible.Trigger>
       <Collapsible.Content className="tewio-collapsible">
-        <div className="pb-1.5 pt-1 text-ui text-fg-secondary whitespace-pre-wrap">{item.text}</div>
+        <div className="pb-1.5 pt-1 text-ui text-fg-secondary whitespace-pre-wrap select-text">
+          {item.text}
+        </div>
       </Collapsible.Content>
     </Collapsible.Root>
   )
@@ -236,7 +238,7 @@ export function ActivityCluster({
 
       <Collapsible.Content className="tewio-collapsible">
         {singleThinking ? (
-          <div className="pb-1 pt-1.5 text-ui text-fg-secondary whitespace-pre-wrap">
+          <div className="pb-1 pt-1.5 text-ui text-fg-secondary whitespace-pre-wrap select-text">
             {singleThinking.text}
           </div>
         ) : (
@@ -281,14 +283,14 @@ function DefaultToolRow({ call }: { call: ProjectedToolCall }): React.JSX.Elemen
       <Collapsible.Content className="tewio-collapsible">
         <div className="mt-1.5 space-y-2 rounded-xl border border-hairline bg-surface px-3 py-2.5">
           {Object.keys(call.arguments).length > 0 && (
-            <pre className="overflow-x-auto rounded-lg bg-subtle p-2 font-mono text-code text-fg-secondary">
+            <pre className="overflow-x-auto rounded-lg bg-subtle p-2 font-mono text-code text-fg-secondary select-text">
               {JSON.stringify(call.arguments, null, 2)}
             </pre>
           )}
           {call.output && (
             <pre
               className={cn(
-                'max-h-[240px] overflow-auto rounded-lg p-2 font-mono text-code whitespace-pre-wrap',
+                'max-h-[240px] overflow-auto rounded-lg p-2 font-mono text-code whitespace-pre-wrap select-text',
                 call.status === 'error' ? 'bg-danger-subtle text-danger' : 'bg-subtle/70 text-fg'
               )}
             >

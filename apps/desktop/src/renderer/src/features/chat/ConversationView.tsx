@@ -134,7 +134,7 @@ function UserMessageBubble({
   return (
     <div className="flex justify-end">
       <div className="group/user flex max-w-[78%] flex-col items-end">
-        <div className="rounded-2xl bg-bubble px-4 py-2.5 text-body text-black [-webkit-font-smoothing:auto] whitespace-pre-wrap">
+        <div className="rounded-2xl bg-bubble px-4 py-2.5 text-body text-black [-webkit-font-smoothing:auto] whitespace-pre-wrap select-text">
           {text}
         </div>
         <div
@@ -273,7 +273,7 @@ const TurnItem = memo(function TurnItem({
         {finalItem && <ReplyActionBar content={finalItem.text} />}
 
         {turn.error && (
-          <div className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger">
+          <div className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>{turn.error}</div>
           </div>
@@ -349,7 +349,7 @@ export function ConversationView(): React.JSX.Element {
         )}
 
         {error && (
-          <div className="rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger">
+          <div className="rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">
             {error}
           </div>
         )}

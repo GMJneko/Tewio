@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '../cn'
+import { preventPointerCloseAutoFocus } from '../focus'
 import { MENU_CLASSES } from '../menu-styles'
 
 export interface MultiSelectOption<V extends string> {
@@ -44,7 +45,6 @@ export function MultiSelect<V extends string>({
         className={cn(
           'group flex h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-card bg-surface px-3 text-left text-ui text-fg transition-colors',
           'hover:border-accent/25 data-[state=open]:border-accent/45 data-[state=open]:ring-2 data-[state=open]:ring-accent/8',
-          'focus-visible:outline-2 focus-visible:outline-offset-2',
           className
         )}
       >
@@ -59,6 +59,7 @@ export function MultiSelect<V extends string>({
         <DropdownMenu.Content
           sideOffset={6}
           collisionPadding={8}
+          onCloseAutoFocus={preventPointerCloseAutoFocus}
           className={cn(MENU_CLASSES.surface, 'w-[var(--radix-dropdown-menu-trigger-width)]')}
         >
           <div className="max-h-[248px] overflow-y-auto">
@@ -78,7 +79,9 @@ export function MultiSelect<V extends string>({
                 <span className="flex min-w-0 items-baseline gap-2">
                   <span className="truncate">{opt.label}</span>
                   {opt.hint && (
-                    <span className="truncate font-mono text-caption text-fg-muted">{opt.hint}</span>
+                    <span className="truncate font-mono text-caption text-fg-muted">
+                      {opt.hint}
+                    </span>
                   )}
                 </span>
                 <DropdownMenu.ItemIndicator>
@@ -99,11 +102,13 @@ export function MultiSelect<V extends string>({
 }
 
 /** footer 中“完成”按钮：关闭面板。 */
-export function MultiSelectDone({ children = '完成' }: { children?: ReactNode }): React.JSX.Element {
+export function MultiSelectDone({
+  children = '完成'
+}: {
+  children?: ReactNode
+}): React.JSX.Element {
   return (
-    <DropdownMenu.Item
-      className="cursor-pointer rounded-md bg-subtle px-2.5 py-1 text-caption font-medium text-fg outline-none transition-colors data-[highlighted]:bg-hover"
-    >
+    <DropdownMenu.Item className="cursor-pointer rounded-md bg-subtle px-2.5 py-1 text-caption font-medium text-fg outline-none transition-colors data-[highlighted]:bg-hover">
       {children}
     </DropdownMenu.Item>
   )

@@ -272,7 +272,7 @@ export function InteractionBanner({
   return (
     <div className="tewio-fade-in-soft rounded-[20px] bg-surface shadow-composer">
       <div className="flex items-start justify-between gap-3 px-5 pb-2.5 pt-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 select-text">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-body font-medium text-fg">{current.title}</span>
           </div>
@@ -325,7 +325,7 @@ export function InteractionBanner({
                 {q.header && (
                   <div className="text-caption font-medium text-fg-muted">{q.header}</div>
                 )}
-                <div className="text-ui font-medium text-fg">{q.question}</div>
+                <div className="text-ui font-medium text-fg select-text">{q.question}</div>
                 {q.type === 'boolean' ? (
                   <label className="inline-flex items-center gap-2 text-ui text-fg-secondary">
                     <input

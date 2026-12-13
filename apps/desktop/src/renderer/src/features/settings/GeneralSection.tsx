@@ -148,7 +148,9 @@ export function GeneralSection(): React.JSX.Element {
                           </span>
                         )}
                       </div>
-                      <div className="truncate font-mono text-caption text-fg-muted">{dir}</div>
+                      <div className="truncate font-mono text-caption text-fg-muted select-text">
+                        {dir}
+                      </div>
                     </div>
                   </div>
 

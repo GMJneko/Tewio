@@ -645,7 +645,7 @@ export function ModelsSection(): React.JSX.Element {
               : 'border-danger/25 bg-danger/6 text-danger'
           )}
         >
-          <span>{feedback.text}</span>
+          <span className="select-text">{feedback.text}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}

@@ -89,7 +89,7 @@ export function RuntimeSection(): React.JSX.Element {
       </div>
 
       {errorMessage && (
-        <div className="rounded-xl border border-danger/25 bg-danger/6 px-3.5 py-2.5 text-ui text-danger">
+        <div className="rounded-xl border border-danger/25 bg-danger/6 px-3.5 py-2.5 text-ui text-danger select-text">
           {errorMessage}
         </div>
       )}
@@ -109,7 +109,7 @@ export function RuntimeSection(): React.JSX.Element {
         </InfoRow>
         <InfoRow label="服务地址">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-mono text-code text-fg">
+            <span className="truncate font-mono text-code text-fg select-text">
               {connection?.baseUrl || '未连接'}
             </span>
             {connection?.baseUrl && (
@@ -180,7 +180,7 @@ export function RuntimeSection(): React.JSX.Element {
           </div>
         </div>
 
-        <pre className="mt-3 max-h-[260px] overflow-auto rounded-xl border border-hairline bg-sidebar p-3 font-mono text-code text-fg-secondary whitespace-pre-wrap break-all">
+        <pre className="mt-3 max-h-[260px] overflow-auto rounded-xl border border-hairline bg-sidebar p-3 font-mono text-code text-fg-secondary whitespace-pre-wrap break-all select-text">
           {logs.length > 0 ? logs.join('\n') : '暂无日志输出'}
         </pre>
       </section>

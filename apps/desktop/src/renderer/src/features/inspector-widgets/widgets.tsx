@@ -84,7 +84,7 @@ function DiffDetailView({
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto bg-surface p-3 font-mono text-code">
+      <div className="flex-1 overflow-auto bg-surface p-3 font-mono text-code select-text">
         {loading ? (
           <div className="flex items-center gap-2 text-ui text-fg-muted">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -208,7 +208,9 @@ export function EnvironmentWidget({
         <div className="flex items-center justify-between px-1.5 py-1">
           <span className="inline-flex min-w-0 items-center gap-2 text-fg">
             <GitBranch className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={1.7} />
-            <span className="truncate font-mono text-code">{summary.branch || 'HEAD'}</span>
+            <span className="truncate font-mono text-code select-text">
+              {summary.branch || 'HEAD'}
+            </span>
           </span>
           <button
             type="button"

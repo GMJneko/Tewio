@@ -2,17 +2,25 @@ import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Check, ChevronRight } from 'lucide-react'
 import { cn } from './cn'
+import { preventPointerCloseAutoFocus } from './focus'
 import { MENU_CLASSES, menuItemClass } from './menu-styles'
 
 export function MenuContent({
   className,
   sideOffset = 6,
+  onCloseAutoFocus,
   ...props
 }: ComponentPropsWithoutRef<typeof DropdownMenu.Content>): React.JSX.Element {
   return (
     <DropdownMenu.Portal>
       <DropdownMenu.Content
         sideOffset={sideOffset}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          if (!event.defaultPrevented) {
+            preventPointerCloseAutoFocus(event)
+          }
+        }}
         className={cn(MENU_CLASSES.surface, 'min-w-[180px]', className)}
         {...props}
       />

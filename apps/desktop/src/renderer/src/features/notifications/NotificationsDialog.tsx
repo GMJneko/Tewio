@@ -2,6 +2,7 @@ import { Dialog } from 'radix-ui'
 import { AlertCircle, Bell, PauseCircle, X } from 'lucide-react'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
+import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 
 export function NotificationsDialog(): React.JSX.Element {
   const open = useWorkbenchStore((s) => s.notificationsOpen)
@@ -17,7 +18,10 @@ export function NotificationsDialog(): React.JSX.Element {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className="tewio-overlay fixed inset-0 z-50 bg-black/15" />
-        <Dialog.Content className="tewio-dialog fixed left-1/2 top-1/2 z-50 w-[460px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-card bg-surface shadow-floating">
+        <Dialog.Content
+          onCloseAutoFocus={preventPointerCloseAutoFocus}
+          className="tewio-dialog fixed left-1/2 top-1/2 z-50 w-[460px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-card bg-surface shadow-floating focus:outline-none"
+        >
           <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
             <Dialog.Title className="inline-flex items-center gap-2 text-heading font-semibold text-fg">
               <Bell className="h-4 w-4 text-fg-secondary" />

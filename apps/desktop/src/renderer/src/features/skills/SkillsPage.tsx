@@ -39,7 +39,7 @@ export function SkillsPage(): React.JSX.Element {
             <Sparkles className="h-4 w-4 text-fg-secondary" strokeWidth={1.7} />
             <span>全局个人技能目录</span>
           </div>
-          <div className="mt-2 rounded-lg bg-subtle px-2.5 py-1.5 font-mono text-code text-fg-secondary">
+          <div className="mt-2 rounded-lg bg-subtle px-2.5 py-1.5 font-mono text-code text-fg-secondary select-text">
             ~/.tewio/skills/
           </div>
           <p className="mt-2 text-caption text-fg-muted">
@@ -52,7 +52,7 @@ export function SkillsPage(): React.JSX.Element {
             <FolderSearch className="h-4 w-4 text-fg-secondary" strokeWidth={1.7} />
             <span>当前工作区技能目录</span>
           </div>
-          <div className="mt-2 truncate rounded-lg bg-subtle px-2.5 py-1.5 font-mono text-code text-fg-secondary">
+          <div className="mt-2 truncate rounded-lg bg-subtle px-2.5 py-1.5 font-mono text-code text-fg-secondary select-text">
             {selectedWorkspaceDir
               ? `${selectedWorkspaceDir}/.agents/skills/`
               : '<未选择工作区>/.agents/skills/'}
@@ -77,7 +77,9 @@ export function SkillsPage(): React.JSX.Element {
                 className="rounded-xl border border-hairline bg-subtle/40 p-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-code font-semibold text-fg">{skill.name}</span>
+                  <span className="font-mono text-code font-semibold text-fg select-text">
+                    {skill.name}
+                  </span>
                   <span className="rounded-full bg-surface px-2 py-0.5 text-caption text-fg-secondary">
                     {skill.source}
                   </span>
@@ -85,7 +87,7 @@ export function SkillsPage(): React.JSX.Element {
                 {skill.description && (
                   <p className="mt-1 text-ui text-fg-secondary">{skill.description}</p>
                 )}
-                <div className="mt-1 truncate font-mono text-caption text-fg-muted">
+                <div className="mt-1 truncate font-mono text-caption text-fg-muted select-text">
                   {skill.path}
                 </div>
               </div>

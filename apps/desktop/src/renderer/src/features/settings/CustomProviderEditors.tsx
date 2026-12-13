@@ -310,7 +310,7 @@ export function ModelDiscoveryPanel({
           <span>正在请求远端 /models 接口...</span>
         </div>
       ) : error ? (
-        <div className="rounded-lg border border-danger/25 bg-danger/6 px-3 py-2 text-caption text-danger">
+        <div className="rounded-lg border border-danger/25 bg-danger/6 px-3 py-2 text-caption text-danger select-text">
           {error}
         </div>
       ) : discovered.length === 0 ? (

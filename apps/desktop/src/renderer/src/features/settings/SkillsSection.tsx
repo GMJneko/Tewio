@@ -116,7 +116,7 @@ export function SkillsSection(): React.JSX.Element {
               : 'border-danger/25 bg-danger/6 text-danger'
           )}
         >
-          <span>{feedback.text}</span>
+          <span className="select-text">{feedback.text}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}
@@ -147,7 +147,9 @@ export function SkillsSection(): React.JSX.Element {
                 key={dir}
                 className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas px-3 py-2"
               >
-                <span className="min-w-0 truncate font-mono text-code text-fg">{dir}</span>
+                <span className="min-w-0 truncate font-mono text-code text-fg select-text">
+                  {dir}
+                </span>
                 <button
                   type="button"
                   disabled={saving}
@@ -182,7 +184,9 @@ export function SkillsSection(): React.JSX.Element {
                 className="rounded-xl border border-hairline bg-subtle/40 px-3.5 py-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-code font-medium text-fg">{skill.name}</span>
+                  <span className="font-mono text-code font-medium text-fg select-text">
+                    {skill.name}
+                  </span>
                   <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-caption text-fg-secondary ring-1 ring-hairline">
                     {SOURCE_LABELS[skill.source]}
                   </span>
@@ -190,7 +194,7 @@ export function SkillsSection(): React.JSX.Element {
                 {skill.description && (
                   <p className="mt-1 text-caption text-fg-secondary">{skill.description}</p>
                 )}
-                <div className="mt-1 truncate font-mono text-caption text-fg-muted">
+                <div className="mt-1 truncate font-mono text-caption text-fg-muted select-text">
                   {skill.path}
                 </div>
               </div>

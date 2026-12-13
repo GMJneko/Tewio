@@ -5,6 +5,7 @@ import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore, type SettingsTab } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { CrossfadeView } from '@renderer/ui/CrossfadeView'
+import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { GeneralSection } from './GeneralSection'
 import { ModelsSection } from './ModelsSection'
@@ -61,7 +62,10 @@ export function SettingsDialog(): React.JSX.Element {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className="tewio-overlay fixed inset-0 z-50 bg-black/22 backdrop-blur-[10px]" />
-        <Dialog.Content className="tewio-dialog fixed left-1/2 top-1/2 z-50 flex h-[min(85vh,700px)] w-[min(92vw,960px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-card bg-canvas shadow-dialog focus:outline-none">
+        <Dialog.Content
+          onCloseAutoFocus={preventPointerCloseAutoFocus}
+          className="tewio-dialog fixed left-1/2 top-1/2 z-50 flex h-[min(85vh,700px)] w-[min(92vw,960px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-card bg-canvas shadow-dialog focus:outline-none"
+        >
           <Dialog.Description className="sr-only">
             配置工作台偏好、模型 Profile、技能扫描目录与本地运行时诊断信息。
           </Dialog.Description>

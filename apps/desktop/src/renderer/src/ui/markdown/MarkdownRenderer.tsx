@@ -29,7 +29,7 @@ function CodeBlock({ language, rawCode, children }: CodeBlockProps): React.JSX.E
 
   return (
     <div className="my-3 overflow-hidden rounded-xl border border-hairline bg-subtle/60">
-      <div className="flex items-center justify-between border-b border-hairline px-3.5 py-2 text-caption text-fg-secondary">
+      <div className="flex items-center justify-between border-b border-hairline px-3.5 py-2 text-caption text-fg-secondary select-none">
         <span className="inline-flex items-center gap-1.5 font-mono">
           <Code2 className="h-3.5 w-3.5 text-fg-muted" />
           {language || 'text'}
