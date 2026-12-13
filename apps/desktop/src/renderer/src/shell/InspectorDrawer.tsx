@@ -55,7 +55,10 @@ export function InspectorDrawer(): React.JSX.Element | null {
   const isPanel = inspectorMode === 'panel'
 
   const renderWidgetStack = (): React.JSX.Element => (
-    <ScrollArea className="flex-1 px-3.5 py-2" contentClassName="divide-y divide-hairline">
+    <ScrollArea
+      className="concentric-inset-2.5 flex-1 px-3.5 py-2"
+      contentClassName="divide-y divide-hairline"
+    >
       {widgets.map((widget) => {
         const isOpen = openSections[widget.id] ?? widget.defaultOpen ?? true
         const badge = widget.headerBadge?.({
@@ -81,7 +84,7 @@ export function InspectorDrawer(): React.JSX.Element | null {
                 />
               </span>
               {badge !== null && badge !== undefined && (
-                <span className="rounded-md bg-subtle px-1.5 py-0.5 text-caption font-medium text-fg-secondary">
+                <span className="rounded-chip bg-subtle px-1.5 py-0.5 text-caption font-medium text-fg-secondary">
                   {badge}
                 </span>
               )}
@@ -118,7 +121,7 @@ export function InspectorDrawer(): React.JSX.Element | null {
             isFloating ? 'tewio-floating-card-open' : 'tewio-floating-card-closed'
           )}
         >
-          <div className="flex max-h-full flex-col overflow-hidden rounded-2xl border border-card bg-surface shadow-floating">
+          <div className="flex max-h-full flex-col overflow-hidden rounded-dialog border border-card bg-surface shadow-floating">
             {renderWidgetStack()}
           </div>
         </aside>
@@ -157,7 +160,7 @@ export function InspectorDrawer(): React.JSX.Element | null {
                     <button
                       type="button"
                       onClick={closeInspectorDetail}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-ui font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+                      className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-ui font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" />
                       <span>返回概览</span>
@@ -182,7 +185,7 @@ export function InspectorDrawer(): React.JSX.Element | null {
                 type="button"
                 onClick={() => setInspectorMode('closed')}
                 title="收起右侧边栏"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-control text-fg-muted hover:bg-hover hover:text-fg"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -198,7 +201,7 @@ export function InspectorDrawer(): React.JSX.Element | null {
                   <div className="flex-1 overflow-y-auto">{detail.render()}</div>
                 ) : (
                   <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
-                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-card bg-subtle/70 text-fg-muted">
+                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-card border border-card bg-subtle/70 text-fg-muted">
                       <PanelRight className="h-5 w-5" strokeWidth={1.6} />
                     </div>
                     <div className="text-ui font-medium text-fg">右侧扩展工作区</div>

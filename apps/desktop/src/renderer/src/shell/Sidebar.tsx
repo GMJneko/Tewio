@@ -132,7 +132,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
             type="button"
             onClick={toggleSidebar}
             title="收起侧边栏"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
           >
             <PanelLeft className="h-[17px] w-[17px]" strokeWidth={1.65} />
           </button>
@@ -141,7 +141,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
             onClick={() => setSearchOpen(!searchOpen)}
             title="搜索会话"
             className={cn(
-              'inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+              'inline-flex h-8 w-8 items-center justify-center rounded-control transition-colors',
               searchOpen ? 'bg-active text-fg' : 'text-fg-secondary hover:bg-hover hover:text-fg'
             )}
           >
@@ -153,7 +153,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
       {/* Inline search input when active */}
       {searchOpen && (
         <div className="tewio-fade-in-soft px-3 pb-2">
-          <div className="flex items-center gap-1.5 rounded-lg border border-card bg-surface px-2.5 py-1">
+          <div className="flex items-center gap-1.5 rounded-control border border-card bg-surface px-2.5 py-1">
             <Search className="h-3.5 w-3.5 text-fg-muted" />
             <input
               type="text"
@@ -192,7 +192,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                 }
               }}
               className={cn(
-                'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-nav font-medium transition-colors',
+                'flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-nav font-medium transition-colors',
                 isSelected ? 'bg-active text-fg' : 'text-fg hover:bg-hover'
               )}
             >
@@ -241,7 +241,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
       {/* Scrollable Projects & Recent sessions list */}
       <ScrollArea className="flex-1 px-2.5 pb-3">
         {hostTab === 'cloud' ? (
-          <div className="tewio-fade-in-soft mx-1 rounded-xl border border-dashed border-card bg-surface/70 p-4 text-center">
+          <div className="tewio-fade-in-soft mx-1 rounded-panel border border-dashed border-card bg-surface/70 p-4 text-center">
             <Cloud className="mx-auto h-5 w-5 text-fg-muted" strokeWidth={1.6} />
             <div className="mt-2 text-ui font-medium text-fg">云端托管模式</div>
             <p className="mt-1 text-caption text-fg-muted">
@@ -257,7 +257,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                 type="button"
                 onClick={() => void handlePickProject()}
                 title="添加本地项目目录"
-                className="rounded-md p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+                className="rounded-chip p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg"
               >
                 <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.7} />
               </button>
@@ -268,7 +268,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                 <button
                   type="button"
                   onClick={() => void handlePickProject()}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-ui text-fg-muted transition-colors hover:bg-hover hover:text-fg-secondary"
+                  className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-ui text-fg-muted transition-colors hover:bg-hover hover:text-fg-secondary"
                 >
                   <FolderPlus className="h-4 w-4" />
                   <span>添加项目目录...</span>
@@ -283,7 +283,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                     <div key={dir}>
                       <div
                         className={cn(
-                          'flex items-center gap-2 rounded-lg px-2 py-1.5 text-ui font-medium transition-colors',
+                          'flex items-center gap-2 rounded-control px-2 py-1.5 text-ui font-medium transition-colors',
                           isSelectedDir
                             ? 'bg-hover text-fg'
                             : 'text-fg/85 hover:bg-hover hover:text-fg'
@@ -360,9 +360,9 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
           type="button"
           onClick={() => setSettingsOpen(true)}
           title="打开工作台设置"
-          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-hover"
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-panel concentric-p-1 pr-2 text-left transition-colors hover:bg-hover"
         >
-          <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-caption font-semibold text-accent-fg">
+          <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-nested bg-accent text-caption font-semibold text-accent-fg">
             T
             <span
               className={cn(
@@ -378,7 +378,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
           type="button"
           onClick={() => setNotificationsOpen(true)}
           title="待办与提醒"
-          className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+          className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
         >
           <Bell className="h-4 w-4" strokeWidth={1.7} />
           {attentionCount > 0 && (
@@ -406,7 +406,7 @@ function SessionRow({
       type="button"
       onClick={onSelect}
       className={cn(
-        'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-ui transition-colors',
+        'flex w-full items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left text-ui transition-colors',
         active ? 'bg-active font-medium text-fg' : 'font-medium text-fg/90 hover:bg-hover'
       )}
     >

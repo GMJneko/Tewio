@@ -72,13 +72,13 @@ export function EmptyWelcomeView(): React.JSX.Element {
 
         {/* Runtime or validation error banner */}
         {(runtimeError || sessionError) && (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2 text-ui text-danger">
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-panel border border-danger-border bg-danger-subtle px-3.5 py-2 text-ui text-danger">
             <span className="select-text">{sessionError || runtimeError}</span>
             {runtimeError && (
               <button
                 type="button"
                 onClick={() => void restartSidecar()}
-                className="shrink-0 rounded-md border border-danger-border-strong bg-surface px-2.5 py-0.5 text-caption font-medium hover:bg-danger-hover"
+                className="shrink-0 rounded-chip border border-danger-border-strong bg-surface px-2.5 py-0.5 text-caption font-medium hover:bg-danger-hover"
               >
                 重试连接
               </button>
@@ -87,16 +87,16 @@ export function EmptyWelcomeView(): React.JSX.Element {
         )}
 
         {/* Flush double-layer tray: white ComposerCard aligned edge-to-edge on top/left/right, soft gray strip below */}
-        <div className="rounded-[20px] bg-subtle/80">
+        <div className="rounded-composer bg-subtle/80">
           <ComposerCard />
 
           {/* Recessed context strip: 📁 project · 💻 本地 · ⎇ branch */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-ui text-fg">
+          <div className="concentric-inset-3 flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-ui text-fg">
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <button
                   type="button"
-                  className="group inline-flex max-w-[260px] cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-left text-fg transition-colors hover:bg-black/[0.06] data-[state=open]:bg-black/[0.08]"
+                  className="group inline-flex max-w-[260px] cursor-pointer items-center gap-1.5 rounded-nested px-2 py-1 text-left text-fg transition-colors hover:bg-black/[0.06] data-[state=open]:bg-black/[0.08]"
                 >
                   <Folder className="h-4 w-4 shrink-0 text-fg" strokeWidth={1.7} />
                   <span className="truncate font-normal">

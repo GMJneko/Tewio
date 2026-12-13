@@ -26,7 +26,7 @@ export function SkillsPage(): React.JSX.Element {
         <button
           type="button"
           onClick={() => void refreshSkills(selectedWorkspaceDir)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-card bg-surface px-3 py-1.5 text-ui font-medium text-fg hover:bg-hover"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-control border border-card bg-surface px-3 py-1.5 text-ui font-medium text-fg hover:bg-hover"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           <span>刷新</span>
@@ -34,12 +34,12 @@ export function SkillsPage(): React.JSX.Element {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-card bg-surface p-4">
+        <div className="rounded-card border border-card bg-surface p-4">
           <div className="flex items-center gap-2 text-ui font-medium text-fg">
             <Sparkles className="h-4 w-4 text-fg-secondary" strokeWidth={1.7} />
             <span>全局个人技能目录</span>
           </div>
-          <div className="mt-2 rounded-lg bg-subtle px-2.5 py-1.5 font-mono text-code text-fg-secondary select-text">
+          <div className="mt-2 rounded-control bg-subtle px-2.5 py-1.5 font-mono text-code text-fg-secondary select-text">
             ~/.tewio/skills/
           </div>
           <p className="mt-2 text-caption text-fg-muted">
@@ -47,12 +47,12 @@ export function SkillsPage(): React.JSX.Element {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-card bg-surface p-4">
+        <div className="rounded-card border border-card bg-surface p-4">
           <div className="flex items-center gap-2 text-ui font-medium text-fg">
             <FolderSearch className="h-4 w-4 text-fg-secondary" strokeWidth={1.7} />
             <span>当前工作区技能目录</span>
           </div>
-          <div className="mt-2 truncate rounded-lg bg-subtle px-2.5 py-1.5 font-mono text-code text-fg-secondary select-text">
+          <div className="mt-2 truncate rounded-control bg-subtle px-2.5 py-1.5 font-mono text-code text-fg-secondary select-text">
             {selectedWorkspaceDir
               ? `${selectedWorkspaceDir}/.agents/skills/`
               : '<未选择工作区>/.agents/skills/'}
@@ -63,7 +63,7 @@ export function SkillsPage(): React.JSX.Element {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-card bg-surface p-5">
+      <div className="rounded-card border border-card bg-surface p-5">
         <div className="text-ui font-semibold text-fg">
           已发现技能{!skillsError && `（${skills.length}）`}
         </div>
@@ -72,7 +72,7 @@ export function SkillsPage(): React.JSX.Element {
             {skillsError}
           </p>
         ) : skills.length === 0 ? (
-          <div className="mt-4 rounded-xl border border-dashed border-card bg-subtle/40 py-8 text-center text-ui text-fg-muted">
+          <div className="mt-4 rounded-panel border border-dashed border-card bg-subtle/40 py-8 text-center text-ui text-fg-muted">
             当前目录下未发现 `SKILL.md` 技能
           </div>
         ) : (
@@ -80,7 +80,7 @@ export function SkillsPage(): React.JSX.Element {
             {skills.map((skill) => (
               <div
                 key={skill.name}
-                className="rounded-xl border border-hairline bg-subtle/40 p-3.5"
+                className="rounded-panel border border-hairline bg-subtle/40 p-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-code font-semibold text-fg select-text">

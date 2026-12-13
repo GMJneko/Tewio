@@ -65,13 +65,13 @@ export function CustomModelEditorCard({
   }
 
   return (
-    <div className="tewio-fade-in-soft space-y-3.5 rounded-xl border border-card bg-sidebar p-3.5">
+    <div className="tewio-fade-in-soft space-y-3.5 rounded-panel border border-card bg-sidebar p-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="text-ui font-semibold text-fg">{title}</div>
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg"
+          className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-chip text-fg-muted hover:bg-hover hover:text-fg"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -86,7 +86,7 @@ export function CustomModelEditorCard({
             value={draft.id}
             readOnly={!!draft.nativeVariants}
             onChange={(e) => patch({ id: e.target.value })}
-            className="w-full rounded-xl border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
+            className="w-full rounded-control border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
           />
         </Field>
 
@@ -96,13 +96,13 @@ export function CustomModelEditorCard({
             placeholder="留空则显示 Model ID"
             value={draft.name}
             onChange={(e) => patch({ name: e.target.value })}
-            className="w-full rounded-xl border border-card bg-surface px-3 py-1.5 text-ui text-fg placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
+            className="w-full rounded-control border border-card bg-surface px-3 py-1.5 text-ui text-fg placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
           />
         </Field>
 
         <Field label="推理能力">
           <select
-            className="w-full rounded-xl border border-card bg-surface px-3 py-1.5 text-ui text-fg"
+            className="w-full rounded-control border border-card bg-surface px-3 py-1.5 text-ui text-fg"
             value={
               draft.reasoning === false
                 ? 'off'
@@ -144,7 +144,7 @@ export function CustomModelEditorCard({
             placeholder="使用 Pi 默认值"
             value={draft.contextLimit}
             onChange={(e) => patch({ contextLimit: e.target.value })}
-            className="w-full rounded-xl border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
+            className="w-full rounded-control border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
           />
           <div className="mt-1 flex flex-wrap gap-1">
             {CONTEXT_PRESETS.map((p) => (
@@ -153,7 +153,7 @@ export function CustomModelEditorCard({
                 type="button"
                 onClick={() => patch({ contextLimit: String(p.value) })}
                 className={cn(
-                  'cursor-pointer rounded-md px-1.5 py-0.5 font-mono text-caption transition-colors',
+                  'cursor-pointer rounded-chip px-1.5 py-0.5 font-mono text-caption transition-colors',
                   draft.contextLimit === String(p.value)
                     ? 'bg-accent text-accent-fg'
                     : 'bg-surface text-fg-secondary ring-1 ring-hairline hover:bg-hover'
@@ -173,7 +173,7 @@ export function CustomModelEditorCard({
             placeholder="默认 16384"
             value={draft.outputLimit}
             onChange={(e) => patch({ outputLimit: e.target.value })}
-            className="w-full rounded-xl border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
+            className="w-full rounded-control border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
           />
           <div className="mt-1 flex flex-wrap gap-1">
             {OUTPUT_PRESETS.map((p) => (
@@ -182,7 +182,7 @@ export function CustomModelEditorCard({
                 type="button"
                 onClick={() => patch({ outputLimit: String(p.value) })}
                 className={cn(
-                  'cursor-pointer rounded-md px-1.5 py-0.5 font-mono text-caption transition-colors',
+                  'cursor-pointer rounded-chip px-1.5 py-0.5 font-mono text-caption transition-colors',
                   draft.outputLimit === String(p.value)
                     ? 'bg-accent text-accent-fg'
                     : 'bg-surface text-fg-secondary ring-1 ring-hairline hover:bg-hover'
@@ -200,7 +200,7 @@ export function CustomModelEditorCard({
           type="button"
           disabled={saving}
           onClick={onCancel}
-          className="h-7 cursor-pointer rounded-lg border border-card bg-surface px-3 text-caption font-medium text-fg-secondary hover:bg-hover hover:text-fg"
+          className="h-7 cursor-pointer rounded-control border border-card bg-surface px-3 text-caption font-medium text-fg-secondary hover:bg-hover hover:text-fg"
         >
           取消
         </button>
@@ -208,7 +208,7 @@ export function CustomModelEditorCard({
           type="button"
           disabled={saving || !draft.id.trim()}
           onClick={onSave}
-          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-accent px-3 text-caption font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control bg-accent px-3 text-caption font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
         >
           <Check className="h-3.5 w-3.5" strokeWidth={2} />
           <span>{saving ? '保存中...' : '确定'}</span>
@@ -284,7 +284,7 @@ export function ModelDiscoveryPanel({
   }
 
   return (
-    <div className="tewio-fade-in-soft space-y-3 rounded-xl border border-card bg-sidebar p-3.5">
+    <div className="tewio-fade-in-soft space-y-3 rounded-panel border border-card bg-sidebar p-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-ui font-semibold text-fg">
           <Sparkles className="h-3.5 w-3.5 text-fg-secondary" />
@@ -298,7 +298,7 @@ export function ModelDiscoveryPanel({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg"
+          className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-chip text-fg-muted hover:bg-hover hover:text-fg"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -310,7 +310,7 @@ export function ModelDiscoveryPanel({
           <span>正在请求远端 /models 接口...</span>
         </div>
       ) : error ? (
-        <div className="rounded-lg border border-danger/25 bg-danger/6 px-3 py-2 text-caption text-danger select-text">
+        <div className="rounded-control border border-danger/25 bg-danger/6 px-3 py-2 text-caption text-danger select-text">
           {error}
         </div>
       ) : discovered.length === 0 ? (
@@ -320,7 +320,7 @@ export function ModelDiscoveryPanel({
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-card bg-surface px-2.5 py-1">
+            <div className="flex min-w-[180px] flex-1 items-center gap-2 rounded-control border border-card bg-surface px-2.5 py-1">
               <Search className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
               <input
                 type="text"
@@ -344,7 +344,7 @@ export function ModelDiscoveryPanel({
               type="button"
               onClick={selectAllFiltered}
               disabled={selectableFiltered.length === 0}
-              className="cursor-pointer rounded-lg border border-card bg-surface px-2.5 py-1 text-caption text-fg-secondary hover:bg-hover hover:text-fg disabled:opacity-45"
+              className="cursor-pointer rounded-control border border-card bg-surface px-2.5 py-1 text-caption text-fg-secondary hover:bg-hover hover:text-fg disabled:opacity-45"
             >
               全选当前
             </button>
@@ -352,7 +352,7 @@ export function ModelDiscoveryPanel({
               <button
                 type="button"
                 onClick={clearSelection}
-                className="cursor-pointer rounded-lg px-2 py-1 text-caption text-fg-muted hover:text-fg"
+                className="cursor-pointer rounded-control px-2 py-1 text-caption text-fg-muted hover:text-fg"
               >
                 清空
               </button>
@@ -368,7 +368,7 @@ export function ModelDiscoveryPanel({
                 <label
                   key={m.id}
                   className={cn(
-                    'flex items-center justify-between gap-3 rounded-lg border px-2.5 py-1.5 text-ui transition-colors',
+                    'flex items-center justify-between gap-3 rounded-control border px-2.5 py-1.5 text-ui transition-colors',
                     alreadyAdded
                       ? 'cursor-default border-transparent bg-subtle/40 opacity-60'
                       : checked
@@ -412,7 +412,7 @@ export function ModelDiscoveryPanel({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-7 cursor-pointer rounded-lg border border-card bg-surface px-3 text-caption font-medium text-fg-secondary hover:bg-hover"
+                className="h-7 cursor-pointer rounded-control border border-card bg-surface px-3 text-caption font-medium text-fg-secondary hover:bg-hover"
               >
                 关闭
               </button>
@@ -420,7 +420,7 @@ export function ModelDiscoveryPanel({
                 type="button"
                 disabled={selectedIds.size === 0}
                 onClick={handleConfirm}
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-accent px-3 text-caption font-medium text-accent-fg hover:opacity-90 disabled:opacity-45"
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control bg-accent px-3 text-caption font-medium text-accent-fg hover:opacity-90 disabled:opacity-45"
               >
                 <Check className="h-3.5 w-3.5" strokeWidth={2} />
                 <span>添加所选 ({selectedIds.size})</span>
@@ -465,7 +465,7 @@ export function CustomProviderConnectionFields({
           placeholder="例如 公司网关 / 本地 Ollama"
           value={draft.name}
           onChange={(e) => patch({ name: e.target.value })}
-          className="w-full rounded-xl border border-card bg-surface px-3 py-1.5 text-ui text-fg placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
+          className="w-full rounded-control border border-card bg-surface px-3 py-1.5 text-ui text-fg placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
         />
       </Field>
 
@@ -475,7 +475,7 @@ export function CustomProviderConnectionFields({
           placeholder="例如 company-gateway"
           value={draft.id}
           onChange={(e) => patch({ id: e.target.value })}
-          className="w-full rounded-xl border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
+          className="w-full rounded-control border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
         />
         {isRenamingWithSavedKey && (
           <p className="mt-1 text-caption text-warning">
@@ -490,7 +490,7 @@ export function CustomProviderConnectionFields({
           placeholder="https://api.example.com/v1"
           value={draft.baseUrl}
           onChange={(e) => patch({ baseUrl: e.target.value })}
-          className="w-full rounded-xl border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
+          className="w-full rounded-control border border-card bg-surface px-3 py-1.5 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
         />
       </Field>
 
@@ -523,13 +523,13 @@ export function CustomProviderConnectionFields({
                     apiKeyAction: e.target.value ? 'set' : 'keep'
                   })
                 }
-                className="w-full rounded-xl border border-card bg-surface py-1.5 pl-3 pr-9 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
+                className="w-full rounded-control border border-card bg-surface py-1.5 pl-3 pr-9 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowKey((prev) => !prev)}
                 title={showKey ? '隐藏密钥' : '显示输入'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-fg-muted hover:text-fg"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-chip p-1 text-fg-muted hover:text-fg"
               >
                 {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               </button>
@@ -544,7 +544,7 @@ export function CustomProviderConnectionFields({
                   })
                 }
                 className={cn(
-                  'h-[34px] shrink-0 cursor-pointer rounded-xl border px-3 text-caption font-medium transition-colors',
+                  'h-[34px] shrink-0 cursor-pointer rounded-control border px-3 text-caption font-medium transition-colors',
                   draft.apiKeyAction === 'clear'
                     ? 'border-danger/35 bg-danger/8 text-danger'
                     : 'border-card bg-surface text-fg-secondary hover:bg-hover'
@@ -561,7 +561,7 @@ export function CustomProviderConnectionFields({
 }
 
 const FOOTER_BTN =
-  'cursor-pointer rounded-md px-2 py-1 text-caption text-fg-secondary transition-colors hover:bg-menu-hover hover:text-fg'
+  'cursor-pointer rounded-nested px-2 py-1 text-caption text-fg-secondary transition-colors hover:bg-menu-hover hover:text-fg'
 
 /** 思考等级多选：勾选不收起，底部提供全选 / 清空 / 完成。 */
 function ThinkingLevelsMultiSelect({

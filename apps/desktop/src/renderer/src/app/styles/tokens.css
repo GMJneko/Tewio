@@ -123,6 +123,93 @@
   --diff-add-fg: #1e6638;
   --diff-del-bg: #fdf0f0;
   --diff-del-fg: #9e2626;
+
+  /* Perfect corner system: Apple-like continuous curvature (Chromium 139+ / Electron 44) */
+  --tewio-corner-shape: superellipse(1.6);
+
+  /* Semantic radius scale (optically tuned for superellipse(1.6)) */
+  --radius-chip: 8px;
+  --radius-control: 12px;
+  --radius-panel: 14px;
+  --radius-menu: 16px;
+  --radius-card: 20px;
+  --radius-dialog: 22px;
+  --radius-composer: 26px;
+  --radius-nested-min: 8px;
+}
+
+/*
+ * Semantic rectangular radius utilities:
+ * - Apply unified continuous curvature (`corner-shape`) without affecting `rounded-full`.
+ * - Publish `--radius-outer` and reset `--radius-inset` so descendant `rounded-nested`
+ *   elements automatically derive concentric inner radii without leaking parent insets.
+ * - Defined before `concentric-p-*` / `concentric-inset-*` so inset utilities win on the
+ *   same element.
+ */
+@utility rounded-composer {
+  --radius-outer: var(--radius-composer);
+  --radius-inset: 0px;
+  border-radius: var(--radius-composer);
+  corner-shape: var(--tewio-corner-shape);
+}
+
+@utility rounded-dialog {
+  --radius-outer: var(--radius-dialog);
+  --radius-inset: 0px;
+  border-radius: var(--radius-dialog);
+  corner-shape: var(--tewio-corner-shape);
+}
+
+@utility rounded-card {
+  --radius-outer: var(--radius-card);
+  --radius-inset: 0px;
+  border-radius: var(--radius-card);
+  corner-shape: var(--tewio-corner-shape);
+}
+
+@utility rounded-menu {
+  --radius-outer: var(--radius-menu);
+  --radius-inset: 0px;
+  border-radius: var(--radius-menu);
+  corner-shape: var(--tewio-corner-shape);
+}
+
+@utility rounded-panel {
+  --radius-outer: var(--radius-panel);
+  --radius-inset: 0px;
+  border-radius: var(--radius-panel);
+  corner-shape: var(--tewio-corner-shape);
+}
+
+@utility rounded-control {
+  --radius-outer: var(--radius-control);
+  --radius-inset: 0px;
+  border-radius: var(--radius-control);
+  corner-shape: var(--tewio-corner-shape);
+}
+
+@utility rounded-chip {
+  --radius-outer: var(--radius-chip);
+  --radius-inset: 0px;
+  border-radius: var(--radius-chip);
+  corner-shape: var(--tewio-corner-shape);
+}
+
+@utility rounded-nested {
+  border-radius: max(
+    var(--radius-nested-min),
+    calc(var(--radius-outer, var(--radius-control)) - var(--radius-inset, 0px))
+  );
+  corner-shape: var(--tewio-corner-shape);
+}
+
+@utility concentric-p-* {
+  --radius-inset: calc(var(--spacing) * --value(number));
+  padding: var(--radius-inset);
+}
+
+@utility concentric-inset-* {
+  --radius-inset: calc(var(--spacing) * --value(number));
 }
 
 @layer base {
@@ -522,8 +609,14 @@ body,
   @apply fixed inset-0 z-50 bg-black/20 backdrop-blur-[10px];
 }
 
-.tewio-dialog {
-  @apply fixed inset-0 z-50 m-auto max-w-[92vw] rounded-2xl focus:outline-none;
+@layer components {
+  .tewio-dialog {
+    @apply fixed inset-0 z-50 m-auto max-w-[92vw] focus:outline-none;
+    --radius-outer: var(--radius-dialog);
+    --radius-inset: 0px;
+    border-radius: var(--radius-dialog);
+    corner-shape: var(--tewio-corner-shape);
+  }
 }
 
 .tewio-overlay[data-state='open'] {
@@ -795,7 +888,8 @@ body,
 
 .tewio-prose img {
   max-width: 100%;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
+  corner-shape: var(--tewio-corner-shape);
   margin: 0.75em 0;
 }
 
@@ -804,7 +898,8 @@ body,
   font-size: var(--text-code);
   background-color: var(--bg-subtle);
   padding: 0.12em 0.38em;
-  border-radius: 5px;
+  border-radius: var(--radius-chip);
+  corner-shape: var(--tewio-corner-shape);
 }
 
 .tewio-prose pre code {

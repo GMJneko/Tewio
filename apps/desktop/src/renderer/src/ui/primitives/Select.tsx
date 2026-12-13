@@ -41,7 +41,7 @@ export function Select<V extends string>({
       <RadixSelect.Trigger
         aria-label={ariaLabel}
         className={cn(
-          'group flex h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-card bg-surface px-3 text-left text-ui text-fg transition-colors',
+          'group flex h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-card bg-surface px-3 text-left text-ui text-fg transition-colors',
           'hover:border-accent/25 data-[state=open]:border-accent/45 data-[state=open]:ring-2 data-[state=open]:ring-accent/8',
           'disabled:cursor-not-allowed disabled:opacity-50',
           className

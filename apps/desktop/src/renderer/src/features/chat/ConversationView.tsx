@@ -134,7 +134,7 @@ function UserMessageBubble({
   return (
     <div className="flex justify-end">
       <div className="group/user flex max-w-[78%] flex-col items-end">
-        <div className="rounded-2xl bg-bubble px-4 py-2.5 text-body text-black [-webkit-font-smoothing:auto] whitespace-pre-wrap select-text">
+        <div className="rounded-dialog bg-bubble px-4 py-2.5 text-body text-black [-webkit-font-smoothing:auto] whitespace-pre-wrap select-text">
           {text}
         </div>
         <div
@@ -151,7 +151,7 @@ function UserMessageBubble({
             onClick={handleCopy}
             title={copied ? '已复制' : '复制'}
             aria-label={copied ? '已复制' : '复制'}
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
           >
             {copied ? (
               <Check className="h-4 w-4 text-fg" strokeWidth={1.85} />
@@ -164,7 +164,7 @@ function UserMessageBubble({
               type="button"
               title="编辑消息"
               aria-label="编辑消息"
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
             >
               <Pencil className="h-4 w-4" strokeWidth={1.85} />
             </button>
@@ -203,7 +203,7 @@ function ReplyActionBar({ content }: { content: string }): React.JSX.Element {
         onClick={handleCopy}
         title={copied ? '已复制' : '复制'}
         aria-label={copied ? '已复制' : '复制'}
-        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
       >
         {copied ? (
           <Check className="h-4 w-4 text-fg" strokeWidth={1.85} />
@@ -215,7 +215,7 @@ function ReplyActionBar({ content }: { content: string }): React.JSX.Element {
         type="button"
         title="更多操作"
         aria-label="更多操作"
-        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
       >
         <MoreHorizontal className="h-4 w-4" strokeWidth={1.85} />
       </button>
@@ -255,7 +255,7 @@ const TurnItem = memo(function TurnItem({
             onOpenChange={setProcessOpen}
             className="border-b border-hairline pb-3"
           >
-            <Collapsible.Trigger className="inline-flex items-center gap-1 rounded-lg py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
+            <Collapsible.Trigger className="inline-flex items-center gap-1 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
               <span>{collapsedLabel}</span>
               <ChevronRight className={cn('tewio-chevron h-4 w-4', processOpen && 'rotate-90')} />
             </Collapsible.Trigger>
@@ -273,7 +273,7 @@ const TurnItem = memo(function TurnItem({
         {finalItem && <ReplyActionBar content={finalItem.text} />}
 
         {turn.error && (
-          <div className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">
+          <div className="flex items-start gap-2 rounded-panel border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>{turn.error}</div>
           </div>
@@ -349,7 +349,7 @@ export function ConversationView(): React.JSX.Element {
         )}
 
         {error && (
-          <div className="rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">
+          <div className="rounded-panel border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">
             {error}
           </div>
         )}

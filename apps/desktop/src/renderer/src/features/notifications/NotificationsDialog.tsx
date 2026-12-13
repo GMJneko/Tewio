@@ -27,11 +27,11 @@ export function NotificationsDialog(): React.JSX.Element {
               <Bell className="h-4 w-4 text-fg-secondary" />
               <span>待处理提醒</span>
             </Dialog.Title>
-            <Dialog.Close className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-hover">
+            <Dialog.Close className="inline-flex h-7 w-7 items-center justify-center rounded-control text-fg-muted hover:bg-hover">
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>
-          <div className="max-h-[60vh] overflow-y-auto p-3">
+          <div className="max-h-[60vh] overflow-y-auto concentric-p-2">
             {pending.length === 0 ? (
               <div className="py-10 text-center text-ui text-fg-muted">
                 暂无等待审批或异常中断的任务
@@ -46,7 +46,7 @@ export function NotificationsDialog(): React.JSX.Element {
                       setOpen(false)
                       void openSession(session)
                     }}
-                    className="flex w-full items-start gap-2.5 rounded-xl border border-hairline p-3 text-left transition-colors hover:bg-hover"
+                    className="flex w-full items-start gap-2.5 rounded-nested border border-hairline p-3 text-left transition-colors hover:bg-hover"
                   >
                     {session.status === 'waiting_interaction' ? (
                       <PauseCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />

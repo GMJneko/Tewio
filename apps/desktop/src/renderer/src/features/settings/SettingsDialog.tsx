@@ -73,7 +73,7 @@ export function SettingsDialog(): React.JSX.Element {
           {/* 顶部标题栏：应用标识 + 标题 + 关闭按钮 */}
           <div className="flex h-[56px] shrink-0 items-center justify-between border-b border-hairline bg-sidebar/80 px-5 select-none">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-caption font-semibold text-accent-fg">
+              <div className="flex h-7 w-7 items-center justify-center rounded-control bg-accent text-caption font-semibold text-accent-fg">
                 T
               </div>
               <Dialog.Title className="text-heading font-semibold text-fg">设置</Dialog.Title>
@@ -81,7 +81,7 @@ export function SettingsDialog(): React.JSX.Element {
 
             <Dialog.Close
               aria-label="关闭设置"
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-hover hover:text-fg"
             >
               <X className="h-4 w-4" strokeWidth={1.8} />
             </Dialog.Close>
@@ -89,7 +89,7 @@ export function SettingsDialog(): React.JSX.Element {
 
           {/* 双栏主体：左侧设置分类导航 + 右侧内容画布 */}
           <div className="flex min-h-0 flex-1 overflow-hidden">
-            <aside className="flex w-[216px] shrink-0 flex-col justify-between border-r border-hairline bg-sidebar p-3 select-none">
+            <aside className="flex w-[216px] shrink-0 flex-col justify-between border-r border-hairline bg-sidebar concentric-p-2 select-none">
               <nav aria-label="设置分类" className="space-y-1">
                 {NAV_ITEMS.map((item) => {
                   const Icon = item.icon
@@ -100,7 +100,7 @@ export function SettingsDialog(): React.JSX.Element {
                       type="button"
                       onClick={() => setTab(item.id)}
                       className={cn(
-                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-ui text-fg transition-all',
+                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-nested px-3 py-2 text-left text-ui text-fg transition-all',
                         active
                           ? 'bg-surface font-medium shadow-tab ring-1 ring-hairline'
                           : 'hover:bg-hover'

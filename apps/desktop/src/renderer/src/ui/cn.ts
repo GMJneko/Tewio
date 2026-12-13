@@ -1,16 +1,20 @@
 import { clsx, type ClassValue } from 'clsx'
-import { extendTailwindMerge } from 'tailwind-merge'
+import { extendTailwindMerge, validators } from 'tailwind-merge'
 
 /**
- * Register custom Tailwind v4 `@theme` typography and shadow scales from `tokens.css`.
- * Without this, `tailwind-merge` treats custom `text-*` font-size utilities (`text-code`,
- * `text-body`, etc.) as text colors and strips them whenever a `text-*` color follows.
+ * Register custom Tailwind v4 `@theme` typography/shadow scales and semantic radius/concentric
+ * utilities from `tokens.css` so `tailwind-merge` resolves conflicts predictably.
  */
-const mergeClasses = extendTailwindMerge({
+const mergeClasses = extendTailwindMerge<'concentric-inset'>({
   extend: {
     classGroups: {
       'font-size': [{ text: ['caption', 'ui', 'nav', 'body', 'code', 'heading', 'display'] }],
-      shadow: [{ shadow: ['floating', 'menu', 'composer', 'composer-focus', 'tab'] }]
+      shadow: [{ shadow: ['floating', 'menu', 'composer', 'composer-focus', 'tab'] }],
+      rounded: [
+        { rounded: ['composer', 'dialog', 'card', 'menu', 'panel', 'control', 'chip', 'nested'] }
+      ],
+      p: [{ 'concentric-p': [validators.isNumber] }],
+      'concentric-inset': [{ 'concentric-inset': [validators.isNumber] }]
     }
   }
 })

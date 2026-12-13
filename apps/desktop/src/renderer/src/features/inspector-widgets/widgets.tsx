@@ -63,7 +63,7 @@ function DiffDetailView({
               type="button"
               onClick={() => setSelectedPath(file.path)}
               className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui transition-colors',
+                'flex w-full items-center justify-between gap-2 rounded-control px-2.5 py-1.5 text-left text-ui transition-colors',
                 selectedPath === file.path
                   ? 'bg-active font-medium text-fg'
                   : 'text-fg-secondary hover:bg-hover'
@@ -173,7 +173,7 @@ export function EnvironmentWidget({
         type="button"
         disabled={!summary?.isGitRepo}
         onClick={handleOpenDiff}
-        className="flex w-full items-center justify-between rounded-lg px-1.5 py-1 transition-colors hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent"
+        className="flex w-full items-center justify-between rounded-nested px-1.5 py-1 transition-colors hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent"
       >
         <span className="inline-flex items-center gap-2 text-fg">
           <FileDiff className="h-4 w-4 text-fg-muted" strokeWidth={1.7} />
@@ -216,7 +216,7 @@ export function EnvironmentWidget({
             type="button"
             onClick={handleManualRefresh}
             title="刷新 Git 状态"
-            className="rounded p-0.5 text-fg-muted hover:bg-hover hover:text-fg"
+            className="rounded-chip p-0.5 text-fg-muted hover:bg-hover hover:text-fg"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
           </button>

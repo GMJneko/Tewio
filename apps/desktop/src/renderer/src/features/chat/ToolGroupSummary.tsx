@@ -166,7 +166,7 @@ export function ThinkingBlock({
 
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="inline-flex items-center gap-2 rounded-lg py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
+      <Collapsible.Trigger className="inline-flex items-center gap-2 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
         <Brain className="h-4 w-4 shrink-0" strokeWidth={1.65} />
         <span className={cn(item.streaming && 'tewio-step-shimmer')}>
           {item.streaming
@@ -229,7 +229,7 @@ export function ActivityCluster({
 
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-lg py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
+      <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
         <AnimatedStepStatus presentation={presentation} />
         <ChevronRight
           className={cn('tewio-chevron h-4 w-4 shrink-0 text-fg-muted', open && 'rotate-90')}
@@ -269,7 +269,7 @@ function DefaultToolRow({ call }: { call: ProjectedToolCall }): React.JSX.Elemen
 
   return (
     <Collapsible.Root open={expanded} onOpenChange={setExpanded} className="text-ui">
-      <Collapsible.Trigger className="flex w-full items-center justify-between gap-2 rounded-lg py-0.5 text-left text-fg-muted transition-colors hover:text-fg-secondary">
+      <Collapsible.Trigger className="flex w-full items-center justify-between gap-2 rounded-control py-0.5 text-left text-fg-muted transition-colors hover:text-fg-secondary">
         <div className="flex min-w-0 items-center gap-2">
           <ToolCategoryIcon category={call.category} status={call.status} />
           <span className="truncate font-mono text-code">{preview}</span>
@@ -281,16 +281,16 @@ function DefaultToolRow({ call }: { call: ProjectedToolCall }): React.JSX.Elemen
       </Collapsible.Trigger>
 
       <Collapsible.Content className="tewio-collapsible">
-        <div className="mt-1.5 space-y-2 rounded-xl border border-hairline bg-surface px-3 py-2.5">
+        <div className="mt-1.5 space-y-2 rounded-card border border-hairline bg-surface concentric-p-2">
           {Object.keys(call.arguments).length > 0 && (
-            <pre className="overflow-x-auto rounded-lg bg-subtle p-2 font-mono text-code text-fg-secondary select-text">
+            <pre className="overflow-x-auto rounded-nested bg-subtle p-2 font-mono text-code text-fg-secondary select-text">
               {JSON.stringify(call.arguments, null, 2)}
             </pre>
           )}
           {call.output && (
             <pre
               className={cn(
-                'max-h-[240px] overflow-auto rounded-lg p-2 font-mono text-code whitespace-pre-wrap select-text',
+                'max-h-[240px] overflow-auto rounded-nested p-2 font-mono text-code whitespace-pre-wrap select-text',
                 call.status === 'error' ? 'bg-danger-subtle text-danger' : 'bg-subtle/70 text-fg'
               )}
             >

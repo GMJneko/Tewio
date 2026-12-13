@@ -81,7 +81,7 @@ export function RuntimeSection(): React.JSX.Element {
           type="button"
           disabled={initializing}
           onClick={() => void handleRestart()}
-          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-card bg-surface px-3.5 text-ui font-medium text-fg transition-colors hover:bg-hover disabled:opacity-50"
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-card bg-surface px-3.5 text-ui font-medium text-fg transition-colors hover:bg-hover disabled:opacity-50"
         >
           <RefreshCw className={cn('h-3.5 w-3.5', initializing && 'animate-spin')} />
           <span>{initializing ? '重启中...' : '重启 Sidecar'}</span>
@@ -89,13 +89,13 @@ export function RuntimeSection(): React.JSX.Element {
       </div>
 
       {errorMessage && (
-        <div className="rounded-xl border border-danger/25 bg-danger/6 px-3.5 py-2.5 text-ui text-danger select-text">
+        <div className="rounded-panel border border-danger/25 bg-danger/6 px-3.5 py-2.5 text-ui text-danger select-text">
           {errorMessage}
         </div>
       )}
 
       {/* Runtime summary card */}
-      <section className="overflow-hidden rounded-2xl border border-card bg-surface">
+      <section className="overflow-hidden rounded-card border border-card bg-surface">
         <InfoRow label="运行状态">
           <span className="inline-flex items-center gap-2 text-ui font-medium text-fg">
             <span className={cn('h-2 w-2 rounded-full', statusInfo.dotClass)} />
@@ -117,7 +117,7 @@ export function RuntimeSection(): React.JSX.Element {
                 type="button"
                 onClick={() => handleCopy('url', connection.baseUrl)}
                 title="复制服务地址"
-                className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg"
+                className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-chip text-fg-muted hover:bg-hover hover:text-fg"
               >
                 {copiedKey === 'url' ? (
                   <Check className="h-3.5 w-3.5 text-success" />
@@ -139,7 +139,7 @@ export function RuntimeSection(): React.JSX.Element {
       </section>
 
       {/* Diagnostic logs card */}
-      <section className="rounded-2xl border border-card bg-surface p-4">
+      <section className="rounded-card border border-card bg-surface p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-ui font-semibold text-fg">
             <Terminal className="h-4 w-4 text-fg-secondary" strokeWidth={1.7} />
@@ -154,7 +154,7 @@ export function RuntimeSection(): React.JSX.Element {
               type="button"
               disabled={loadingLogs}
               onClick={() => void handleRefreshLogs()}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-card bg-surface px-2.5 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control border border-card bg-surface px-2.5 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
             >
               <RefreshCw className={cn('h-3 w-3', loadingLogs && 'animate-spin')} />
               <span>刷新</span>
@@ -163,7 +163,7 @@ export function RuntimeSection(): React.JSX.Element {
               type="button"
               disabled={logs.length === 0}
               onClick={() => handleCopy('logs', logs.join('\n'))}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-card bg-surface px-2.5 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:opacity-45"
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control border border-card bg-surface px-2.5 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:opacity-45"
             >
               {copiedKey === 'logs' ? (
                 <>
@@ -180,7 +180,7 @@ export function RuntimeSection(): React.JSX.Element {
           </div>
         </div>
 
-        <pre className="mt-3 max-h-[260px] overflow-auto rounded-xl border border-hairline bg-sidebar p-3 font-mono text-code text-fg-secondary whitespace-pre-wrap break-all select-text">
+        <pre className="mt-3 max-h-[260px] overflow-auto rounded-panel border border-hairline bg-sidebar p-3 font-mono text-code text-fg-secondary whitespace-pre-wrap break-all select-text">
           {logs.length > 0 ? logs.join('\n') : '暂无日志输出'}
         </pre>
       </section>

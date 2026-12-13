@@ -60,7 +60,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
             <Dialog.Close
               disabled={pending}
               aria-label="关闭"
-              className="rounded-lg p-1 hover:bg-hover"
+              className="rounded-control p-1 hover:bg-hover"
             >
               <X className="size-4" />
             </Dialog.Close>
@@ -72,7 +72,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
             }}
           >
             <fieldset disabled={pending} className="mt-4 flex min-w-0 flex-col gap-4">
-              <div className="flex rounded-xl bg-subtle p-1">
+              <div className="flex rounded-panel bg-subtle concentric-p-1">
                 {(['npm', 'local'] as const).map((option) => (
                   <button
                     type="button"
@@ -85,7 +85,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
                       setError('')
                     }}
                     className={cn(
-                      'flex-1 rounded-lg py-1.5',
+                      'flex-1 rounded-nested py-1.5',
                       kind === option && 'bg-surface shadow-sm'
                     )}
                   >
@@ -101,7 +101,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
                     onChange={(event) => setSource(event.target.value)}
                     placeholder="pi install npm:pi-extensions"
                     spellCheck={false}
-                    className="block w-full rounded-lg border border-card bg-canvas px-3 py-2 font-mono text-code focus:border-accent focus:outline-none"
+                    className="block w-full rounded-control border border-card bg-canvas px-3 py-2 font-mono text-code focus:border-accent focus:outline-none"
                   />
                   <span className="text-caption text-fg-muted">
                     需要本机已安装 npm。指定版本时请输入「包名@版本」。
@@ -113,7 +113,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
                     <button
                       type="button"
                       onClick={() => void pick('file')}
-                      className="inline-flex items-center gap-2 rounded-lg border border-card px-3 py-2 hover:bg-hover"
+                      className="inline-flex items-center gap-2 rounded-control border border-card px-3 py-2 hover:bg-hover"
                     >
                       <FileCode2 className="size-4" />
                       选择 .ts / .js 文件
@@ -121,7 +121,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
                     <button
                       type="button"
                       onClick={() => void pick('directory')}
-                      className="inline-flex items-center gap-2 rounded-lg border border-card px-3 py-2 hover:bg-hover"
+                      className="inline-flex items-center gap-2 rounded-control border border-card px-3 py-2 hover:bg-hover"
                     >
                       <FolderOpen className="size-4" />
                       选择插件目录
@@ -133,7 +133,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
                   </p>
                 </div>
               )}
-              <Dialog.Description className="rounded-lg bg-subtle p-3 leading-relaxed text-fg-secondary">
+              <Dialog.Description className="rounded-panel bg-subtle p-3 leading-relaxed text-fg-secondary">
                 仅安装可信来源。安装和运行插件可在本机执行代码，访问文件与会话数据。所有扩展和技能默认启用，Pi
                 终端专属界面不受支持。
               </Dialog.Description>
@@ -143,12 +143,12 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
                 </p>
               )}
               <div className="flex justify-end gap-2">
-                <Dialog.Close type="button" className="rounded-lg px-3 py-1.5 hover:bg-hover">
+                <Dialog.Close type="button" className="rounded-control px-3 py-1.5 hover:bg-hover">
                   取消
                 </Dialog.Close>
                 <button
                   disabled={!source.trim()}
-                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-1.5 text-accent-fg disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-control bg-accent px-3 py-1.5 text-accent-fg disabled:opacity-50"
                 >
                   {pending && <LoaderCircle className="size-4 animate-spin" />}
                   {pending ? '正在安装…' : '确认安装'}

@@ -223,7 +223,7 @@ export function InteractionBanner({
         <button
           type="button"
           onClick={() => setCollapsedSignature(null)}
-          className="tewio-fade-in-soft flex w-full cursor-pointer items-center justify-between gap-3 rounded-[14px] border border-card bg-surface px-4 py-2 text-left text-ui text-fg shadow-xs transition-colors hover:bg-hover"
+          className="tewio-fade-in-soft flex w-full cursor-pointer items-center justify-between gap-3 rounded-menu border border-card bg-surface px-4 py-2 text-left text-ui text-fg shadow-xs transition-colors hover:bg-hover"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
@@ -270,7 +270,7 @@ export function InteractionBanner({
   }
 
   return (
-    <div className="tewio-fade-in-soft rounded-[20px] bg-surface shadow-composer">
+    <div className="tewio-fade-in-soft rounded-composer bg-surface shadow-composer">
       <div className="flex items-start justify-between gap-3 px-5 pb-2.5 pt-4">
         <div className="min-w-0 flex-1 select-text">
           <div className="flex flex-wrap items-center gap-2">
@@ -286,7 +286,7 @@ export function InteractionBanner({
                 type="button"
                 aria-label="上一项"
                 onClick={() => setPageIndex((prev) => (prev - 1 + cards.length) % cards.length)}
-                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-hover hover:text-fg"
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-chip transition-colors hover:bg-hover hover:text-fg"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -297,7 +297,7 @@ export function InteractionBanner({
                 type="button"
                 aria-label="下一项"
                 onClick={() => setPageIndex((prev) => (prev + 1) % cards.length)}
-                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-hover hover:text-fg"
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-chip transition-colors hover:bg-hover hover:text-fg"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -308,7 +308,7 @@ export function InteractionBanner({
             title="收起并切换回输入框 (Esc)"
             aria-label="收起"
             onClick={() => setCollapsedSignature(cardsSignature)}
-            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-chip text-fg-muted transition-colors hover:bg-hover hover:text-fg"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -353,7 +353,7 @@ export function InteractionBanner({
                             setFormValues((prev) => ({ ...prev, [stateKey]: nextArr }))
                           }}
                           className={cn(
-                            'rounded-lg border px-2.5 py-1 text-ui transition-colors',
+                            'rounded-control border px-2.5 py-1 text-ui transition-colors',
                             selected
                               ? 'border-accent bg-active text-fg'
                               : 'border-card bg-surface text-fg-secondary'
@@ -378,7 +378,7 @@ export function InteractionBanner({
                     onChange={(e) =>
                       setFormValues((prev) => ({ ...prev, [stateKey]: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-card bg-surface px-2.5 py-1.5 text-ui focus:outline-none"
+                    className="w-full rounded-control border border-card bg-surface px-2.5 py-1.5 text-ui focus:outline-none"
                   />
                 )}
               </div>
@@ -406,7 +406,7 @@ export function InteractionBanner({
       ) : (
         <>
           {current.options.length > 0 && (
-            <div className="space-y-0.5 px-3 pb-1">
+            <div className="concentric-inset-3 space-y-0.5 px-3 pb-1">
               {current.options.map((opt, idx) => {
                 const isActive = idx === activeIdx
                 return (
@@ -417,14 +417,14 @@ export function InteractionBanner({
                     onMouseEnter={() => setActiveSelection({ cardId: current.id, index: idx })}
                     onClick={opt.onSelect}
                     className={cn(
-                      'flex w-full cursor-pointer items-center justify-between gap-3 rounded-[12px] px-3 py-2.5 text-left transition-colors disabled:cursor-default disabled:opacity-50',
+                      'flex w-full cursor-pointer items-center justify-between gap-3 rounded-nested px-3 py-2.5 text-left transition-colors disabled:cursor-default disabled:opacity-50',
                       isActive ? 'bg-subtle' : 'bg-transparent hover:bg-subtle/60'
                     )}
                   >
                     <div className="flex min-w-0 items-start gap-3">
                       <span
                         className={cn(
-                          'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-caption font-medium tabular-nums transition-colors',
+                          'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-chip text-caption font-medium tabular-nums transition-colors',
                           isActive ? 'bg-accent text-accent-fg' : 'bg-subtle text-fg-secondary'
                         )}
                       >
@@ -434,7 +434,7 @@ export function InteractionBanner({
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-ui font-medium text-fg">{opt.label}</span>
                           {opt.recommended && (
-                            <span className="rounded-[6px] bg-active px-1.5 py-0.5 text-caption font-normal text-fg-secondary">
+                            <span className="rounded-chip bg-active px-1.5 py-0.5 text-caption font-normal text-fg-secondary">
                               推荐
                             </span>
                           )}

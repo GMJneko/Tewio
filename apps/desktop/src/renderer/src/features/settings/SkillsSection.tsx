@@ -92,7 +92,7 @@ export function SkillsSection(): React.JSX.Element {
             type="button"
             disabled={refreshing}
             onClick={() => void handleRefresh()}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-card bg-surface px-3 text-ui font-medium text-fg transition-colors hover:bg-hover disabled:opacity-50"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-card bg-surface px-3 text-ui font-medium text-fg transition-colors hover:bg-hover disabled:opacity-50"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
             <span>刷新</span>
@@ -101,7 +101,7 @@ export function SkillsSection(): React.JSX.Element {
             type="button"
             disabled={saving}
             onClick={() => void handleAddSkillDir()}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3.5 text-ui font-medium text-accent-fg transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-3.5 text-ui font-medium text-accent-fg transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />
             <span>添加目录</span>
@@ -112,7 +112,7 @@ export function SkillsSection(): React.JSX.Element {
       {feedback && (
         <div
           className={cn(
-            'tewio-fade-in-soft flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-ui',
+            'tewio-fade-in-soft flex items-center justify-between gap-3 rounded-panel border px-3.5 py-2 text-ui',
             feedback.kind === 'ok'
               ? 'border-success/25 bg-success/6 text-success'
               : 'border-danger/25 bg-danger/6 text-danger'
@@ -130,7 +130,7 @@ export function SkillsSection(): React.JSX.Element {
       )}
 
       {/* Configured skill directories */}
-      <section className="rounded-2xl border border-card bg-surface p-4">
+      <section className="rounded-card border border-card bg-surface p-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-ui font-semibold text-fg">
             自定义技能扫描目录（{configuredPaths.length}）
@@ -139,7 +139,7 @@ export function SkillsSection(): React.JSX.Element {
         </div>
 
         {configuredPaths.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-card bg-sidebar/60 py-5 text-center text-ui text-fg-muted">
+          <div className="mt-3 rounded-panel border border-dashed border-card bg-sidebar/60 py-5 text-center text-ui text-fg-muted">
             暂未添加额外扫描目录，默认自动扫描 `~/.tewio/skills/` 与当前工作区 `.agents/skills/`
           </div>
         ) : (
@@ -147,7 +147,7 @@ export function SkillsSection(): React.JSX.Element {
             {configuredPaths.map((dir) => (
               <div
                 key={dir}
-                className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas px-3 py-2"
+                className="flex items-center justify-between gap-3 rounded-panel border border-hairline bg-canvas px-3 py-2"
               >
                 <span className="min-w-0 truncate font-mono text-code text-fg select-text">
                   {dir}
@@ -157,7 +157,7 @@ export function SkillsSection(): React.JSX.Element {
                   disabled={saving}
                   onClick={() => void handleRemoveSkillDir(dir)}
                   title="移除目录"
-                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"
+                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
@@ -168,7 +168,7 @@ export function SkillsSection(): React.JSX.Element {
       </section>
 
       {/* Discovered skills list */}
-      <section className="rounded-2xl border border-card bg-surface p-4">
+      <section className="rounded-card border border-card bg-surface p-4">
         <div className="flex items-center gap-2 text-ui font-semibold text-fg">
           <Sparkles className="h-4 w-4 text-fg-secondary" strokeWidth={1.7} />
           <span>已发现技能{!skillsError && `（${skills.length}）`}</span>
@@ -179,7 +179,7 @@ export function SkillsSection(): React.JSX.Element {
             {skillsError}
           </p>
         ) : skills.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-card bg-sidebar/60 py-6 text-center text-ui text-fg-muted">
+          <div className="mt-3 rounded-panel border border-dashed border-card bg-sidebar/60 py-6 text-center text-ui text-fg-muted">
             当前未发现可用技能
           </div>
         ) : (
@@ -187,7 +187,7 @@ export function SkillsSection(): React.JSX.Element {
             {skills.map((skill) => (
               <div
                 key={skill.name}
-                className="rounded-xl border border-hairline bg-subtle/40 px-3.5 py-2.5"
+                className="rounded-panel border border-hairline bg-subtle/40 px-3.5 py-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-code font-medium text-fg select-text">

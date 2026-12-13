@@ -163,7 +163,11 @@ Token 统一定义在 `app/styles/tokens.css`，**业务代码禁止写死色值
 ### 4.3 间距、圆角、层级
 
 - 间距只用 Tailwind 4px 刻度（`1/1.5/2/3/4/6/8`），不写 `p-[7px]` 这类任意值。
-- 圆角：控件 `rounded-lg`（8px），卡片/浮层 `rounded-xl`（12px），气泡 `rounded-2xl`。
+- **完美圆角体系**（定义在 `tokens.css`）：
+  - **连续曲率**：全部语义矩形圆角自动附带原生 CSS `corner-shape: var(--tewio-corner-shape)`（`superellipse(1.6)`，基于 Electron 44 / Chromium 152）；正圆与胶囊（`rounded-full`）保持 `round`。
+  - **语义圆角阶梯**：`rounded-composer`（26px，悬浮输入框/交互卡片）、`rounded-dialog`（22px，模态弹窗/悬浮概览卡/消息气泡）、`rounded-card`（20px，一级卡片/代码块/表格）、`rounded-menu`（16px，弹出菜单/浮层）、`rounded-panel`（14px，二级子卡/提示条/分段轨道）、`rounded-control`（12px，按钮/输入框/导航行/标准图标按钮）、`rounded-chip`（8px，微小标签/行内代码/微型图标按钮）。
+  - **同心嵌套自动推导**：外层语义圆角自动发布 `--radius-outer` 并重置 `--radius-inset: 0px`；容器通过 `concentric-p-*`（同时设 `padding` 与 `--radius-inset`）或 `concentric-inset-*`（非对称内边距）声明内边距，内层贴角元素（菜单高亮项、选中阴影导航项、分段滑块等）使用 `rounded-nested` 自动推导 `max(8px, R_outer - inset)`。
+  - 禁止 Tailwind 默认圆角（`rounded`、`rounded-sm/md/lg/xl/2xl`）与任意像素圆角（`rounded-[Npx]`），由 ESLint 强制拦截。
 - 层级 Token：`--z-drawer`、`--z-popover`、`--z-dialog`、`--z-toast`，不写零散的 `z-50`。
 
 ---
@@ -482,7 +486,7 @@ upsertCustomProvider: (id, input) =>
 ```
 
 - features 之间互相引用、shell 引用 features 等边界规则，用 `eslint-plugin-boundaries`（或 dependency-cruiser）按 §5.2 表格配置，并接入 CI。
-- 增加一条自定义规则或 `no-restricted-syntax`，禁止 className 里出现 `#hex`、`text-[Npx]` 和 `text-(xs|sm|base|lg)`。
+- 增加一条自定义规则或 `no-restricted-syntax`，禁止 className 里出现 `#hex`、`text-[Npx]`、`text-(xs|sm|base|lg|xl)`、`rounded-[...]` 与 Tailwind 默认 `rounded` / `rounded-(xs|sm|md|lg|xl|2xl|3xl|4xl)`。
 - Prettier 以仓库现有 `.prettierrc.yaml` 为准，不单独争论格式。
 
 ---

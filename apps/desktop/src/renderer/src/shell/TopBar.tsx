@@ -80,7 +80,7 @@ export function TopBar(): React.JSX.Element {
             type="button"
             onClick={toggleSidebar}
             title="展开侧边栏"
-            className="app-no-drag inline-flex h-8 w-8 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+            className="app-no-drag inline-flex h-8 w-8 items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
           >
             <PanelLeft className="h-[17px] w-[17px]" strokeWidth={1.65} />
           </button>
@@ -111,7 +111,7 @@ export function TopBar(): React.JSX.Element {
             <DropdownMenu.Trigger asChild>
               <button
                 type="button"
-                className="group inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 text-ui text-fg transition-colors hover:bg-hover data-[state=open]:bg-hover"
+                className="group inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-hairline bg-surface px-2.5 text-ui text-fg transition-colors hover:bg-hover data-[state=open]:bg-hover"
               >
                 <FolderOpen className="h-4 w-4 text-fg-secondary" strokeWidth={1.7} />
                 <span>打开位置</span>
@@ -146,7 +146,7 @@ export function TopBar(): React.JSX.Element {
               onClick={toggleFloatingInspector}
               title={inspectorMode === 'floating' ? '隐藏悬浮概览卡' : '显示悬浮概览卡'}
               className={cn(
-                'inline-flex h-8 w-8 items-center justify-center rounded-lg transition-all active:scale-95',
+                'inline-flex h-8 w-8 items-center justify-center rounded-control transition-all active:scale-95',
                 inspectorMode === 'floating'
                   ? 'bg-hover text-fg'
                   : 'text-fg-secondary hover:bg-hover hover:text-fg'
@@ -159,7 +159,7 @@ export function TopBar(): React.JSX.Element {
               onClick={toggleRightPanel}
               title={inspectorMode === 'panel' ? '收起右侧详情边栏' : '展开右侧详情边栏'}
               className={cn(
-                'inline-flex h-8 w-8 items-center justify-center rounded-lg transition-all active:scale-95',
+                'inline-flex h-8 w-8 items-center justify-center rounded-control transition-all active:scale-95',
                 inspectorMode === 'panel'
                   ? 'bg-hover text-fg'
                   : 'text-fg-secondary hover:bg-hover hover:text-fg'

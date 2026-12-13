@@ -21,7 +21,7 @@ const noUi = { group: [`${R}/ui/*`, `${R}/ui/**`], message: '该层不能依赖 
 const noReact = { group: ['react', 'react-dom', 'react/*'], message: 'sdk/stores 不能依赖 React（§5.2）' }
 const noRenderer = { group: ['@renderer/*', '**/renderer/**', '**/preload/**'], message: 'main 不能依赖 renderer/preload（§5.2）' }
 
-/** 样式禁用：硬编码色值、像素字号、Tailwind 默认字号（§4）。 */
+/** 样式禁用：硬编码色值、像素字号、Tailwind 默认字号、非语义圆角（§4）。 */
 const styleSelectors = [
   {
     selector: 'Literal[value=/(^|\\s)[a-z:-]*\\[#[0-9a-fA-F]{3,8}\\]/]',
@@ -34,6 +34,17 @@ const styleSelectors = [
   {
     selector: 'Literal[value=/(^|\\s)text-(xs|sm|base|lg|xl)(\\s|$)/]',
     message: '禁止 Tailwind 默认字号，使用语义字号（§4.1）'
+  },
+  {
+    selector: 'Literal[value=/(^|\\s)(?:[a-z0-9-]+:)*rounded-\\[/]',
+    message:
+      '禁止任意像素圆角，使用语义圆角（rounded-composer/dialog/card/menu/panel/control/chip/nested/full）（§4.3）'
+  },
+  {
+    selector:
+      'Literal[value=/(^|\\s)(?:[a-z0-9-]+:)*rounded(?:-(?:xs|sm|md|lg|xl|2xl|3xl|4xl))?(\\s|$)/]',
+    message:
+      '禁止 Tailwind 默认圆角，使用语义圆角（rounded-composer/dialog/card/menu/panel/control/chip/nested/full）（§4.3）'
   }
 ]
 
@@ -70,7 +81,11 @@ export default defineConfig(
   { files: ['src/renderer/src/app/**'], rules: { 'no-restricted-imports': 'off' } },
 
   // ---- 样式 Token ----
-  { files: ['src/renderer/src/**/*.tsx'], rules: { 'no-restricted-syntax': ['error', ...styleSelectors] } },
+  {
+    files: ['src/renderer/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...styleSelectors] }
+  },
 
   // 测试文件允许超长
   { files: ['**/*.test.{ts,tsx}'], rules: { 'max-lines': 'off' } },

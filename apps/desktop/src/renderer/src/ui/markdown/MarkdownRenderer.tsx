@@ -28,7 +28,7 @@ function CodeBlock({ language, rawCode, children }: CodeBlockProps): React.JSX.E
   }
 
   return (
-    <div className="my-3 overflow-hidden rounded-xl border border-hairline bg-subtle/60">
+    <div className="my-3 overflow-hidden rounded-card border border-hairline bg-subtle/60">
       <div className="flex items-center justify-between border-b border-hairline px-3.5 py-2 text-caption text-fg-secondary select-none">
         <span className="inline-flex items-center gap-1.5 font-mono">
           <Code2 className="h-3.5 w-3.5 text-fg-muted" />
@@ -37,7 +37,7 @@ function CodeBlock({ language, rawCode, children }: CodeBlockProps): React.JSX.E
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-caption text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+          className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 text-caption text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
         >
           {copied ? (
             <Check className="h-3.5 w-3.5 text-success" />
@@ -95,7 +95,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
           },
           table({ children, ...props }) {
             return (
-              <div className="my-3 overflow-hidden rounded-xl border border-hairline">
+              <div className="my-3 overflow-hidden rounded-card border border-hairline">
                 <div className="overflow-x-auto">
                   <table {...props}>{children}</table>
                 </div>

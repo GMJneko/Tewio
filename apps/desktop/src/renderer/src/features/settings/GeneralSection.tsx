@@ -65,7 +65,7 @@ export function GeneralSection(): React.JSX.Element {
       </div>
 
       {/* Default conversation preferences */}
-      <section className="overflow-hidden rounded-2xl border border-card bg-surface">
+      <section className="overflow-hidden rounded-card border border-card bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div>
             <div className="text-ui font-medium text-fg">默认推理强度</div>
@@ -73,7 +73,7 @@ export function GeneralSection(): React.JSX.Element {
               作为输入框的默认推理档位，发起任务前仍可随时临时切换。
             </div>
           </div>
-          <div className="inline-flex rounded-xl bg-subtle p-0.5">
+          <div className="inline-flex rounded-panel bg-subtle concentric-p-1">
             {THINKING_PRESETS.map((opt) => {
               const active = selectedThinkingLevel === opt.value
               return (
@@ -82,7 +82,7 @@ export function GeneralSection(): React.JSX.Element {
                   type="button"
                   onClick={() => setSelectedThinkingLevel(opt.value)}
                   className={cn(
-                    'h-7 cursor-pointer rounded-lg px-2.5 text-ui transition-all',
+                    'h-7 cursor-pointer rounded-nested px-2.5 text-ui transition-all',
                     active
                       ? 'bg-surface font-medium text-fg shadow-2xs'
                       : 'text-fg-secondary hover:text-fg'
@@ -97,7 +97,7 @@ export function GeneralSection(): React.JSX.Element {
       </section>
 
       {/* Saved Workspaces */}
-      <section className="rounded-2xl border border-card bg-surface p-4">
+      <section className="rounded-card border border-card bg-surface p-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className="text-ui font-semibold text-fg">
@@ -110,7 +110,7 @@ export function GeneralSection(): React.JSX.Element {
           <button
             type="button"
             onClick={() => void handleAddWorkspace()}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-card bg-surface px-3 text-ui font-medium text-fg transition-colors hover:bg-hover"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-card bg-surface px-3 text-ui font-medium text-fg transition-colors hover:bg-hover"
           >
             <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>添加目录</span>
@@ -118,7 +118,7 @@ export function GeneralSection(): React.JSX.Element {
         </div>
 
         {savedWorkspaces.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-card bg-sidebar/60 py-6 text-center text-ui text-fg-muted">
+          <div className="mt-3 rounded-panel border border-dashed border-card bg-sidebar/60 py-6 text-center text-ui text-fg-muted">
             暂未添加本地项目目录
           </div>
         ) : (
@@ -129,7 +129,7 @@ export function GeneralSection(): React.JSX.Element {
                 <div
                   key={dir}
                   className={cn(
-                    'group flex items-center justify-between gap-3 rounded-xl border px-3 py-2 transition-colors',
+                    'group flex items-center justify-between gap-3 rounded-panel border px-3 py-2 transition-colors',
                     isSelected
                       ? 'border-accent/25 bg-subtle/70'
                       : 'border-hairline bg-canvas hover:border-card'
@@ -159,7 +159,7 @@ export function GeneralSection(): React.JSX.Element {
                       <button
                         type="button"
                         onClick={() => setSelectedWorkspace(dir)}
-                        className="cursor-pointer rounded-lg px-2 py-1 text-caption text-fg-secondary opacity-0 transition-all group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
+                        className="cursor-pointer rounded-control px-2 py-1 text-caption text-fg-secondary opacity-0 transition-all group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
                       >
                         设为当前
                       </button>
@@ -168,7 +168,7 @@ export function GeneralSection(): React.JSX.Element {
                       type="button"
                       onClick={() => removeWorkspace(dir)}
                       title="从工作区列表移除"
-                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
@@ -181,7 +181,7 @@ export function GeneralSection(): React.JSX.Element {
       </section>
 
       {/* Layout preferences */}
-      <section className="overflow-hidden rounded-2xl border border-card bg-surface">
+      <section className="overflow-hidden rounded-card border border-card bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div>
             <div className="text-ui font-medium text-fg">右侧检查器样式</div>
@@ -189,7 +189,7 @@ export function GeneralSection(): React.JSX.Element {
               切换会话页右侧环境信息与文件抽屉的默认呈现方式。
             </div>
           </div>
-          <div className="inline-flex rounded-xl bg-subtle p-0.5">
+          <div className="inline-flex rounded-panel bg-subtle concentric-p-1">
             {INSPECTOR_MODES.map((opt) => {
               const active = inspectorMode === opt.value
               return (
@@ -198,7 +198,7 @@ export function GeneralSection(): React.JSX.Element {
                   type="button"
                   onClick={() => setInspectorMode(opt.value)}
                   className={cn(
-                    'h-7 cursor-pointer rounded-lg px-2.5 text-ui transition-all',
+                    'h-7 cursor-pointer rounded-nested px-2.5 text-ui transition-all',
                     active
                       ? 'bg-surface font-medium text-fg shadow-2xs'
                       : 'text-fg-secondary hover:text-fg'
@@ -225,7 +225,7 @@ export function GeneralSection(): React.JSX.Element {
               setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
               setRightPanelWidth(DEFAULT_RIGHT_PANEL_WIDTH)
             }}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-card bg-surface px-3 text-ui font-medium text-fg transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-card bg-surface px-3 text-ui font-medium text-fg transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
           >
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>恢复默认尺寸</span>

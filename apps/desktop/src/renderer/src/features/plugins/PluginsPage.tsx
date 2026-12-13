@@ -37,7 +37,7 @@ function PluginRow({ plugin, busy, update, remove }: PluginRowProps): React.JSX.
         <h3 className="truncate font-semibold select-text" title={name}>
           {name}
         </h3>
-        <span className="rounded-md bg-subtle px-1.5 py-0.5 text-caption text-fg-secondary">
+        <span className="rounded-chip bg-subtle px-1.5 py-0.5 text-caption text-fg-secondary">
           {plugin.kind === 'npm' ? 'npm' : '本地'}
         </span>
         {version && <span className="font-mono text-caption text-fg-muted">v{version}</span>}
@@ -48,7 +48,7 @@ function PluginRow({ plugin, busy, update, remove }: PluginRowProps): React.JSX.
           <DropdownMenu.Trigger
             disabled={busy}
             aria-label={`管理 ${name}`}
-            className="rounded-lg p-1 hover:bg-hover"
+            className="rounded-control p-1 hover:bg-hover"
           >
             <Ellipsis className="size-4" />
           </DropdownMenu.Trigger>
@@ -81,7 +81,7 @@ function PluginRow({ plugin, busy, update, remove }: PluginRowProps): React.JSX.
       {groups.map(
         ({ label, items }) =>
           items.length > 0 && (
-            <details key={label} className="group rounded-xl bg-subtle/50">
+            <details key={label} className="group rounded-panel bg-subtle/50">
               <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-fg-secondary">
                 <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
                 {label}（{items.length}）
@@ -185,7 +185,7 @@ export function PluginsPage(): React.JSX.Element {
           disabled={busy}
           aria-label="刷新插件"
           onClick={refresh}
-          className="rounded-lg p-2 hover:bg-hover"
+          className="rounded-control p-2 hover:bg-hover"
         >
           <RefreshCw className={busy ? 'size-4 animate-spin' : 'size-4'} />
         </button>
@@ -193,7 +193,7 @@ export function PluginsPage(): React.JSX.Element {
           href="https://pi.dev/packages"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-card bg-surface px-3 py-1.5 hover:bg-hover"
+          className="inline-flex items-center gap-1.5 rounded-control border border-card bg-surface px-3 py-1.5 hover:bg-hover"
         >
           浏览插件市场 <ExternalLink className="size-3.5" />
         </a>
@@ -201,7 +201,7 @@ export function PluginsPage(): React.JSX.Element {
           type="button"
           disabled={!catalog || busy || readOnly}
           onClick={() => setAdding(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-accent-fg disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3 py-1.5 text-accent-fg disabled:opacity-50"
         >
           <Plus className="size-4" />
           添加插件
@@ -219,7 +219,7 @@ export function PluginsPage(): React.JSX.Element {
           {readOnly && <p>未配置运行时鉴权令牌，插件仅可查看。</p>}
           <section className="space-y-3">
             <h2 className="font-semibold">内置插件（{catalog.builtin.length}）</h2>
-            <div className="divide-y divide-hairline rounded-2xl border border-card bg-surface">
+            <div className="divide-y divide-hairline rounded-card border border-card bg-surface">
               {!catalog.builtin.length && (
                 <p className="py-7 text-center text-fg-muted">暂无内置插件</p>
               )}
@@ -233,7 +233,7 @@ export function PluginsPage(): React.JSX.Element {
           </section>
           <section className="space-y-3">
             <h2 className="font-semibold">用户安装（{catalog.installed.length}）</h2>
-            <div className="divide-y divide-hairline rounded-2xl border border-card bg-surface">
+            <div className="divide-y divide-hairline rounded-card border border-card bg-surface">
               {!catalog.installed.length && (
                 <p className="py-7 text-center text-fg-muted">
                   尚未添加插件，可安装 npm 包或选择本地插件。

@@ -43,7 +43,7 @@ export function MultiSelect<V extends string>({
       <DropdownMenu.Trigger
         aria-label={ariaLabel}
         className={cn(
-          'group flex h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-card bg-surface px-3 text-left text-ui text-fg transition-colors',
+          'group flex h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-card bg-surface px-3 text-left text-ui text-fg transition-colors',
           'hover:border-accent/25 data-[state=open]:border-accent/45 data-[state=open]:ring-2 data-[state=open]:ring-accent/8',
           className
         )}
@@ -91,7 +91,7 @@ export function MultiSelect<V extends string>({
             ))}
           </div>
           {footer && (
-            <div className="-mx-1.5 -mb-1.5 mt-1 flex items-center justify-between gap-2 border-t border-hairline px-2.5 py-1.5">
+            <div className="concentric-inset-1.5 -mx-1.5 -mb-1.5 mt-1 flex items-center justify-between gap-2 border-t border-hairline px-2.5 py-1.5">
               {footer}
             </div>
           )}
@@ -108,7 +108,7 @@ export function MultiSelectDone({
   children?: ReactNode
 }): React.JSX.Element {
   return (
-    <DropdownMenu.Item className="cursor-pointer rounded-md bg-subtle px-2.5 py-1 text-caption font-medium text-fg outline-none transition-colors data-[highlighted]:bg-hover">
+    <DropdownMenu.Item className="cursor-pointer rounded-nested bg-subtle px-2.5 py-1 text-caption font-medium text-fg outline-none transition-colors data-[highlighted]:bg-hover">
       {children}
     </DropdownMenu.Item>
   )

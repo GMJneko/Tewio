@@ -75,7 +75,7 @@ export function ComposerCard({
   return (
     <div
       className={cn(
-        'rounded-[20px] bg-surface shadow-composer transition-shadow focus-within:shadow-composer-focus',
+        'rounded-composer bg-surface shadow-composer transition-shadow focus-within:shadow-composer-focus',
         className
       )}
     >
@@ -110,7 +110,7 @@ export function ComposerCard({
       </div>
 
       {/* Bottom control bar inside floating composer */}
-      <div className="flex items-center justify-end gap-2 px-3 pb-3 pt-1">
+      <div className="concentric-inset-3 flex items-center justify-end gap-2 px-3 pb-3 pt-1">
         <div className="flex items-center gap-1.5">
           <ModelSelector />
 

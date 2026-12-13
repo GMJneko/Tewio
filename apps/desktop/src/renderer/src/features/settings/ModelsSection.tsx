@@ -620,7 +620,7 @@ export function ModelsSection(): React.JSX.Element {
           title="重新加载 models.json 和 auth.json"
           disabled={saving || addPanelOpen || !!editingCustomModel || !!editingCustomProvider}
           onClick={() => void handleReload()}
-          className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-ui text-fg-secondary hover:bg-hover disabled:opacity-50"
+          className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control px-2 text-ui text-fg-secondary hover:bg-hover disabled:opacity-50"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           重新加载
@@ -628,7 +628,7 @@ export function ModelsSection(): React.JSX.Element {
         <button
           type="button"
           onClick={openAddProvider}
-          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3.5 text-ui font-medium text-accent-fg transition-opacity hover:opacity-90"
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-3.5 text-ui font-medium text-accent-fg transition-opacity hover:opacity-90"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={2} />
           <span>添加供应商</span>
@@ -639,7 +639,7 @@ export function ModelsSection(): React.JSX.Element {
       {feedback && (
         <div
           className={cn(
-            'tewio-fade-in-soft flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-ui',
+            'tewio-fade-in-soft flex items-center justify-between gap-3 rounded-panel border px-3.5 py-2 text-ui',
             feedback.kind === 'ok'
               ? 'border-success/25 bg-success/6 text-success'
               : 'border-danger/25 bg-danger/6 text-danger'
@@ -658,7 +658,7 @@ export function ModelsSection(): React.JSX.Element {
 
       {/* Unified Add Provider Card */}
       {addPanelOpen && (
-        <section className="tewio-fade-in-soft space-y-4 rounded-2xl border border-card bg-surface p-4 shadow-2xs">
+        <section className="tewio-fade-in-soft space-y-4 rounded-card border border-card bg-surface p-4 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
             <div className="text-ui font-semibold text-fg">
               {addSelection.kind === 'builtin' && addSelection.provider.connected
@@ -669,7 +669,7 @@ export function ModelsSection(): React.JSX.Element {
               type="button"
               onClick={closeAddPanel}
               aria-label="关闭添加供应商面板"
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-muted hover:bg-hover hover:text-fg"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-muted hover:bg-hover hover:text-fg"
             >
               <X className="h-4 w-4" />
             </button>
@@ -703,13 +703,13 @@ export function ModelsSection(): React.JSX.Element {
                     placeholder={`输入 ${addSelection.provider.name} API Key`}
                     value={providerApiKey}
                     onChange={(e) => setProviderApiKey(e.target.value)}
-                    className="w-full rounded-xl border border-card bg-canvas py-2 pl-3 pr-9 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
+                    className="w-full rounded-control border border-card bg-canvas py-2 pl-3 pr-9 font-mono text-code text-fg placeholder:font-sans placeholder:text-fg-muted focus:border-accent/40 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowProviderKey((prev) => !prev)}
                     title={showProviderKey ? '隐藏密钥' : '显示密钥'}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-fg-muted hover:text-fg"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-chip p-1 text-fg-muted hover:text-fg"
                   >
                     {showProviderKey ? (
                       <EyeOff className="h-3.5 w-3.5" />
@@ -725,14 +725,14 @@ export function ModelsSection(): React.JSX.Element {
                   type="button"
                   disabled={saving}
                   onClick={closeAddPanel}
-                  className="h-8 cursor-pointer rounded-xl border border-card bg-surface px-3.5 text-ui font-medium text-fg-secondary hover:bg-hover hover:text-fg"
+                  className="h-8 cursor-pointer rounded-control border border-card bg-surface px-3.5 text-ui font-medium text-fg-secondary hover:bg-hover hover:text-fg"
                 >
                   取消
                 </button>
                 <button
                   type="submit"
                   disabled={saving || !providerApiKey.trim()}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 text-ui font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-4 text-ui font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
                 >
                   <Check className="h-3.5 w-3.5" strokeWidth={2} />
                   <span>
@@ -763,7 +763,7 @@ export function ModelsSection(): React.JSX.Element {
                       type="button"
                       disabled={discovery?.target === 'new-custom' && discovery.loading}
                       onClick={() => void handleDiscoverForNewCustom()}
-                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-card bg-surface px-2.5 text-caption font-medium text-fg transition-colors hover:bg-hover disabled:opacity-50"
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control border border-card bg-surface px-2.5 text-caption font-medium text-fg transition-colors hover:bg-hover disabled:opacity-50"
                     >
                       <Download className="h-3.5 w-3.5 text-fg-secondary" />
                       <span>自动获取模型</span>
@@ -774,7 +774,7 @@ export function ModelsSection(): React.JSX.Element {
                         setDiscovery(null)
                         setStagedModelDraft(createEmptyCustomModelDraft())
                       }}
-                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-card bg-surface px-2.5 text-caption font-medium text-fg transition-colors hover:bg-hover"
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control border border-card bg-surface px-2.5 text-caption font-medium text-fg transition-colors hover:bg-hover"
                     >
                       <Plus className="h-3.5 w-3.5 text-fg-secondary" />
                       <span>手动添加</span>
@@ -806,7 +806,7 @@ export function ModelsSection(): React.JSX.Element {
                 {newCustomDraft.models.length === 0 &&
                 !stagedModelDraft &&
                 discovery?.target !== 'new-custom' ? (
-                  <div className="rounded-xl border border-dashed border-card bg-sidebar/60 py-5 text-center text-caption text-fg-muted">
+                  <div className="rounded-panel border border-dashed border-card bg-sidebar/60 py-5 text-center text-caption text-fg-muted">
                     可点击上方「自动获取模型」拉取服务端模型列表，或点击「手动添加」（也可保存后再添加）
                   </div>
                 ) : (
@@ -814,7 +814,7 @@ export function ModelsSection(): React.JSX.Element {
                     {newCustomDraft.models.map((m) => (
                       <div
                         key={m.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas px-3 py-2"
+                        className="flex items-center justify-between gap-3 rounded-panel border border-hairline bg-canvas px-3 py-2"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -830,7 +830,7 @@ export function ModelsSection(): React.JSX.Element {
                             type="button"
                             onClick={() => setStagedModelDraft(createEditCustomModelDraft(m))}
                             title="编辑模型选项"
-                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary hover:bg-hover hover:text-fg"
+                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary hover:bg-hover hover:text-fg"
                           >
                             <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
@@ -843,7 +843,7 @@ export function ModelsSection(): React.JSX.Element {
                               })
                             }
                             title="移除模型"
-                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-muted hover:bg-danger/10 hover:text-danger"
+                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-muted hover:bg-danger/10 hover:text-danger"
                           >
                             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
@@ -859,7 +859,7 @@ export function ModelsSection(): React.JSX.Element {
                   type="button"
                   disabled={saving}
                   onClick={closeAddPanel}
-                  className="h-8 cursor-pointer rounded-xl border border-card bg-surface px-3.5 text-ui font-medium text-fg-secondary hover:bg-hover hover:text-fg"
+                  className="h-8 cursor-pointer rounded-control border border-card bg-surface px-3.5 text-ui font-medium text-fg-secondary hover:bg-hover hover:text-fg"
                 >
                   取消
                 </button>
@@ -867,7 +867,7 @@ export function ModelsSection(): React.JSX.Element {
                   type="button"
                   disabled={saving}
                   onClick={() => void handleSaveNewCustomProvider()}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 text-ui font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-4 text-ui font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
                 >
                   <Check className="h-3.5 w-3.5" strokeWidth={2} />
                   <span>{saving ? '保存中...' : '保存供应商'}</span>
@@ -914,11 +914,11 @@ export function ModelsSection(): React.JSX.Element {
               editingCustomModel.draft.originalId === null
 
             return (
-              <section key={provider.id} className="rounded-2xl border border-card bg-surface p-4">
+              <section key={provider.id} className="rounded-card border border-card bg-surface p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <h3 className="truncate text-ui font-semibold text-fg">{provider.name}</h3>
-                    <span className="shrink-0 rounded-md bg-subtle px-2 py-0.5 font-mono text-caption text-fg-secondary">
+                    <span className="shrink-0 rounded-chip bg-subtle px-2 py-0.5 font-mono text-caption text-fg-secondary">
                       {provider.id}
                     </span>
                     {provider.connection_type && (
@@ -935,7 +935,7 @@ export function ModelsSection(): React.JSX.Element {
                           type="button"
                           disabled={saving}
                           onClick={() => void handleDisconnectBuiltin(provider)}
-                          className="cursor-pointer rounded-lg bg-danger px-2.5 py-1 text-caption font-medium text-white hover:opacity-90 disabled:opacity-50"
+                          className="cursor-pointer rounded-control bg-danger px-2.5 py-1 text-caption font-medium text-white hover:opacity-90 disabled:opacity-50"
                         >
                           确认断开
                         </button>
@@ -943,7 +943,7 @@ export function ModelsSection(): React.JSX.Element {
                           type="button"
                           disabled={saving}
                           onClick={() => setConfirmDisconnectId(null)}
-                          className="cursor-pointer rounded-lg border border-card bg-surface px-2 py-1 text-caption text-fg-secondary hover:bg-hover"
+                          className="cursor-pointer rounded-control border border-card bg-surface px-2 py-1 text-caption text-fg-secondary hover:bg-hover"
                         >
                           取消
                         </button>
@@ -964,7 +964,7 @@ export function ModelsSection(): React.JSX.Element {
                             })
                           }}
                           title="向该内置供应商追加或覆盖自定义模型（写入 models.json）"
-                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control px-2 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>添加模型</span>
@@ -979,7 +979,7 @@ export function ModelsSection(): React.JSX.Element {
                                 ? '更换 API Key'
                                 : '配置 API Key'
                             }
-                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
                           >
                             <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
@@ -990,7 +990,7 @@ export function ModelsSection(): React.JSX.Element {
                             disabled={saving}
                             onClick={() => setConfirmDisconnectId(provider.id)}
                             title="断开并移除密钥"
-                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
                           >
                             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
@@ -1020,7 +1020,7 @@ export function ModelsSection(): React.JSX.Element {
                 )}
 
                 {provider.models.length > COLLAPSED_MODEL_LIMIT && (
-                  <div className="mt-3 flex items-center gap-2 rounded-xl border border-hairline bg-sidebar px-2.5 py-1">
+                  <div className="mt-3 flex items-center gap-2 rounded-control border border-hairline bg-sidebar px-2.5 py-1">
                     <Search className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
                     <input
                       type="text"
@@ -1044,7 +1044,7 @@ export function ModelsSection(): React.JSX.Element {
                 )}
 
                 {visibleModels.length === 0 ? (
-                  <div className="mt-3 rounded-xl border border-dashed border-hairline py-4 text-center text-caption text-fg-muted">
+                  <div className="mt-3 rounded-panel border border-dashed border-hairline py-4 text-center text-caption text-fg-muted">
                     {query ? '无匹配模型' : '当前供应商下暂无可用聊天模型'}
                   </div>
                 ) : (
@@ -1084,7 +1084,7 @@ export function ModelsSection(): React.JSX.Element {
                         <div
                           key={model.id}
                           className={cn(
-                            'group flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors',
+                            'group flex items-center justify-between gap-3 rounded-panel border px-3.5 py-2.5 transition-colors',
                             isActive
                               ? 'border-accent/30 bg-subtle/75'
                               : 'border-hairline bg-canvas hover:border-card hover:bg-subtle/35'
@@ -1142,7 +1142,7 @@ export function ModelsSection(): React.JSX.Element {
                                 onClick={() =>
                                   void handleSelectDefaultModel(provider.id, model.id, model.name)
                                 }
-                                className="cursor-pointer rounded-lg px-2 py-1 text-caption text-fg-secondary opacity-0 transition-all group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
+                                className="cursor-pointer rounded-control px-2 py-1 text-caption text-fg-secondary opacity-0 transition-all group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
                               >
                                 设为默认
                               </button>
@@ -1166,7 +1166,7 @@ export function ModelsSection(): React.JSX.Element {
                                 })
                               }}
                               title="编辑模型配置"
-                              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+                              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
                             >
                               <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                             </button>
@@ -1178,7 +1178,7 @@ export function ModelsSection(): React.JSX.Element {
                                 title={
                                   model.native_variants ? '恢复 Pi 原生配置' : '移除自定义模型'
                                 }
-                                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
                               >
                                 {model.native_variants ? (
                                   <RotateCcw className="h-3.5 w-3.5" />
@@ -1203,7 +1203,7 @@ export function ModelsSection(): React.JSX.Element {
                         [provider.id]: !prev[provider.id]
                       }))
                     }
-                    className="mt-2.5 inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+                    className="mt-2.5 inline-flex cursor-pointer items-center gap-1 rounded-control px-2 py-1 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
                   >
                     {isExpanded ? (
                       <>
@@ -1239,14 +1239,14 @@ export function ModelsSection(): React.JSX.Element {
             return (
               <section
                 key={providerId}
-                className="space-y-3 rounded-2xl border border-card bg-surface p-4"
+                className="space-y-3 rounded-card border border-card bg-surface p-4"
               >
                 {/* Custom Provider Header */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="truncate text-ui font-semibold text-fg">{provider.name}</h3>
-                      <span className="shrink-0 rounded-md bg-subtle px-2 py-0.5 font-mono text-caption text-fg-secondary">
+                      <span className="shrink-0 rounded-chip bg-subtle px-2 py-0.5 font-mono text-caption text-fg-secondary">
                         {providerId}
                       </span>
                       {provider.api_protocol && (
@@ -1281,7 +1281,7 @@ export function ModelsSection(): React.JSX.Element {
                           type="button"
                           disabled={saving}
                           onClick={() => void handleDeleteCustomProvider(providerId)}
-                          className="cursor-pointer rounded-lg bg-danger px-2.5 py-1 text-caption font-medium text-white hover:opacity-90 disabled:opacity-50"
+                          className="cursor-pointer rounded-control bg-danger px-2.5 py-1 text-caption font-medium text-white hover:opacity-90 disabled:opacity-50"
                         >
                           确认删除
                         </button>
@@ -1289,7 +1289,7 @@ export function ModelsSection(): React.JSX.Element {
                           type="button"
                           disabled={saving}
                           onClick={() => setConfirmDeleteCustomId(null)}
-                          className="cursor-pointer rounded-lg border border-card bg-surface px-2 py-1 text-caption text-fg-secondary hover:bg-hover"
+                          className="cursor-pointer rounded-control border border-card bg-surface px-2 py-1 text-caption text-fg-secondary hover:bg-hover"
                         >
                           取消
                         </button>
@@ -1301,7 +1301,7 @@ export function ModelsSection(): React.JSX.Element {
                           disabled={saving || (isDiscoveringHere && discovery.loading)}
                           onClick={() => void handleDiscoverForSavedCustom(providerId)}
                           title="自动从 /models 获取可用模型"
-                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
+                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control px-2 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
                         >
                           <Download className="h-3.5 w-3.5" />
                           <span>自动获取</span>
@@ -1319,7 +1319,7 @@ export function ModelsSection(): React.JSX.Element {
                               draft: createEmptyCustomModelDraft()
                             })
                           }}
-                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control px-2 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>添加模型</span>
@@ -1336,7 +1336,7 @@ export function ModelsSection(): React.JSX.Element {
                             )
                           }}
                           title="编辑供应商配置"
-                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
                         >
                           <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </button>
@@ -1345,7 +1345,7 @@ export function ModelsSection(): React.JSX.Element {
                           disabled={saving}
                           onClick={() => setConfirmDeleteCustomId(providerId)}
                           title="删除供应商"
-                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
                         >
                           <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </button>
@@ -1356,7 +1356,7 @@ export function ModelsSection(): React.JSX.Element {
 
                 {/* Inline Provider Settings Editor */}
                 {isEditingProvider && editingCustomProvider && (
-                  <div className="tewio-fade-in-soft space-y-3 rounded-xl border border-card bg-sidebar p-3.5">
+                  <div className="tewio-fade-in-soft space-y-3 rounded-panel border border-card bg-sidebar p-3.5">
                     <CustomProviderConnectionFields
                       draft={editingCustomProvider}
                       onChange={setEditingCustomProvider}
@@ -1366,7 +1366,7 @@ export function ModelsSection(): React.JSX.Element {
                         type="button"
                         disabled={saving}
                         onClick={() => setEditingCustomProvider(null)}
-                        className="h-7 cursor-pointer rounded-lg border border-card bg-surface px-3 text-caption font-medium text-fg-secondary hover:bg-hover"
+                        className="h-7 cursor-pointer rounded-control border border-card bg-surface px-3 text-caption font-medium text-fg-secondary hover:bg-hover"
                       >
                         取消
                       </button>
@@ -1374,7 +1374,7 @@ export function ModelsSection(): React.JSX.Element {
                         type="button"
                         disabled={saving}
                         onClick={() => void handleSaveEditedCustomProvider()}
-                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-accent px-3 text-caption font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control bg-accent px-3 text-caption font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
                       >
                         <Check className="h-3.5 w-3.5" strokeWidth={2} />
                         <span>{saving ? '保存中...' : '保存供应商'}</span>
@@ -1417,7 +1417,7 @@ export function ModelsSection(): React.JSX.Element {
 
                 {/* Models List */}
                 {provider.models.length === 0 && !isAddingModelHere && !isDiscoveringHere ? (
-                  <div className="rounded-xl border border-dashed border-hairline py-4 text-center text-caption text-fg-muted">
+                  <div className="rounded-panel border border-dashed border-hairline py-4 text-center text-caption text-fg-muted">
                     暂无模型，点击右上角「自动获取」或「添加模型」
                   </div>
                 ) : (
@@ -1457,7 +1457,7 @@ export function ModelsSection(): React.JSX.Element {
                         <div
                           key={model.id}
                           className={cn(
-                            'group flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors',
+                            'group flex items-center justify-between gap-3 rounded-panel border px-3.5 py-2.5 transition-colors',
                             isActive
                               ? 'border-accent/30 bg-subtle/75'
                               : 'border-hairline bg-canvas hover:border-card hover:bg-subtle/35'
@@ -1511,7 +1511,7 @@ export function ModelsSection(): React.JSX.Element {
                                     model.name || model.id
                                   )
                                 }
-                                className="cursor-pointer rounded-lg px-2 py-1 text-caption text-fg-secondary opacity-0 transition-all group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
+                                className="cursor-pointer rounded-control px-2 py-1 text-caption text-fg-secondary opacity-0 transition-all group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
                               >
                                 设为默认
                               </button>
@@ -1530,7 +1530,7 @@ export function ModelsSection(): React.JSX.Element {
                                 })
                               }}
                               title="编辑模型选项"
-                              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+                              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
                             >
                               <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                             </button>
@@ -1539,7 +1539,7 @@ export function ModelsSection(): React.JSX.Element {
                               disabled={saving}
                               onClick={() => void handleDeleteCustomModel(provider, model.id)}
                               title="删除模型"
-                              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger"
                             >
                               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                             </button>
@@ -1557,7 +1557,7 @@ export function ModelsSection(): React.JSX.Element {
 
       {/* Empty state */}
       {connectedBuiltinProviders.length === 0 && customProviders.length === 0 && !addPanelOpen && (
-        <div className="rounded-2xl border border-dashed border-card bg-sidebar/60 px-6 py-12 text-center">
+        <div className="rounded-card border border-dashed border-card bg-sidebar/60 px-6 py-12 text-center">
           <div className="text-ui font-medium text-fg">暂未连接任何模型供应商</div>
           <p className="mt-1 text-caption text-fg-muted">
             点击上方「添加供应商」连接内置提供商或自定义兼容服务。
@@ -1703,7 +1703,7 @@ function ProviderCombobox({
 
   const itemClass = (active: boolean, highlighted = false): string =>
     cn(
-      'flex w-full cursor-pointer items-center justify-between gap-3 rounded-[9px] px-2.5 py-[7px] text-left text-ui transition-colors duration-100',
+      'flex w-full cursor-pointer items-center justify-between gap-3 rounded-nested px-2.5 py-[7px] text-left text-ui transition-colors duration-100',
       active
         ? 'bg-subtle font-medium text-fg'
         : highlighted
@@ -1723,7 +1723,7 @@ function ProviderCombobox({
               inputRef.current?.focus()
             }}
             className={cn(
-              'flex h-10 items-center gap-2 rounded-xl border bg-canvas px-3 transition-colors',
+              'flex h-10 items-center gap-2 rounded-control border bg-canvas px-3 transition-colors',
               open
                 ? 'cursor-text border-accent/45 ring-2 ring-accent/8'
                 : 'cursor-pointer border-card hover:border-accent/25'
@@ -1779,7 +1779,7 @@ function ProviderCombobox({
           if (anchorRef.current?.contains(e.target as Node)) e.preventDefault()
         }}
       >
-        <div ref={listRef} className="max-h-[248px] overflow-y-auto p-1.5">
+        <div ref={listRef} className="max-h-[248px] overflow-y-auto concentric-p-1.5">
           {visible.length === 0 ? (
             <div className="px-3 py-5 text-center text-ui text-fg-muted">
               未找到匹配的内置供应商
@@ -1819,7 +1819,7 @@ function ProviderCombobox({
             })
           )}
         </div>
-        <div className="border-t border-hairline p-1.5">
+        <div className="border-t border-hairline concentric-p-1.5">
           <button
             type="button"
             onClick={() => pick({ kind: 'custom' })}

@@ -113,7 +113,7 @@ export function ModelSelector(): React.JSX.Element {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="group inline-flex h-8 max-w-[280px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-ui font-normal text-fg transition-colors hover:bg-hover data-[state=open]:bg-hover"
+          className="group inline-flex h-8 max-w-[280px] cursor-pointer items-center gap-1.5 rounded-nested px-2.5 text-ui font-normal text-fg transition-colors hover:bg-hover data-[state=open]:bg-hover"
         >
           <span className="truncate">{triggerModelLabel}</span>
           {effectiveThinkingLabel && (
@@ -142,7 +142,7 @@ export function ModelSelector(): React.JSX.Element {
               setActiveSubmenuKey(null)
             }
           }}
-          className="max-h-[320px] overflow-y-auto p-1.5"
+          className="max-h-[320px] overflow-y-auto concentric-p-1.5"
         >
           {groups.length === 0 ? (
             <div className="px-2.5 py-5 text-center text-ui text-fg-muted">暂无可用模型</div>
