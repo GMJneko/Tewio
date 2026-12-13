@@ -1707,7 +1707,7 @@ function ProviderCombobox({
       MENU_CLASSES.itemBase,
       'w-full gap-3 text-left',
       active
-        ? 'bg-subtle font-medium text-fg'
+        ? 'bg-menu-hover font-medium text-fg'
         : highlighted
           ? 'bg-menu-hover text-fg'
           : 'text-menu-ink hover:bg-menu-hover'

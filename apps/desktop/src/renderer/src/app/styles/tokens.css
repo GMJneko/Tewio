@@ -85,7 +85,7 @@
   --bg-canvas: #ffffff;
   --bg-surface: #ffffff;
   --bg-subtle: #f3f4f6;
-  --bg-hover: #f2f2f2;
+  --bg-hover: #ececec;
   --bg-active: #ececec;
 
   --border-hairline: #ededf0;
@@ -97,7 +97,7 @@
   --menu-ink: #0d0d0d;
   --menu-ink-muted: #52525b;
   --menu-icon: #3f3f46;
-  --menu-item-hover: #f3f3f3;
+  --menu-item-hover: #ececec;
   --menu-separator: rgba(0, 0, 0, 0.06);
 
   --text-primary: #17171a;
