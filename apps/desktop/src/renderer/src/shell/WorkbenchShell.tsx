@@ -6,6 +6,7 @@ import {
   useWorkbenchStore
 } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
+import { CrossfadeView } from '@renderer/ui/CrossfadeView'
 import { InspectorDrawer } from './InspectorDrawer'
 import { pageRegistry } from './registries'
 import { ResizeHandle } from './ResizeHandle'
@@ -27,8 +28,6 @@ export function WorkbenchShell({ overlays }: WorkbenchShellProps): React.JSX.Ele
   const sidebarWidth = useWorkbenchStore((s) => s.sidebarWidth)
   const setSidebarWidth = useWorkbenchStore((s) => s.setSidebarWidth)
   const activePageId = useWorkbenchStore((s) => s.activePageId)
-  const activePage = pageRegistry.get(activePageId)
-  const ActivePageComponent = activePage?.Component
   const [resizingSidebar, setResizingSidebar] = useState(false)
 
   return (
@@ -61,18 +60,23 @@ export function WorkbenchShell({ overlays }: WorkbenchShellProps): React.JSX.Ele
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
         <TopBar />
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <main
-            key={activePageId}
-            className="tewio-page-enter flex min-w-0 flex-1 flex-col overflow-hidden"
-          >
-            {ActivePageComponent ? (
-              <ActivePageComponent />
-            ) : (
-              <div className="flex flex-1 items-center justify-center text-ui text-fg-muted">
-                未找到已注册页面：{activePageId}
-              </div>
-            )}
-          </main>
+          <CrossfadeView
+            as="main"
+            activeKey={activePageId}
+            value={activePageId}
+            className="flex min-w-0 flex-1 flex-col overflow-hidden"
+            surfaceClassName="bg-canvas"
+            render={(pageId) => {
+              const PageComponent = pageRegistry.get(pageId)?.Component
+              return PageComponent ? (
+                <PageComponent />
+              ) : (
+                <div className="flex flex-1 items-center justify-center text-ui text-fg-muted">
+                  未找到已注册页面：{pageId}
+                </div>
+              )
+            }}
+          />
           {activePageId === 'chat' && <InspectorDrawer />}
         </div>
       </div>

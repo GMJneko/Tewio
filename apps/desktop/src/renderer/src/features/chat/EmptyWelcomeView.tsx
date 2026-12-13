@@ -87,7 +87,7 @@ export function EmptyWelcomeView(): React.JSX.Element {
         )}
 
         {/* Flush double-layer tray: white ComposerCard aligned edge-to-edge on top/left/right, soft gray strip below */}
-        <div className="tewio-hero-composer rounded-[20px] bg-subtle/80">
+        <div className="rounded-[20px] bg-subtle/80">
           <ComposerCard />
 
           {/* Recessed context strip: 📁 project · 💻 本地 · ⎇ branch */}

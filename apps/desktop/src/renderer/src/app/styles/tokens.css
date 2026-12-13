@@ -207,18 +207,7 @@ body,
   background: transparent;
 }
 
-/* Subtle welcome entrance & restrained headline sheen */
-@keyframes tewio-rise-in {
-  from {
-    opacity: 0;
-    filter: blur(3px);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-  }
-}
-
+/* Subtle restrained headline sheen */
 @keyframes tewio-title-sheen {
   0%,
   65% {
@@ -243,25 +232,18 @@ body,
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation:
-    tewio-rise-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both,
-    tewio-title-sheen 7s ease-in-out 1.2s infinite;
-}
-
-.tewio-hero-composer {
-  animation: tewio-rise-in 560ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+  animation: tewio-title-sheen 7s ease-in-out 1.2s infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tewio-hero-title,
-  .tewio-hero-composer {
+  .tewio-hero-title {
     animation: none;
     color: var(--text-primary);
     background-image: none;
   }
 }
 
-/* KoWork-inspired blur-to-clear motion system across disclosures, menus, dialogs, and pages */
+/* Motion system across disclosures, menus, dialogs, and pages */
 :root {
   --tewio-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --tewio-ease-popover: cubic-bezier(0.16, 1, 0.3, 1);
@@ -302,15 +284,6 @@ body,
   }
   to {
     filter: blur(var(--tewio-blur));
-  }
-}
-
-@keyframes tewio-section-blur {
-  from {
-    filter: blur(6px);
-  }
-  to {
-    filter: blur(0);
   }
 }
 
@@ -413,7 +386,7 @@ body,
 @keyframes tewio-dialog-in {
   from {
     opacity: 0;
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
   to {
     opacity: 1;
@@ -428,18 +401,18 @@ body,
   }
   to {
     opacity: 0;
-    transform: scale(0.98);
+    transform: scale(0.975);
   }
 }
 
 @keyframes tewio-fade-in-soft {
   from {
     opacity: 0;
-    filter: blur(var(--tewio-blur));
+    transform: scale(0.985);
   }
   to {
     opacity: 1;
-    filter: blur(0);
+    transform: scale(1);
   }
 }
 
@@ -520,19 +493,15 @@ body,
 }
 
 .tewio-overlay[data-state='closed'] {
-  animation: tewio-fade-out 160ms var(--tewio-ease) both;
+  animation: tewio-fade-out 150ms var(--tewio-ease-in) both;
 }
 
 .tewio-dialog[data-state='open'] {
-  animation:
-    tewio-dialog-in 220ms var(--tewio-ease) backwards,
-    tewio-blur-in 340ms var(--tewio-ease) backwards;
+  animation: tewio-dialog-in 200ms var(--tewio-ease-popover) backwards;
 }
 
 .tewio-dialog[data-state='closed'] {
-  animation:
-    tewio-dialog-out 180ms var(--tewio-ease) both,
-    tewio-blur-out 220ms var(--tewio-ease) both;
+  animation: tewio-dialog-out 150ms var(--tewio-ease-in) both;
 }
 
 .tewio-collapsible {
@@ -582,18 +551,14 @@ body,
     opacity 180ms var(--tewio-ease);
 }
 
-.tewio-page-enter {
-  animation:
-    tewio-fade-in 200ms var(--tewio-ease) backwards,
-    tewio-blur-in 380ms var(--tewio-ease) backwards;
-}
-
-.tewio-section-blur {
-  animation: tewio-section-blur 240ms var(--tewio-ease) backwards;
+.tewio-crossfade-in {
+  animation: tewio-fade-in var(--tewio-crossfade-ms, 150ms) var(--tewio-ease) backwards;
+  will-change: opacity;
 }
 
 .tewio-fade-in-soft {
-  animation: tewio-fade-in-soft 300ms var(--tewio-ease) backwards;
+  transform-origin: top center;
+  animation: tewio-fade-in-soft 200ms var(--tewio-ease-popover) backwards;
 }
 
 .tewio-chevron {
@@ -605,8 +570,7 @@ body,
   .tewio-overlay,
   .tewio-dialog,
   .tewio-collapsible,
-  .tewio-page-enter,
-  .tewio-section-blur,
+  .tewio-crossfade-in,
   .tewio-fade-in-soft {
     animation: none !important;
   }

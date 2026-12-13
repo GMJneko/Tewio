@@ -9,6 +9,7 @@ import {
   useWorkbenchStore
 } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
+import { CrossfadeView } from '@renderer/ui/CrossfadeView'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import type { WorkbenchContext } from './contracts'
 import { getVisibleInspectorWidgets } from './registries'
@@ -187,24 +188,27 @@ export function InspectorDrawer(): React.JSX.Element | null {
               </button>
             </div>
 
-            <div
-              key={inspectorDetail?.id ?? 'empty'}
-              className="tewio-section-blur flex min-h-0 flex-1 flex-col overflow-hidden"
-            >
-              {inspectorDetail ? (
-                <div className="flex-1 overflow-y-auto">{inspectorDetail.render()}</div>
-              ) : (
-                <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
-                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-card bg-subtle/70 text-fg-muted">
-                    <PanelRight className="h-5 w-5" strokeWidth={1.6} />
+            <CrossfadeView
+              activeKey={inspectorDetail?.id ?? 'empty'}
+              value={inspectorDetail}
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
+              surfaceClassName="bg-surface"
+              render={(detail) =>
+                detail ? (
+                  <div className="flex-1 overflow-y-auto">{detail.render()}</div>
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
+                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-card bg-subtle/70 text-fg-muted">
+                      <PanelRight className="h-5 w-5" strokeWidth={1.6} />
+                    </div>
+                    <div className="text-ui font-medium text-fg">右侧扩展工作区</div>
+                    <p className="mt-1.5 max-w-[260px] text-caption text-fg-muted">
+                      点击悬浮卡中的代码变更或项目文件将在此展开预览；后续也将承接终端与产物预览插件。
+                    </p>
                   </div>
-                  <div className="text-ui font-medium text-fg">右侧扩展工作区</div>
-                  <p className="mt-1.5 max-w-[260px] text-caption text-fg-muted">
-                    点击悬浮卡中的代码变更或项目文件将在此展开预览；后续也将承接终端与产物预览插件。
-                  </p>
-                </div>
-              )}
-            </div>
+                )
+              }
+            />
           </aside>
         </div>
       </div>

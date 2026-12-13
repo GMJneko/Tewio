@@ -4,6 +4,7 @@ import { Cpu, SlidersHorizontal, Sparkles, Terminal, X, type LucideIcon } from '
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore, type SettingsTab } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
+import { CrossfadeView } from '@renderer/ui/CrossfadeView'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { GeneralSection } from './GeneralSection'
 import { ModelsSection } from './ModelsSection'
@@ -138,18 +139,23 @@ export function SettingsDialog(): React.JSX.Element {
               </div>
             </aside>
 
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
-              <ScrollArea
-                key={tab}
-                className="tewio-section-blur flex-1"
-                contentClassName="mx-auto w-full max-w-[680px] px-7 py-6"
-              >
-                {tab === 'general' && <GeneralSection />}
-                {tab === 'models' && <ModelsSection />}
-                {tab === 'skills' && <SkillsSection />}
-                {tab === 'runtime' && <RuntimeSection />}
-              </ScrollArea>
-            </div>
+            <CrossfadeView
+              activeKey={tab}
+              value={tab}
+              className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas"
+              surfaceClassName="bg-canvas"
+              render={(activeTab) => (
+                <ScrollArea
+                  className="flex-1"
+                  contentClassName="mx-auto w-full max-w-[680px] px-7 py-6"
+                >
+                  {activeTab === 'general' && <GeneralSection />}
+                  {activeTab === 'models' && <ModelsSection />}
+                  {activeTab === 'skills' && <SkillsSection />}
+                  {activeTab === 'runtime' && <RuntimeSection />}
+                </ScrollArea>
+              )}
+            />
           </div>
         </Dialog.Content>
       </Dialog.Portal>

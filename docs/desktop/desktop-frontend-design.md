@@ -95,7 +95,7 @@
 - 时长：微交互 `120ms`，面板展开/拉宽 `200ms`，缓动统一 `cubic-bezier(0.2, 0, 0, 1)`，由 Token `--ease-standard` 提供。
 - 遵守 `prefers-reduced-motion`，开启时关闭位移与逐字动画。
 - **浮层（菜单、下拉选择、ContextMenu、Popover）统一使用 `.tewio-menu` 弹出动画**：以 Radix `transform-origin` 为原点，按 `data-side` 方向做小幅缩放 + 淡入，关闭时反向收起。下拉选择统一用 `ui/primitives/Select`（Radix Select），禁止原生 `<select>` 或自写弹出层。
-- **界面/组件入场不做上浮（translateY）动画**：页面切换、设置页分区、空态欢迎页、卡片出现只用淡入（可叠加轻微 blur→clear）。位移只允许出现在“跟随触发点方向”的浮层弹出上。
+- **界面/组件入场不做上浮（translateY）动画**：页面切换、设置页分区与右侧详情区统一使用 `CrossfadeView` 交叉淡化（旧页短暂留底、新页带不透明底色叠层淡入 ~150ms，消除白底闪烁）；弹窗与内联卡片使用淡入配合轻微缩放（scale）；折叠展开（`.tewio-collapsible`）保留高度展开 + 淡入淡出 + 模糊过渡。位移只允许出现在“跟随触发点方向”的浮层弹出上。
 - **流式文本做逐字动画**：新增字符以短淡入（约 120ms）呈现，按 `requestAnimationFrame` 合批推进，不重复解析已渲染部分的 Markdown；轮次完成后移除动画包装，历史消息直接渲染。
 
 ### 3.5 可访问性
