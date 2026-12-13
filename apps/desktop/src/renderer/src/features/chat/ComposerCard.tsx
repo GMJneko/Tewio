@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
-import type { ProjectedUsage } from '@renderer/sdk/event-projection'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
@@ -8,14 +7,12 @@ import { ModelSelector } from './ModelSelector'
 
 interface ComposerCardProps {
   isRunning?: boolean
-  latestUsage?: ProjectedUsage | null
   placeholder?: string
   className?: string
 }
 
 export function ComposerCard({
   isRunning = false,
-  latestUsage = null,
   placeholder,
   className
 }: ComposerCardProps): React.JSX.Element {
@@ -75,11 +72,6 @@ export function ComposerCard({
     }
   }
 
-  const formatTokens = (n: number): string => {
-    if (n >= 1000) return `${(n / 1000).toFixed(1)}k`
-    return String(n)
-  }
-
   return (
     <div
       className={cn(
@@ -120,16 +112,6 @@ export function ComposerCard({
       {/* Bottom control bar inside floating composer */}
       <div className="flex items-center justify-end gap-2 px-3 pb-3 pt-1">
         <div className="flex items-center gap-1.5">
-          {/* Compact token usage indicator */}
-          {latestUsage && latestUsage.totalTokens > 0 && (
-            <span
-              title={`输入 ${latestUsage.input} · 输出 ${latestUsage.output} · 缓存 ${latestUsage.cacheRead + latestUsage.cacheWrite}`}
-              className="hidden items-center gap-1 rounded-full bg-subtle px-2.5 py-0.5 text-caption text-fg-muted sm:inline-flex"
-            >
-              {formatTokens(latestUsage.totalTokens)} tok
-            </span>
-          )}
-
           <ModelSelector />
 
           {/* Running controls: Steer + Stop OR Idle Send button */}

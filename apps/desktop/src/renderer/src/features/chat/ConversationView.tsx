@@ -357,17 +357,14 @@ export function ConversationView(): React.JSX.Element {
         <div className="h-4" />
       </ScrollArea>
 
-      <div className="shrink-0 px-[30px] pb-3 pt-1">
+      <div className="shrink-0 px-[30px] pb-4 pt-1">
         <div className="mx-auto max-w-[760px]">
           <InteractionBanner
             key={activeSessionId ?? 'none'}
             pendingInteractions={timeline.pendingInteractions}
           >
-            <ComposerCard isRunning={isRunning} latestUsage={timeline.latestUsage} />
+            <ComposerCard isRunning={isRunning} />
           </InteractionBanner>
-          <div className="mt-1.5 text-center text-caption text-fg-muted">
-            内容由 AI 生成，请注意核实
-          </div>
         </div>
       </div>
     </div>

@@ -92,6 +92,7 @@ function requireProvider(info?: ProviderInfo): ProviderInfo {
     return info
 }
 
+/** 供应商用例：供应商目录、凭据、自定义模型配置、内置模型覆盖与模型发现。 */
 export class ProviderService {
     constructor(
         private readonly options: {

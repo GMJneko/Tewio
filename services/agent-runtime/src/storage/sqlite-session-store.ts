@@ -11,6 +11,7 @@ import type {
 } from './session-store.ts'
 import type { TewioSqliteDb } from './sqlite-db.ts'
 
+/** 基于 tewio.db 的 SessionStore：批量追加 Pi 原生 JSON 条目及关联的 Tewio 消息 ID。 */
 export class SqliteSessionStore implements SessionStore {
     constructor(private readonly sqlite: TewioSqliteDb) {}
 

@@ -1,3 +1,6 @@
+/**
+ * Pi 消息与 Tewio `SessionMessage` 之间的转换，历史回放与实时事件共用。
+ */
 import type { AssistantMessage, ToolResultMessage, Usage, UserMessage } from '@earendil-works/pi-ai'
 import type { SessionEntry } from '@earendil-works/pi-coding-agent'
 import type {

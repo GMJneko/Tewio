@@ -60,6 +60,7 @@ function parse<T>(text: string | undefined, schema: z.ZodType<T>, fallback: T, f
     }
 }
 
+/** models.json 与 auth.json 的读写，并检测加载后被手动编辑造成的冲突。 */
 export class ModelsStore {
     private loaded?: { models?: string; auth?: string }
     private current!: ProviderCatalog

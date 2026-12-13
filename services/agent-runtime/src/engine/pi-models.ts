@@ -85,6 +85,7 @@ async function resolveEndpoint(endpoint: ModelEndpointInput) {
     return resolveModel(runtime, id, endpoint.model)
 }
 
+/** Pi 模型运行时：模型、认证与供应商目录的转换，以及会话模型解析。 */
 export class PiModels {
     private constructor(
         private readonly modelRuntime: ModelRuntime,

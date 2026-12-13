@@ -21,6 +21,7 @@ import {
     projectSessionEntriesToMessages
 } from './pi-message-mapper.ts'
 
+/** 单个 Pi 会话的运行封装：消息身份、排队消息与草稿退回、运行和持久化进度。 */
 export class PiSession {
     private readonly liveMessages: SessionMessage[] = []
     private pastMessages?: SessionMessage[]

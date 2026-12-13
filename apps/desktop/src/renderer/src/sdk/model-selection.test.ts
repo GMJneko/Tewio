@@ -90,21 +90,16 @@ describe('model-selection', () => {
     expect(resolveActiveModel([DISCONNECTED], null, null)).toBeNull()
   })
 
-  it('groups connected models by provider and filters by provider name, model name, or id', () => {
+  it('groups connected models by provider', () => {
     const providers = [DISCONNECTED, PROVIDER_A, PROVIDER_B]
-
-    expect(groupAvailableModelsByProvider(providers, '').map((g) => g.provider.id)).toEqual([
-      'company-gw',
-      'openai'
-    ])
     expect(
-      groupAvailableModelsByProvider(providers, 'gpt').map((g) => ({
+      groupAvailableModelsByProvider(providers).map((g) => ({
         provider: g.provider.id,
         models: g.models.map((m) => m.id)
       }))
-    ).toEqual([{ provider: 'openai', models: ['gpt-5'] }])
-    expect(
-      groupAvailableModelsByProvider(providers, 'company').map((g) => g.models.length)
-    ).toEqual([2])
+    ).toEqual([
+      { provider: 'company-gw', models: ['qwen-coder', 'deepseek-v3'] },
+      { provider: 'openai', models: ['gpt-5'] }
+    ])
   })
 })

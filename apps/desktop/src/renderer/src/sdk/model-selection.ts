@@ -46,27 +46,11 @@ export function resolveActiveModel(
   }
 }
 
-/** 将所有已连接且含模型的供应商按 Provider 分组，并支持按供应商名、模型名或模型 ID 检索。 */
+/** 将所有已连接且含模型的供应商按 Provider 分组。 */
 export function groupAvailableModelsByProvider(
-  providers: readonly ProviderInfo[],
-  query: string
+  providers: readonly ProviderInfo[]
 ): ProviderModelGroup[] {
-  const q = query.trim().toLowerCase()
-  const groups: ProviderModelGroup[] = []
-
-  for (const provider of providers) {
-    if (!provider.connected || provider.models.length === 0) continue
-    const providerMatches =
-      !q || provider.name.toLowerCase().includes(q) || provider.id.toLowerCase().includes(q)
-    const models = providerMatches
-      ? provider.models
-      : provider.models.filter(
-          (m) => m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)
-        )
-    if (models.length > 0) {
-      groups.push({ provider, models })
-    }
-  }
-
-  return groups
+  return providers
+    .filter((provider) => provider.connected && provider.models.length > 0)
+    .map((provider) => ({ provider, models: provider.models }))
 }

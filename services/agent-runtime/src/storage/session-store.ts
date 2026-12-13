@@ -27,6 +27,7 @@ export interface NewSessionRecord extends StoredSessionEntries {
     title: string
 }
 
+/** 会话持久化契约（异步）。engine 只通过类型引用它，具体实现由组装根注入。 */
 export interface SessionStore {
     list(options?: SessionListOptions): Promise<SessionSummary[]>
     get(sessionId: string): Promise<SessionSummary | null>

@@ -33,6 +33,7 @@ export interface CreateSessionRunOptions {
     skills: LoadSkillsResult
 }
 
+/** Pi 宿主：创建会话运行时，并发布准备完成的模型目录。 */
 export class PiHost {
     private models!: PiModels
     private native?: Awaited<ReturnType<typeof PiModels.nativeCatalog>>
