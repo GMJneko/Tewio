@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { PiSession } from '../engine/pi-session.ts'
-import { projectSessionEntriesToMessages } from '../engine/pi-message-mapper.ts'
+import { decodeSessionEntries, projectSessionEntriesToMessages } from '../engine/pi-message-mapper.ts'
 import type {
     InteractionCancelRequest,
     InteractionReplyRequest,
@@ -162,7 +162,7 @@ export class SessionService {
 
     public async getMessages(raw: string): Promise<SessionMessage[]> {
         const history = await this.sessionStore.loadEntries(assertValidSessionId(raw))
-        return projectSessionEntriesToMessages(history.entries)
+        return projectSessionEntriesToMessages(decodeSessionEntries(history.entries))
     }
 
     public async snapshot(raw: string): Promise<SessionSnapshot> {
@@ -175,7 +175,7 @@ export class SessionService {
         if (active !== this.activeSessions.get(sessionId)) return this.snapshot(sessionId)
         return {
             session,
-            messages: messages.slice(),
+            messages,
             runId: active?.stream?.runId ?? null,
             seq: active?.stream?.seq ?? 0,
             pendingInteractions: this.interactionGate.requests(sessionId),

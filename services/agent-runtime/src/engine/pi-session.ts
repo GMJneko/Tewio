@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import {
-    SessionManager,
     type AgentSessionRuntime,
     type AgentSessionEvent,
     type SessionEntry
@@ -9,48 +8,33 @@ import {
     applyTranscriptEvent,
     type AgentEvent,
     type QueuedMessage,
+    type SessionMessage,
     type SessionQueue
 } from '@tewio/protocol'
 import { SerialLock } from '../shared/async.ts'
 import { StateConflictError } from '../shared/errors.ts'
-import type {
-    StoredSessionEntries,
-    StoredSessionEntry,
-    SessionStore
-} from '../storage/session-store.ts'
+import type { StoredSessionEntry, SessionStore } from '../storage/session-store.ts'
 import { PiEventMapper } from './pi-event-mapper.ts'
-import { extractUserText, projectSessionEntriesToMessages } from './pi-message-mapper.ts'
-
-export function restoreManager(
-    sessionId: string,
-    workspace: string,
-    history?: StoredSessionEntries
-): SessionManager {
-    return SessionManager.inMemory(
-        workspace,
-        { id: sessionId },
-        history && [
-            JSON.parse(history.header),
-            ...history.entries.map((entry) => JSON.parse(entry.payload))
-        ]
-    )
-}
+import {
+    type DecodedHistory,
+    extractUserText,
+    projectSessionEntriesToMessages
+} from './pi-message-mapper.ts'
 
 export class PiSession {
-    readonly messages
+    private readonly liveMessages: SessionMessage[] = []
+    private pastMessages?: SessionMessage[]
     private readonly mapper: PiEventMapper
     // Pi 事件与会话树条目共享消息对象，按对象关联实时 ID，避免相同文本的消息串号。
     private readonly ids = new WeakMap<object, string>()
     private readonly submissions = new SerialLock()
-    private readonly pending: SessionQueue = []
-    private readonly delivering: SessionQueue = []
-    private submitting?: QueuedMessage
+    private readonly identities: SessionQueue = []
+    private delivering?: QueuedMessage
     private finished = false
     // 输入钩子和鉴权期间 Pi 仍可能处于空闲状态，必须记住此时收到的取消请求。
     private cancelled = false
     // count 限制 SQLite 追加范围，leaf 决定关闭钩子写入的条目应该接在哪个父节点下。
     private discardedStart?: { count: number; leaf: string | null }
-    private clearing = false
     private committed: number
     private writes = Promise.resolve()
     private failure?: Error
@@ -61,11 +45,16 @@ export class PiSession {
         private readonly sessionId: string,
         private readonly runtime: AgentSessionRuntime,
         private readonly store: SessionStore,
-        history?: StoredSessionEntries
+        private readonly history: DecodedHistory
     ) {
-        this.committed = history?.entries.length ?? 0
-        this.messages = projectSessionEntriesToMessages(history?.entries ?? [])
+        this.committed = history.entries.length
         this.mapper = new PiEventMapper(sessionId)
+    }
+
+    get messages(): SessionMessage[] {
+        // 快照展示压缩前的完整时间线，不能使用 Pi 已裁剪的模型上下文。
+        this.pastMessages ??= projectSessionEntriesToMessages(this.history)
+        return this.pastMessages.concat(this.liveMessages)
     }
 
     private get agent() {
@@ -119,7 +108,7 @@ export class PiSession {
     }
 
     get queue(): SessionQueue {
-        return this.pending
+        return this.identities
             .slice()
             .sort(
                 (left, right) =>
@@ -130,16 +119,22 @@ export class PiSession {
     enqueue(delivery: QueuedMessage['delivery'], text: string): Promise<void> {
         return this.submissions.run(async () => {
             if (this.finished || this.cancelled) throw new StateConflictError('Run already ended')
-            this.submitting = { id: randomUUID(), delivery, text }
-            try {
-                if (delivery === 'steer') {
-                    await this.agent.steer(text)
-                } else {
-                    await this.agent.followUp(text)
-                }
-            } finally {
-                this.submitting = undefined
-            }
+            const result = delivery === 'steer'
+                ? await this.agent.steer(text)
+                : await this.agent.followUp(text)
+            if (result !== 'queued') return
+            this.identities.push({ id: randomUUID(), delivery, text })
+            // 输入钩子返回前可能已经中止，此时只保留原文供退回。
+            if (this.cancelled) this.agent.clearQueue()
+            else this.publishQueue()
+        })
+    }
+
+    private publishQueue(): void {
+        this.emit({
+            type: 'session.queue.updated',
+            created: Date.now(),
+            data: { sessionId: this.sessionId, queue: this.queue }
         })
     }
 
@@ -154,29 +149,18 @@ export class PiSession {
         }
         const sessionId = this.sessionId
         if (event.type === 'queue_update') {
-            // 中止时 clearQueue 也会触发队列缩短，不能把待退回草稿的消息误判为已出队。
-            if (this.clearing) {
-                return
-            }
-            for (const delivery of ['steer', 'follow_up'] as const) {
-                const size = delivery === 'steer' ? event.steering.length : event.followUp.length
-                const count = this.pending.filter((item) => item.delivery === delivery).length
-                if (size > count && this.submitting?.delivery === delivery)
-                    this.pending.push(this.submitting)
-                // Pi 先通知出队，再发用户 message_start。按各自队列的顺序传递 ID，后者才进入时间线。
-                for (let remaining = count; remaining > size; remaining--) {
-                    const index = this.pending.findIndex((item) => item.delivery === delivery)
-                    this.delivering.push(...this.pending.splice(index, 1))
-                }
-            }
-            this.emit({
-                type: 'session.queue.updated',
-                created: Date.now(),
-                data: { sessionId, queue: this.queue }
-            })
+            // Pi 1.10 每次投递先缩短一个通道，再发用户 message_start。清空和新增不算投递。
+            if (this.cancelled || event.steering.length + event.followUp.length >= this.identities.length) return
+            const steering = this.identities.filter((item) => item.delivery === 'steer').length
+            const delivery = event.steering.length < steering ? 'steer' : 'follow_up'
+            const index = this.identities.findIndex((item) => item.delivery === delivery)
+            this.delivering = this.identities.splice(index, 1)[0]
+            this.publishQueue()
+            return
         }
         if (event.type === 'message_start' && event.message.role === 'user') {
-            const item = this.delivering.shift()
+            const item = this.delivering
+            this.delivering = undefined
             const messageId = item?.id ?? randomUUID()
             this.ids.set(event.message, messageId)
             this.publish({
@@ -211,7 +195,7 @@ export class PiSession {
     }
 
     private publish(event: AgentEvent): void {
-        applyTranscriptEvent(this.messages, event)
+        applyTranscriptEvent(this.liveMessages, event)
         this.emit(event)
     }
 
@@ -249,17 +233,14 @@ export class PiSession {
     }
 
     takeRemaining(): SessionQueue {
-        const remaining = this.pending.splice(0)
         this.agent.clearQueue()
-        return remaining
+        return this.identities.splice(0)
     }
 
     abort(): void {
         if (this.finished || this.cancelled) return
         this.cancelled = true
-        this.clearing = true
         this.agent.clearQueue()
-        this.clearing = false
         void this.agent.abort().catch(() => undefined)
     }
 

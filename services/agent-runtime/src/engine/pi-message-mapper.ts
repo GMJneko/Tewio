@@ -47,19 +47,30 @@ export function extractResultText(result: unknown): string {
         .join('\n')
 }
 
-export function projectSessionEntriesToMessages(
-    entries: readonly StoredSessionEntry[]
-): SessionMessage[] {
+export function decodeSessionEntries(stored: readonly StoredSessionEntry[]) {
+    const messageIds = new Map<string, string>()
+    const entries = stored.map(({ id, payload, messageId }) => {
+        if (messageId !== null) messageIds.set(id, messageId)
+        return JSON.parse(payload) as SessionEntry
+    })
+    return { entries, messageIds }
+}
+
+export type DecodedHistory = ReturnType<typeof decodeSessionEntries>
+
+export function projectSessionEntriesToMessages({
+    entries,
+    messageIds
+}: DecodedHistory): SessionMessage[] {
     const messages: SessionMessage[] = []
     const toolById = new Map<string, SessionMessageToolPart>()
 
-    for (const stored of entries) {
-        const entry = JSON.parse(stored.payload) as SessionEntry
+    for (const entry of entries) {
         if (entry.type === 'message') {
             const msg = entry.message
             if (msg.role === 'user') {
                 messages.push({
-                    id: stored.messageId ?? entry.id,
+                    id: messageIds.get(entry.id) ?? entry.id,
                     type: 'user',
                     text: extractUserText(msg.content),
                     created: msg.timestamp
@@ -91,7 +102,7 @@ export function projectSessionEntriesToMessages(
                         ? assistant.timestamp + Math.max(0, Math.round(assistant.durationMs))
                         : assistant.timestamp
                 messages.push({
-                    id: stored.messageId ?? entry.id,
+                    id: messageIds.get(entry.id) ?? entry.id,
                     type: 'assistant',
                     content: parts,
                     tokens: toTokenUsage(assistant.usage),
@@ -120,7 +131,7 @@ export function projectSessionEntriesToMessages(
         } else if (entry.type === 'compaction') {
             const parsedTs = Date.parse(entry.timestamp)
             messages.push({
-                id: stored.messageId ?? entry.id,
+                id: messageIds.get(entry.id) ?? entry.id,
                 type: 'compaction',
                 summary: entry.summary,
                 tokensBefore: entry.tokensBefore,

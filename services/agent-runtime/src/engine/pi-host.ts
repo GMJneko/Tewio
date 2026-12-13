@@ -1,4 +1,5 @@
-import { PiSession, restoreManager } from './pi-session.ts'
+import { PiSession } from './pi-session.ts'
+import { decodeSessionEntries } from './pi-message-mapper.ts'
 import type { InteractionGate } from './interaction-gate.ts'
 import type { SessionStore, StoredSessionEntries } from '../storage/session-store.ts'
 import { createBuiltinExtensions, createSessionBuiltinTools } from '../extensions/index.ts'
@@ -6,6 +7,7 @@ import {
     createAgentSessionFromServices,
     createAgentSessionRuntime,
     DefaultResourceLoader,
+    SessionManager,
     SettingsManager,
     type ExtensionFactory,
     type LoadSkillsResult
@@ -80,7 +82,12 @@ export class PiHost {
         })
         await resourceLoader.reload()
 
-        const manager = restoreManager(options.sessionId, options.workspaceDir, options.history)
+        const history = decodeSessionEntries(options.history?.entries ?? [])
+        const manager = SessionManager.inMemory(
+            options.workspaceDir,
+            { id: options.sessionId },
+            options.history && [JSON.parse(options.history.header), ...history.entries]
+        )
         // 每轮由 AgentSessionRuntime 管理扩展生命周期。只释放 AgentSession 不会触发 session_shutdown。
         const runtime = await createAgentSessionRuntime(
             async ({ cwd, agentDir, sessionManager, sessionStartEvent }) => {
@@ -115,7 +122,7 @@ export class PiHost {
                 options.sessionId,
                 runtime,
                 options.store,
-                options.history
+                history
             )
         } catch (error) {
             await runtime.dispose()

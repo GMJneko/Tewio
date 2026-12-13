@@ -1,37 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { z } from 'zod'
-import { CustomProviderInputSchema, ThinkingLevelSchema, InputModalitySchema } from '@tewio/protocol'
+import type { Api, Model } from '@earendil-works/pi-ai'
+import { CustomProviderInputSchema } from '@tewio/protocol'
 import { InvalidInputError, StateConflictError } from '../shared/errors.ts'
 import { writeJsonFileAtomic } from './json-file.ts'
 import type { TewioPaths } from './paths.ts'
 
-// 各层都保留表单未覆盖的 Pi 字段，避免保存时丢失手写配置；apiKey 只允许写入 auth.json。
-const modelFields = z
-    .object({
-        name: z.string().optional(),
-        reasoning: z.boolean().optional(),
-        thinkingLevelMap: z.partialRecord(ThinkingLevelSchema, z.string().nullable()).optional(),
-        input: z.array(InputModalitySchema).optional(),
-        contextWindow: z.number().positive().optional(),
-        maxTokens: z.number().positive().optional(),
-        baseUrl: CustomProviderInputSchema.shape.base_url.optional(),
-        apiKey: z.never().optional()
-    })
-    .passthrough()
-
-const providerFields = z
-    .object({
-        name: z.string().optional(),
-        baseUrl: CustomProviderInputSchema.shape.base_url.optional(),
-        api: z.string().optional(),
-        apiKey: z.never().optional(),
-        models: z.array(modelFields.extend({ id: z.string().min(1) })).optional(),
-        modelOverrides: z.record(z.string(), modelFields).optional()
-    })
-    .passthrough()
-
-const modelsSchema = z.object({ providers: z.record(z.string(), providerFields) }).passthrough()
+// 只约束 Tewio 的地址和密钥策略；其他字段原样交给 Pi 校验，编辑时保留手写配置。
+const endpointPolicy = z.looseObject({
+    baseUrl: CustomProviderInputSchema.shape.base_url.optional(),
+    apiKey: z.never().optional()
+})
+const providerPolicy = endpointPolicy.extend({
+    models: z.array(endpointPolicy).optional(),
+    modelOverrides: z.record(z.string(), endpointPolicy).optional()
+})
+const modelsSchema = z.looseObject({ providers: z.record(z.string(), providerPolicy) })
 const authSchema = z.record(
     z.string(),
     z.discriminatedUnion('type', [
@@ -46,10 +31,18 @@ const authSchema = z.record(
     ])
 )
 
-export type ModelFields = z.infer<typeof modelFields>
-export type ProviderFields = z.infer<typeof providerFields>
+export type ModelFields = Partial<Pick<Model<Api>,
+    'name' | 'reasoning' | 'thinkingLevelMap' | 'input' | 'contextWindow' | 'maxTokens'
+>>
+export interface ProviderFields {
+    name?: string
+    baseUrl?: string
+    api?: string
+    models?: (ModelFields & { id: string })[]
+    modelOverrides?: Record<string, ModelFields>
+}
 export interface ProviderCatalog {
-    config: z.infer<typeof modelsSchema>
+    config: { providers: Record<string, ProviderFields> }
     auth: z.infer<typeof authSchema>
 }
 
@@ -92,8 +85,8 @@ export class ModelsStore {
 
     async reload<T>(prepare: (catalog: ProviderCatalog, path: string) => Promise<T>): Promise<T> {
         const files = this.files()
-        const catalog = {
-            config: parse(files.models, modelsSchema, { providers: {} }, 'models.json'),
+        const catalog: ProviderCatalog = {
+            config: parse(files.models, modelsSchema, { providers: {} }, 'models.json') as ProviderCatalog['config'],
             auth: parse(files.auth, authSchema, {}, 'auth.json')
         }
         const prepared = await prepare(catalog, this.paths.modelsFile)
@@ -110,12 +103,17 @@ export class ModelsStore {
         const staged = changed ? `${modelsFile}.${randomUUID()}.tmp` : undefined
         try {
             // Pi 按路径加载配置，先让它验证同目录的候选文件，再替换正式文件。
-            if (staged) writeJsonFileAtomic(staged, next.config)
-            const prepared = await prepare(staged ?? modelsFile)
-            // 异步校验期间用户仍可能修改文件，因此写入前需要复查。
-            this.assertUnchanged()
+            if (staged) {
+                writeJsonFileAtomic(staged, next.config)
+                await prepare(staged)
+                this.assertUnchanged()
+                renameSync(staged, modelsFile)
+            }
+            // Pi 刷新时会重新读取创建时的路径，不能发布引用已移走的候选文件的 Runtime。
+            const files = this.files()
+            const prepared = await prepare(modelsFile)
+            this.assertUnchanged(files)
             // 两个文件各自原子替换。若第二次写入失败，保留旧内存快照，等待用户重新加载。
-            if (staged) renameSync(staged, modelsFile)
             if (JSON.stringify(next.auth) !== JSON.stringify(this.current.auth)) {
                 writeJsonFileAtomic(authFile, next.auth)
             }

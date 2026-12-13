@@ -29,7 +29,7 @@ src/
 ├── engine/            Pi 适配层：创建 AgentSessionRuntime 与 ModelRuntime
 │   ├── pi-host.ts                # 创建会话并发布准备完成的模型目录
 │   ├── pi-models.ts              # Pi 模型、认证与目录转换
-│   ├── pi-session.ts             # 队列、消息身份、运行和持久化进度
+│   ├── pi-session.ts             # Pi 队列的消息身份、草稿退回、运行和持久化进度
 │   ├── pi-message-mapper.ts      # 历史消息与实时事件共用数据转换
 │   ├── pi-event-mapper.ts    Pi AgentSessionEvent → 归一化点分 AgentEvent（session.*）
 │   ├── interaction-gate.ts   统一 HITL 交互门（AskUserQuestion 已接入，permission 已预留）
@@ -42,7 +42,7 @@ src/
 │   ├── sqlite-db.ts          TewioSqliteDb：WAL 连接与 Schema 初始化
 │   ├── session-store.ts      异步 SessionStore 数据契约
 │   ├── sqlite-session-store.ts      批量追加原生 JSON 条目及关联的 Tewio 消息 ID
-│   ├── models-store.ts       读取、校验及分别保存 models.json 与 auth.json
+│   ├── models-store.ts       模型配置安全检查、凭据校验、文件冲突检测与原子替换
 │   ├── paths.ts              TewioPaths（一次解析、注入各存储）
 │   ├── json-file.ts          JSON 读取与原子写入
 │   └── settings-store.ts     ~/.tewio/settings.json 偏好存储
@@ -65,6 +65,9 @@ main / runtime (组装根)
 
 ## 运行边界
 
+- Pi 负责插话和追加消息的调度。Tewio 只为确认入队的输入保留 ID、通道和原文；未消费的草稿按提交顺序退回。
+- 续聊时每个历史条目只解码一次。首次运行中快照按需生成并缓存完整历史时间线，再合并实时增量；`/messages` 只返回已落库的历史。
+- `models.json` 的模型字段由 Pi 校验。Tewio 检查地址和密钥策略；候选文件通过校验后，从正式路径重建并发布目录，供后续刷新使用。
 - `GET /skills` 和会话注入共用 Pi `loadSkills()`，仅加载工作区、全局、配置和内置来源。列表返回目录，Pi 使用实际文件路径。声明 `disable-model-invocation: true` 的技能仅支持显式 `/skill:name` 调用。
 - `thinking_level` 省略或为 `null` 时，新会话使用 Pi 默认等级，续聊恢复历史等级。显式选择（包括 `off`）由 Pi 适配模型能力并记录在会话树中。
 - 桌面端先读 `GET /sessions/:id/snapshot`，再通过 `run_id` 和 `Last-Event-ID` 增量订阅。详见[会话一致性](../../docs/agent-runtime/agent-runtime-design.md)。

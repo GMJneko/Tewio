@@ -566,6 +566,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             )
             expect(ids).toHaveLength(1)
             const saved = await messages()
+            expect(saved[0]).toMatchObject({ type: 'user', text: 'first' })
             expect(saved.find((message) => message.id === ids[0])).toMatchObject({
                 type: 'compaction',
                 summary: expect.stringContaining('summary of history')
@@ -586,15 +587,26 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
 
     it('pins credentials during a run and projects queued messages only at delivery', async () => {
         const tewioHome = makeTempDir('tewio-home-')
-        const rt = await startTestRuntime({ tewioHome })
-        const fake = await startFakeOpenAiServer([
+        const refreshed: string[] = []
+        const rt = await startTestRuntime({
+            tewioHome,
+            extensions: [(pi) => {
+                pi.on('session_start', async (_, ctx) => {
+                    await ctx.modelRegistry.refresh({ allowNetwork: false })
+                    const model = ctx.modelRegistry.find('pinned', 'chat')
+                    if (model) refreshed.push(model.baseUrl)
+                })
+            }]
+        })
+        const script: ScriptedResponse[] = [
             {
                 kind: 'tool_call',
                 callId: 'ask-order',
                 name: 'ask_user_question',
                 arguments: { questions: [{ id: 'order', question: 'continue?' }] }
             }
-        ])
+        ]
+        const fake = await startFakeOpenAiServer(script)
         const headers = rt.authHeaders
         const url = `${rt.baseUrl}/sessions/queue`
         const post = (route: string, body: object) =>
@@ -656,10 +668,98 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             expect(fake.requests.map((request) => request.authorization)).toEqual(
                 Array(fake.requests.length).fill('Bearer first')
             )
-            await start()
-            await readSseEvents(`${url}/stream`, headers)
+            script[fake.requests.length] = script[0]
+            expect((await start()).status).toBe(202)
+            const resumed = await readSseEvents(`${url}/stream`, headers, async ({ event }) => {
+                if (event.type !== 'interaction.requested') return
+                for (const live of [await snapshot(), await snapshot()]) {
+                    expect(live.messages.slice(0, final.messages.length)).toEqual(final.messages)
+                    expect(live.messages.slice(final.messages.length).map(({ type }) => type))
+                        .toEqual(['user', 'assistant'])
+                }
+                await post(`interactions/${event.data.interaction.id}/cancel`, {})
+            })
+            expect(resumed.some(({ event }) => event.type === 'interaction.requested')).toBe(true)
             expect(fake.requests.at(-1)?.authorization).toBe('Bearer next')
+            expect(refreshed).toEqual([fake.baseUrl, fake.baseUrl])
         } finally {
+            await rt.close()
+            await fake.close()
+        }
+    })
+
+    it('keeps original queue identities through concurrent skill expansion, handled input and abort', async () => {
+        const tewioHome = makeTempDir('tewio-home-')
+        const skill = join(tewioHome, 'skills', 'queued')
+        mkdirSync(skill, { recursive: true })
+        writeFileSync(join(skill, 'SKILL.md'), '---\nname: queued\ndescription: Test\n---\nExpanded body')
+        let entered!: () => void
+        let release!: () => void
+        const ready = new Promise<void>((resolve) => { entered = resolve })
+        const pause = new Promise<void>((resolve) => { release = resolve })
+        const rt = await startTestRuntime({
+            tewioHome,
+            extensions: [(pi) => {
+                pi.on('input', async ({ text }) => {
+                    if (text === 'handled') return { action: 'handled' }
+                    if (text === 'late') {
+                        entered()
+                        await pause
+                    }
+                    return { action: 'continue' }
+                })
+            }]
+        })
+        const fake = await startFakeOpenAiServer(['first', 'second'].map((callId) => ({
+            kind: 'tool_call', callId, name: 'ask_user_question',
+            arguments: { questions: [{ id: callId, question: 'continue?' }] }
+        })))
+        const headers = rt.authHeaders
+        const url = `${rt.baseUrl}/sessions/skills-queue`
+        const post = (route: string, body: object = {}) =>
+            fetch(`${url}/${route}`, { method: 'POST', headers, body: JSON.stringify(body) })
+        const snapshot = async () =>
+            (await (await fetch(`${url}/snapshot`, { headers })).json()) as SessionSnapshot
+        try {
+            expect((await post('start', {
+                prompt: 'start', workspace_dir: tewioHome,
+                endpoint: { model: 'chat', base_url: fake.baseUrl, api_key: 'test' }
+            })).status).toBe(202)
+            let queued: SessionSnapshot['queue'] = []
+            const events = await readSseEvents(`${url}/stream`, headers, async ({ event }) => {
+                if (event.type !== 'interaction.requested') return
+                if (!queued.length) {
+                    const requests = await Promise.all([
+                        post('follow-up', { message: 'handled' }),
+                        post('follow-up', { message: '/skill:queued draft' }),
+                        post('steer', { message: '/skill:queued now' })
+                    ])
+                    expect(requests.map(({ status }) => status)).toEqual([204, 204, 204])
+                    queued = (await snapshot()).queue
+                    expect(queued.map(({ text }) => text)).toEqual(['/skill:queued now', '/skill:queued draft'])
+                    await post(`interactions/${event.data.interaction.id}/cancel`)
+                } else {
+                    const late = post('steer', { message: 'late' })
+                    await ready
+                    const abort = post('abort')
+                    await expect.poll(async () => (await snapshot()).pendingInteractions.length).toBe(0)
+                    release()
+                    expect((await late).status).toBe(204)
+                    expect((await abort).status).toBe(204)
+                }
+            })
+            const submitted = events.flatMap(({ event }) =>
+                event.type === 'session.user.submitted' ? [event.data] : []
+            )
+            expect(submitted).toHaveLength(2)
+            expect(submitted[1]).toMatchObject({
+                messageId: queued[0].id, delivery: 'steer', text: expect.stringContaining('Expanded body')
+            })
+            expect((await snapshot()).returned).toEqual([
+                queued[1], expect.objectContaining({ delivery: 'steer', text: 'late' })
+            ])
+        } finally {
+            release()
             await rt.close()
             await fake.close()
         }
@@ -680,6 +780,16 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                 samplingParams: { temperature: 0.2 }
             }
             const manual = { api: 'openai-completions', baseUrl: fake.baseUrl, models: [model] }
+            for (const invalid of [
+                { ...manual, apiKey: 'inline' },
+                { ...manual, models: [{ ...model, apiKey: 'inline' }] },
+                { ...manual, modelOverrides: { demo: { apiKey: 'inline' } } },
+                { ...manual, baseUrl: 'https://user:password@example.org' },
+                { ...manual, models: [{ ...model, contextWindow: -1 }] }
+            ]) {
+                writeFileSync(file, JSON.stringify({ providers: { manual: invalid } }))
+                expect((await fetch(`${url}/reload`, { method: 'POST', headers })).status).toBe(400)
+            }
             writeFileSync(file, JSON.stringify({ providers: { manual } }))
             expect((await fetch(`${url}/reload`, { method: 'POST', headers })).status).toBe(200)
             const edit = await fetch(`${url}/manual/models`, {

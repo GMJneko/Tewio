@@ -59,7 +59,7 @@ services/agent-runtime/
 │   ├── engine/                          # Pi 适配层：创建 AgentSessionRuntime 与 ModelRuntime
 │   │   ├── pi-host.ts                # 创建会话并发布准备完成的模型目录
 │   │   ├── pi-models.ts              # Pi 模型、认证与目录转换
-│   │   ├── pi-session.ts             # 队列、消息身份、运行和持久化进度
+│   │   ├── pi-session.ts             # 消息身份、草稿退回、运行和持久化进度
 │   │   ├── pi-message-mapper.ts      # 历史消息与实时事件共用数据转换
 │   │   ├── pi-event-mapper.ts           # PiEventMapper：Pi AgentSessionEvent → 归一化点分 AgentEvent
 │   │   ├── interaction-gate.ts          # InteractionGate：统一 HITL 挂起/唤醒门（支持 abort 自动取消）
@@ -140,9 +140,10 @@ services/agent-runtime/
 - `thinking_level` 缺省或为 `null` 时由 Pi 选择新会话默认值或恢复历史等级，并按当前模型能力调整。新会话在创建时传入显式等级；续聊先恢复，再用 `session.setThinkingLevel()` 应用显式选择（包括 `off`），变更沿用原生会话条目持久化。
 - 打开会话时调用 `snapshot`，获得 `session, messages, runId, seq, pendingInteractions, queue, returned`。空闲时 `runId` 为 null。运行中携带 `run_id` 与 `after_seq` 或 `Last-Event-ID` 订阅增量。每轮从 1 编号，最多保留 4000 条，最多缓存 16 条空闲会话流。游标超出范围或运行身份不符返回 HTTP 409 和 `resync_required`。客户端在游标失效、事件跳号或未收到终态就断流时重新获取快照。
 - 消息的 Tewio ID 在生成时确定，与 Pi 原生 entry ID 一起保存。服务端与桌面端共用 `applyTranscriptEvent`，按消息 ID 和内容位置合并增量，工具调用 ID 的作用域是所属助手消息。
-- Pi 入队后发出 `session.queue.updated`。只有实际消费才发布 `session.user.submitted`。结束时 `session.queue.returned` 携带按提交顺序排列的未消费项。Runtime 在进程内保留上一轮退回记录，直到该会话再次启动或删除。桌面按消息 ID 去重并追加到对应草稿，等待手动发送。草稿不跨进程持久化。
+- 引擎一次解码历史条目，Pi 会话树和完整时间线共用条目，按 entry ID 关联 Tewio ID。运行中首次快照才投影并缓存历史，与本轮实时增量合并，不用压缩后的模型上下文替代用户历史。`/messages` 仍只读取 SQLite。
+- Pi 负责调度。`queued` 确认后 Tewio 记录 ID、通道与原文，`handled` 不入队。Pi 1.10 在每条用户消息开始前通知通道缩短，Tewio 按通道 FIFO 交接 ID，不按文本匹配。快照和 `session.queue.updated` 都优先展示插话。只有实际消费才发布 `session.user.submitted`。中止清空不算消费，结束时 `session.queue.returned` 按提交顺序退回未消费项。Runtime 保留上一轮退回记录直到再次启动或删除，桌面按 ID 去重。草稿不跨进程持久化。
 - 新会话通过工作区、模型和引擎初始化校验后才创建。消息、工具回合、压缩和交互边界触发追加检查，运行结束前排空写入。数据库失败发出失败事件并释放占位。
 - 中止意图从准备阶段持续到执行结束；Pi 在压缩开始和 prompt 准备完成时再次检查取消。准备阶段取消的输入不进入时间线或后续上下文。不可取消的扩展钩子会延迟返回，已发出的上游请求只能尽力中止。
 - 每轮创建一个 `AgentSessionRuntime`，显式绑定扩展。结束时退回未消费的队列，等待原生 `dispose()` 触发异步 `session_shutdown`，追加关闭钩子写入的会话条目后再发布终态。持久化失败仍按运行失败处理。
 - 显式 endpoint 使用独立内存 `ModelRuntime`。无 `base_url` 时直接使用内置模型；有 `base_url` 时使用 `registerProvider()` 注册完整定义，密钥通过 `setRuntimeApiKey()` 单独传入。Pi 1.10 注册接口不填充文件默认值，故未指定时使用模型 ID、文本输入、关闭推理、128000 上下文、16384 输出和零成本。刷新不依赖临时文件。
-- 本地供应商变更先使用候选配置和独立的内存凭据构造 Pi 目录，校验后分别原子替换本地配置与密钥，再切换目录。运行中的会话继续使用原目录。
+- Tewio 只检查模型文件结构、地址与内联密钥策略，另行校验 `auth.json`。Pi 校验原生模型字段，未编辑的手写字段保留。模型配置变更先校验候选文件，替换后从正式路径重建目录，复查外部修改后再保存凭据并发布。只改凭据时无需候选文件。两个文件独立原子替换，失败保留原内存目录，运行中的会话继续使用原目录。
