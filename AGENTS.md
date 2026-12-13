@@ -112,27 +112,6 @@ Tools, Pi `ExtensionFactory` plugins, MCP configs and builtin skills live in `se
 
 ## Project rules
 
-This is a summary. The full text is in `.agents/rules/rules.md`, which is authoritative if the two disagree.
-
-- **Fail fast, no silent fallbacks.**
-  - No empty `catch`, and no log-and-continue.
-  - Do not convert errors to `null`/empty/fake success.
-  - Only catch to do a designed recovery, wrap with `cause`, add context and rethrow, or clean up.
-  - Adding a fallback is a product decision. Ask the user first, and test any fallback that is added.
-- Fix root causes. Refactors, multi-module edits and interface changes needed to fix a root cause are in scope. If the user's design looks wrong, raise it and propose an alternative before implementing.
-- Validate external input at system boundaries. Keep local services bound to localhost. Never use `eval`, string-built shell commands or string-built SQL. Keep secrets in env vars or gitignored files.
-- Follow existing conventions, and do not add parallel tooling. Do not leave commented-out code.
-- **Comments:** Lead doc comments with purpose and behavior. Design rationale and caveats supplement that description, never replace it.
-  - **Classes and modules:** Describe their responsibility, what they manage and how callers use them.
-  - **Methods and functions:** Describe the operation, its return value, and any relevant side effects or error conditions.
-  - **Inline comments:** Explain why non-obvious decisions, constraints, invariants or edge cases require special handling. Do not narrate the code line by line.
-  - For bug fixes, explain the root cause when it is not apparent from the code.
-  - Add doc comments when the contract of a public API or exported declaration is not clear from its name and signature.
-  - Match the language and style of nearby comments. Update or remove stale comments as part of the change.
-- Commits use Conventional Commits, `type(scope)!: description` with a lowercase description.
-  - Scopes: `agent-runtime`, `desktop`, `protocol`, and `agents` for `AGENTS.md`/`.agents/`. Separate multiple scopes with commas. Older history uses `runtime`; use `agent-runtime` instead.
-  - Use `!` only for breaking changes, and describe the impact in a `BREAKING CHANGE:` footer.
-- Project skills in `.agents/skills/`:
-  - `e2e-first-testing`: prefer E2E scenarios through the production path, with test doubles only at external boundaries.
-  - `minimal-design-gate`
-  - `structural-fix`: name the defect class and sweep for every instance of it.
+- Follow `.agents/rules/rules.md` for general engineering rules (root-cause fixes, fail-fast error handling, security baseline, comments, and Conventional Commits).
+- Commit scopes: `agent-runtime`, `desktop`, `protocol`, and `agents` (for `AGENTS.md`/`.agents/`). Separate multiple scopes with commas; use `agent-runtime` instead of the older `runtime` scope.
+- Project skills in `.agents/skills/`: `e2e-first-testing`, `minimal-design-gate`, `structural-fix`.
