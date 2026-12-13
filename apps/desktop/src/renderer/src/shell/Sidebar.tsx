@@ -12,6 +12,7 @@ import {
   Loader2,
   PanelLeft,
   Search,
+  SquarePen,
   X
 } from 'lucide-react'
 import type { SessionSummary } from '@renderer/sdk/runtime-types'
@@ -286,7 +287,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                     <div key={dir}>
                       <div
                         className={cn(
-                          'flex items-center gap-2 rounded-control px-2 py-1.5 text-ui font-medium transition-colors',
+                          'group/project flex items-center gap-1 rounded-control px-2 py-1.5 text-ui font-medium transition-colors',
                           isSelectedDir
                             ? 'bg-hover text-fg'
                             : 'text-fg/85 hover:bg-hover hover:text-fg'
@@ -297,18 +298,34 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                           onClick={() => {
                             if (dirSessions.length > 0) {
                               toggleProjectDir(dir)
+                              return
                             }
                             setSelectedWorkspace(dir)
                             startNewTask()
                           }}
                           title={dir}
-                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
                         >
                           <FolderIcon
                             className="h-4 w-4 shrink-0 text-fg-secondary"
                             strokeWidth={1.75}
                           />
                           <span className="truncate">{baseName(dir)}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCollapsedDirs((prev) =>
+                              prev[dir] ? { ...prev, [dir]: false } : prev
+                            )
+                            setSelectedWorkspace(dir)
+                            startNewTask()
+                          }}
+                          title={`在 ${baseName(dir)} 中新建会话`}
+                          aria-label={`在 ${baseName(dir)} 中新建会话`}
+                          className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-chip text-fg-muted opacity-0 transition-all group-hover/project:opacity-100 hover:bg-black/[0.06] hover:text-fg focus-visible:opacity-100"
+                        >
+                          <SquarePen size={14} strokeWidth={1.7} />
                         </button>
                       </div>
 
