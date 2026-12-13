@@ -63,7 +63,13 @@ function TurnItemList({
       {blocks.map((block, idx) => {
         switch (block.kind) {
           case 'activity':
-            return <ActivityCluster key={block.id} steps={block.steps} />
+            return (
+              <ActivityCluster
+                key={block.id}
+                steps={block.steps}
+                active={streaming && idx === blocks.length - 1}
+              />
+            )
           case 'text':
             return (
               <MarkdownRenderer

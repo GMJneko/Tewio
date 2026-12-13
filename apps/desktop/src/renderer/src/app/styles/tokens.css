@@ -249,6 +249,8 @@ body,
   --tewio-ease-popover: cubic-bezier(0.16, 1, 0.3, 1);
   --tewio-ease-in: cubic-bezier(0.42, 0, 1, 1);
   --tewio-blur: 4px;
+  --tewio-sweep-base: var(--text-secondary);
+  --tewio-sweep-light: #d0d1d7;
 }
 
 @keyframes tewio-fade-in {
@@ -551,6 +553,64 @@ body,
     opacity 180ms var(--tewio-ease);
 }
 
+@keyframes tewio-step-shimmer {
+  from {
+    background-position: 100% 0%;
+  }
+  to {
+    background-position: 0% 0%;
+  }
+}
+
+@keyframes tewio-step-enter {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateX(0);
+  }
+}
+
+@keyframes tewio-step-exit {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateX(10px);
+  }
+}
+
+.tewio-step-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--tewio-sweep-base) 41.6667%,
+    var(--tewio-sweep-light) 50%,
+    var(--tewio-sweep-base) 58.3333%
+  );
+  background-size: 240% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: tewio-step-shimmer 1.6s linear infinite;
+}
+
+.tewio-step-enter {
+  animation: tewio-step-enter 280ms var(--tewio-ease) 40ms backwards;
+}
+
+.tewio-step-exit {
+  animation: tewio-step-exit 220ms var(--tewio-ease) both;
+}
+
 .tewio-crossfade-in {
   animation: tewio-fade-in var(--tewio-crossfade-ms, 150ms) var(--tewio-ease) backwards;
   will-change: opacity;
@@ -571,8 +631,16 @@ body,
   .tewio-dialog,
   .tewio-collapsible,
   .tewio-crossfade-in,
-  .tewio-fade-in-soft {
+  .tewio-fade-in-soft,
+  .tewio-step-enter,
+  .tewio-step-exit {
     animation: none !important;
+  }
+
+  .tewio-step-shimmer {
+    animation: none !important;
+    background-image: none;
+    color: var(--tewio-sweep-base);
   }
 
   .tewio-width-track,

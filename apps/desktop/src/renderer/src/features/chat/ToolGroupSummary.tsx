@@ -1,24 +1,161 @@
-import { useContext, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Collapsible } from 'radix-ui'
 import {
   AlertCircle,
   Brain,
   ChevronRight,
+  FilePenLine,
   FileText,
+  FolderSearch,
   Loader2,
+  Search,
   SquareTerminal,
   Wrench
 } from 'lucide-react'
 import {
   formatDurationZh,
   type ProjectedToolCall,
-  type ProjectedTurnItem,
-  type ToolSummaryCounts
+  type ProjectedTurnItem
 } from '@renderer/sdk/event-projection'
 import { ToolRendererContext } from '@renderer/shell/contracts'
 import { cn } from '@renderer/ui/cn'
+import {
+  formatCallPreview,
+  resolveActivityPresentation,
+  type ActivityPresentation,
+  type ActivityStep,
+  type StepIconKind
+} from './activity-presentation'
 
-export type ActivityStep = Extract<ProjectedTurnItem, { kind: 'thinking' | 'tool_group' }>
+export type { ActivityStep }
+
+const STEP_TRANSITION_MS = 320
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+function StepIcon({ kind }: { kind: StepIconKind }): React.JSX.Element {
+  switch (kind) {
+    case 'thinking':
+      return <Brain className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+    case 'search':
+      return <Search className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.7} />
+    case 'folder':
+      return <FolderSearch className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+    case 'read':
+      return <FileText className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+    case 'command':
+      return <SquareTerminal className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+    case 'edit':
+      return <FilePenLine className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+    case 'error':
+      return <AlertCircle className="h-3.5 w-3.5 shrink-0 text-danger" strokeWidth={1.7} />
+    case 'action':
+      return <Wrench className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.65} />
+  }
+}
+
+interface StepSlotItem {
+  id: number
+  presentation: ActivityPresentation
+}
+
+interface StepTickerState {
+  active: StepSlotItem
+  exiting: StepSlotItem | null
+  nextId: number
+}
+
+function AnimatedStepStatus({
+  presentation
+}: {
+  presentation: ActivityPresentation
+}): React.JSX.Element {
+  const [state, setState] = useState<StepTickerState>(() => ({
+    active: { id: 1, presentation },
+    exiting: null,
+    nextId: 2
+  }))
+
+  if (state.active.presentation.stepKey !== presentation.stepKey) {
+    setState({
+      active: { id: state.nextId, presentation },
+      exiting: prefersReducedMotion() ? null : state.active,
+      nextId: state.nextId + 1
+    })
+  } else if (
+    state.active.presentation.label !== presentation.label ||
+    state.active.presentation.iconKind !== presentation.iconKind ||
+    state.active.presentation.shimmer !== presentation.shimmer
+  ) {
+    setState({
+      ...state,
+      active: { ...state.active, presentation }
+    })
+  }
+
+  const exitingId = state.exiting?.id ?? null
+
+  useEffect(() => {
+    if (exitingId === null) return
+    const timer = window.setTimeout(() => {
+      setState((prev) => (prev.exiting?.id === exitingId ? { ...prev, exiting: null } : prev))
+    }, STEP_TRANSITION_MS + 60)
+    return () => window.clearTimeout(timer)
+  }, [exitingId])
+
+  const isTransitioning = state.exiting !== null
+
+  return (
+    <span className="relative inline-grid min-w-0 max-w-full items-center">
+      {state.exiting && (
+        <span
+          key={state.exiting.id}
+          aria-hidden="true"
+          className="tewio-step-exit pointer-events-none absolute inset-y-0 left-0 flex max-w-full items-center gap-1.5 whitespace-nowrap"
+        >
+          <StepIcon kind={state.exiting.presentation.iconKind} />
+          <span
+            className={cn('truncate', state.exiting.presentation.shimmer && 'tewio-step-shimmer')}
+          >
+            {state.exiting.presentation.label}
+          </span>
+        </span>
+      )}
+
+      <span
+        key={state.active.id}
+        onAnimationEnd={
+          isTransitioning
+            ? (e) => {
+                if (e.target !== e.currentTarget || e.animationName !== 'tewio-step-enter') return
+                const activeId = state.active.id
+                setState((prev) =>
+                  prev.active.id === activeId && prev.exiting !== null
+                    ? { ...prev, exiting: null }
+                    : prev
+                )
+              }
+            : undefined
+        }
+        className={cn(
+          'col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 whitespace-nowrap',
+          isTransitioning && 'tewio-step-enter'
+        )}
+      >
+        <StepIcon kind={presentation.iconKind} />
+        <span className={cn('truncate', presentation.shimmer && 'tewio-step-shimmer')}>
+          {presentation.label}
+        </span>
+      </span>
+    </span>
+  )
+}
 
 export function ThinkingBlock({
   item
@@ -31,7 +168,7 @@ export function ThinkingBlock({
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <Collapsible.Trigger className="inline-flex items-center gap-1.5 rounded-lg py-0.5 text-ui text-fg-muted transition-colors hover:text-fg-secondary">
         <Brain className="h-3.5 w-3.5" strokeWidth={1.6} />
-        <span>
+        <span className={cn(item.streaming && 'tewio-step-shimmer')}>
           {item.streaming
             ? '正在思考'
             : item.durationMs !== null
@@ -47,61 +184,6 @@ export function ThinkingBlock({
       </Collapsible.Content>
     </Collapsible.Root>
   )
-}
-
-function buildClusterLabel(
-  counts: ToolSummaryCounts,
-  hasThinking: boolean,
-  thinkingStreaming: boolean,
-  runningCategories: Set<ProjectedToolCall['category']>
-): string {
-  const parts: string[] = []
-  if (thinkingStreaming) {
-    parts.push('正在思考...')
-  } else if (hasThinking) {
-    parts.push('已思考')
-  }
-
-  if (counts.commands > 0) {
-    if (runningCategories.has('command')) {
-      parts.push(
-        counts.commands === 1 ? '正在运行命令...' : `正在运行命令（${counts.commands}）...`
-      )
-    } else {
-      parts.push(counts.commands === 1 ? '运行了命令' : `运行了 ${counts.commands} 条命令`)
-    }
-  }
-  if (counts.reads > 0) {
-    if (runningCategories.has('read')) {
-      parts.push(counts.reads === 1 ? '正在读取文件...' : `正在读取文件（${counts.reads}）...`)
-    } else {
-      parts.push(counts.reads === 1 ? '读取了文件' : `读取了 ${counts.reads} 个文件`)
-    }
-  }
-  if (counts.actions > 0) {
-    if (runningCategories.has('action')) {
-      parts.push(counts.actions === 1 ? '正在执行操作...' : `正在执行操作（${counts.actions}）...`)
-    } else {
-      parts.push(counts.actions === 1 ? '执行了操作' : `执行了 ${counts.actions} 个操作`)
-    }
-  }
-  return parts.join(' · ')
-}
-
-function formatCallPreview(call: ProjectedToolCall): string {
-  const args = call.arguments
-  if (typeof args.command === 'string' && args.command.trim()) {
-    return args.command.replace(/\s+/g, ' ').trim()
-  }
-  const pathVal = args.path ?? args.file_path ?? args.pattern
-  if (typeof pathVal === 'string' && pathVal.trim()) {
-    return `${call.toolName} ${pathVal.trim()}`
-  }
-  const rest = Object.entries(args)
-    .slice(0, 2)
-    .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
-    .join(', ')
-  return rest ? `${call.toolName} ${rest}` : call.toolName
 }
 
 function ToolCategoryIcon({
@@ -129,80 +211,53 @@ function ToolCategoryIcon({
 /**
  * Unified collapsible cluster for consecutive silent thinking + tool steps between narration texts.
  */
-export function ActivityCluster({ steps }: { steps: ActivityStep[] }): React.JSX.Element | null {
+export function ActivityCluster({
+  steps,
+  active = false
+}: {
+  steps: ActivityStep[]
+  /** True when the enclosing turn is still streaming and this cluster is the active tail block. */
+  active?: boolean
+}): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
   const listToolRenderers = useContext(ToolRendererContext)
   if (steps.length === 0) return null
 
-  if (steps.length === 1 && steps[0].kind === 'thinking') {
-    return <ThinkingBlock item={steps[0]} />
-  }
-
-  const counts: ToolSummaryCounts = { actions: 0, reads: 0, commands: 0 }
-  const runningCategories = new Set<ProjectedToolCall['category']>()
-  let hasThinking = false
-  let thinkingStreaming = false
-  let hasError = false
-
-  for (const step of steps) {
-    if (step.kind === 'thinking') {
-      hasThinking = true
-      if (step.streaming) thinkingStreaming = true
-    } else {
-      counts.actions += step.counts.actions
-      counts.reads += step.counts.reads
-      counts.commands += step.counts.commands
-      for (const call of step.toolCalls) {
-        if (call.status === 'running') runningCategories.add(call.category)
-        if (call.status === 'error') hasError = true
-      }
-    }
-  }
-
-  const isRunning = thinkingStreaming || runningCategories.size > 0
-  const totalTools = counts.actions + counts.reads + counts.commands
+  const presentation = resolveActivityPresentation(steps, active)
+  const singleThinking = steps.length === 1 && steps[0].kind === 'thinking' ? steps[0] : null
   const customRenderers = listToolRenderers()
-
-  const clusterIcon = isRunning ? (
-    <Loader2 className="h-3.5 w-3.5 animate-spin text-fg-muted" />
-  ) : hasError ? (
-    <AlertCircle className="h-3.5 w-3.5 text-danger" />
-  ) : totalTools === 0 ? (
-    <Brain className="h-3.5 w-3.5 text-fg-muted" strokeWidth={1.65} />
-  ) : counts.commands > 0 && counts.reads === 0 && counts.actions === 0 ? (
-    <SquareTerminal className="h-3.5 w-3.5 text-fg-muted" strokeWidth={1.65} />
-  ) : counts.reads > 0 && counts.commands === 0 && counts.actions === 0 ? (
-    <FileText className="h-3.5 w-3.5 text-fg-muted" strokeWidth={1.65} />
-  ) : (
-    <Wrench className="h-3.5 w-3.5 text-fg-muted" strokeWidth={1.65} />
-  )
 
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="group inline-flex items-center gap-1.5 rounded-lg py-0.5 text-ui text-fg-muted transition-colors hover:text-fg-secondary">
-        {clusterIcon}
-        <span>{buildClusterLabel(counts, hasThinking, thinkingStreaming, runningCategories)}</span>
+      <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-lg py-0.5 text-ui text-fg-muted transition-colors hover:text-fg-secondary">
+        <AnimatedStepStatus presentation={presentation} />
         <ChevronRight
-          className={cn('tewio-chevron h-3.5 w-3.5 text-fg-muted', open && 'rotate-90')}
+          className={cn('tewio-chevron h-3.5 w-3.5 shrink-0 text-fg-muted', open && 'rotate-90')}
         />
       </Collapsible.Trigger>
 
       <Collapsible.Content className="tewio-collapsible">
-        <div className="ml-1.5 mt-1.5 space-y-1.5 border-l border-hairline pl-3">
-          {steps.map((step) => {
-            if (step.kind === 'thinking') {
-              return <ThinkingBlock key={step.id} item={step} />
-            }
-            return step.toolCalls.map((call) => {
-              const custom = customRenderers.find((r) => r.matches(call))
-              if (custom) {
-                const CustomComponent = custom.Component
-                return <CustomComponent key={call.toolCallId} toolCall={call} />
+        {singleThinking ? (
+          <div className="mt-1.5 rounded-xl border border-hairline bg-subtle/50 px-3.5 py-2.5 text-ui text-fg-secondary whitespace-pre-wrap">
+            {singleThinking.text}
+          </div>
+        ) : (
+          <div className="ml-1.5 mt-1.5 space-y-1.5 border-l border-hairline pl-3">
+            {steps.map((step) => {
+              if (step.kind === 'thinking') {
+                return <ThinkingBlock key={step.id} item={step} />
               }
-              return <DefaultToolRow key={call.toolCallId} call={call} />
-            })
-          })}
-        </div>
+              return step.toolCalls.map((call) => {
+                const custom = customRenderers.find((r) => r.matches(call))
+                if (custom) {
+                  const CustomComponent = custom.Component
+                  return <CustomComponent key={call.toolCallId} toolCall={call} />
+                }
+                return <DefaultToolRow key={call.toolCallId} call={call} />
+              })
+            })}
+          </div>
+        )}
       </Collapsible.Content>
     </Collapsible.Root>
   )
