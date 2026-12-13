@@ -20,14 +20,13 @@ const modelsSchema = z.looseObject({ providers: z.record(z.string(), providerPol
 const authSchema = z.record(
     z.string(),
     z.discriminatedUnion('type', [
-        z.object({ type: z.literal('api_key'), key: z.string().trim().min(1) }).passthrough(),
-        z.object({
-                type: z.literal('oauth'),
-                access: z.string(),
-                refresh: z.string(),
-                expires: z.number()
-            })
-            .passthrough()
+        z.looseObject({ type: z.literal('api_key'), key: z.string().trim().min(1) }),
+        z.looseObject({
+            type: z.literal('oauth'),
+            access: z.string(),
+            refresh: z.string(),
+            expires: z.number()
+        })
     ])
 )
 
