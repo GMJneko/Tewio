@@ -8,16 +8,16 @@ import type { PluginResources } from '../engine/pi-packages.ts'
 
 export interface SkillServiceOptions {
     mode: RuntimeMode
-    /** 全局技能目录（~/.tewio/skills）。 */
+    /** 全局 Skill 目录（~/.tewio/skills）。 */
     globalSkillsDir: string
     settings: SettingsService
     enabledPlugins: () => Promise<PluginResources>
 }
 
 /**
- * 技能发现：按 `workspace (<workspace>/.agents/skills)` > `global (~/.tewio/skills)` >
+ * 发现 Skill，按 `workspace (<workspace>/.agents/skills)` > `global (~/.tewio/skills)` >
  * `configured` > `package` > `builtin` 的优先级合并并按名称去重。
- * Pi 资源加载器与 `GET /skills` 共用本服务，保证 Agent 实际技能与 UI 展示一致。
+ * 会话启动和 `GET /skills` 共用同一套规则，保证默认注入 Agent 的 Skill 与 UI 展示一致。
  */
 export class SkillService {
     private readonly mode: RuntimeMode
@@ -66,7 +66,7 @@ export class SkillService {
         return { result, sources }
     }
 
-    /** GET /skills 返回默认会话合并去重后的可用技能；被同名技能覆盖的插件资源仍可在 GET /plugins 管理。 */
+    /** GET /skills 返回默认会话合并去重后的可用 Skill。GET /plugins 仍列出被同名 Skill 覆盖的资源。 */
     public async list(workspaceDir: string | null): Promise<SkillInfo[]> {
         const configuredSkills = this.mode === 'local' ? this.settings.read().skills : []
         const { skills: packageSkills } = await this.enabledPlugins()

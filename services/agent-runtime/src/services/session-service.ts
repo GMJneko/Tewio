@@ -147,7 +147,7 @@ export class SessionService {
         })
     }
 
-    /** 判断是否有尚未结束的会话轮次，包括准备会话和清理扩展的阶段，供插件服务判断能否变更 npm 依赖。 */
+    /** 判断是否有尚未结束的会话轮次，包括准备会话和清理 Extension 的阶段，供 PluginService 判断能否变更 npm 依赖。 */
     get hasActiveRuns(): boolean {
         return this.activeSessions.size > 0
     }
@@ -250,7 +250,7 @@ export class SessionService {
             const config = this.resolveRunConfig(request)
             const title = existing?.title || deriveTitle(request.prompt)
 
-            // 同一轮的扩展和技能共用一次快照，避免两次读取之间的启停操作只对其中一类生效。
+            // 同一轮的 Extension 和 Skill 共用一次快照，避免两次读取之间的启停操作只对其中一类生效。
             const resources = await this.enabledPlugins()
             const { result: skills } = this.skills.discover({
                 workspaceDir,

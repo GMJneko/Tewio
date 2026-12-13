@@ -9,7 +9,7 @@ interface AddPluginDialogProps {
   close: () => void
 }
 
-/** 收集 npm 或本地插件来源，展示代码执行权限提示，用户确认后提交安装请求。 */
+/** 收集 Plugin 的 npm 来源或本地路径，展示代码执行权限提示，用户确认后提交安装请求。 */
 export function AddPluginDialog({ install, close }: AddPluginDialogProps): React.JSX.Element {
   const [kind, setKind] = useState<PluginInstall['kind']>('npm')
   const [source, setSource] = useState('')

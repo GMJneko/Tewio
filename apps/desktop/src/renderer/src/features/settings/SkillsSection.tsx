@@ -14,7 +14,7 @@ const SOURCE_LABELS: Record<SkillInfo['source'], string> = {
   builtin: '内置'
 }
 
-/** 设置页「Skills」分区：管理 ~/.tewio/settings.json 中的自定义技能扫描目录并展示当前已发现的 SKILL.md。 */
+/** 设置页「Skills」分区：管理 ~/.tewio/settings.json 中的自定义 Skill 扫描目录并展示当前已发现的 SKILL.md。 */
 export function SkillsSection(): React.JSX.Element {
   const settings = useRuntimeStore((s) => s.settings)
   const skills = useRuntimeStore((s) => s.skills)

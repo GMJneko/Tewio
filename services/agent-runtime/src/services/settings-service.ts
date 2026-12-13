@@ -19,7 +19,7 @@ function hasField(raw: unknown, key: string): boolean {
 }
 
 /**
- * Tewio 本地偏好（~/.tewio/settings.json）：默认模型与技能路径。
+ * Tewio 本地偏好（~/.tewio/settings.json）：默认模型与 Skill 路径。
  * 仅本地模式持久化；云端模式下始终视为空配置。
  */
 export class SettingsService {

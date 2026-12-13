@@ -23,7 +23,7 @@ export interface RuntimeOptions {
     tewioHome?: string
     /** 覆盖 SQLite 路径（默认 `<tewioHome>/tewio.db`，可传 `:memory:`）。 */
     databaseFile?: string
-    /** 追加的进程内 Pi 扩展工厂。 */
+    /** 随 Runtime 启动配置传入的额外 ExtensionFactory。 */
     extensions?: readonly ExtensionFactory[]
 }
 
@@ -54,7 +54,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
                 provider.models.some((model) => model.id === ref.model_id)
         )
     )
-    // 仅隐藏管理路由不够：云端的技能查询和会话启动也不能读取宿主机的用户插件。
+    // 除了不挂载 Plugin Router，云端还要避免在查询 Skill 和启动会话时读取宿主机上的用户 Plugin。
     const plugins: PluginService | null =
         mode === 'local'
             ? new PluginService(

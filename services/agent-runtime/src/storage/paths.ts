@@ -4,13 +4,13 @@ import { join, resolve } from 'node:path'
 /** ~/.tewio 下 runtime 使用的全部文件路径（由组装根解析一次后注入各存储）。 */
 export interface TewioPaths {
     readonly home: string
-    /** Tewio 专属本地偏好（默认模型、技能路径）。 */
+    /** Tewio 专属本地偏好（默认模型、Skill 路径）。 */
     readonly settingsFile: string
     readonly pluginsFile: string
     readonly modelsFile: string
     readonly authFile: string
     readonly databaseFile: string
-    /** 全局技能目录。 */
+    /** 全局 Skill 目录。 */
     readonly skillsDir: string
 }
 

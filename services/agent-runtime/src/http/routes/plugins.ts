@@ -2,11 +2,11 @@ import { Hono } from 'hono'
 import type { PluginService } from '../../services/plugin-service.ts'
 import { readJsonBody } from '../request.ts'
 
-/** 提供本地插件目录查询、安装、资源启停和移除接口。未配置鉴权令牌时仅开放查询。 */
+/** 创建本地 Plugin 管理 Router，提供目录查询、安装、资源启停和移除接口。未配置鉴权令牌时仅开放查询。 */
 export function pluginRoutes(plugins: PluginService, authConfigured: boolean): Hono {
     const app = new Hono()
     app.get('/', async (context) => context.json(await plugins.list()))
-    // 全局鉴权在未配置令牌时放行。插件变更可引入可执行代码，此时只允许上面的只读查询。
+    // 全局鉴权在未配置令牌时放行。Plugin 变更可引入可执行代码，此时只允许上面的只读查询。
     app.use('*', async (context, next) => {
         if (!authConfigured) {
             return context.json(

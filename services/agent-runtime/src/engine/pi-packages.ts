@@ -25,8 +25,8 @@ const metadata = z.object({
 })
 
 /**
- * 将包名、npm 来源串或 Pi 安装命令解析为统一的 npm 来源，或校验本地插件的绝对路径。
- * 只解析文本，不执行命令或检查文件，以便源文件丢失后仍能识别并移除插件。
+ * 将包名、npm 来源串或 Pi 安装命令解析为统一的 npm 来源，或校验本地 Plugin 的绝对路径。
+ * 只解析文本，不执行命令或检查文件，以便源文件丢失后仍能识别并移除 Plugin。
  */
 export function pluginSource({ kind, source }: PluginInstall) {
     if (kind === 'npm') {
@@ -40,14 +40,14 @@ export function pluginSource({ kind, source }: PluginInstall) {
 
 export type PluginSource = ReturnType<typeof pluginSource>
 
-/** 一次技能查询或会话启动使用的用户插件资源快照。 */
+/** 单次 Skill 查询或会话启动使用的 Plugin 资源快照。 */
 export interface PluginResources {
     extensions: string[]
     skills: string[]
 }
 
 /**
- * 通过 Pi SDK 安装和卸载 npm 插件，并从 npm 包、本地目录或单文件中发现扩展与技能。
+ * 通过 Pi SDK 安装和卸载 npm 包，并从 npm 包、本地目录或单文件中发现 Extension 和 Skill。
  * npm 包安装在 Tewio 的数据目录下，使用内存设置与 Pi CLI 的包配置隔离。
  */
 export class PiPackages {
@@ -61,8 +61,8 @@ export class PiPackages {
             settingsManager: SettingsManager.inMemory()
         }
         this.manager = new DefaultPackageManager({ ...options, commandOutput: 'capture' })
-        // Pi 1.10 的模块缓存跨会话且仅按入口路径命中。复用无插件的 loader，
-        // 让 SDK 在移除、同路径重装之间清缓存，不在管理请求里执行插件工厂。
+        // Pi 1.10 的模块缓存跨会话且仅按入口路径命中。复用不加载 Plugin 的 DefaultResourceLoader，
+        // 让 SDK 在移除和同路径重装之间清理缓存，避免在管理请求里执行 ExtensionFactory。
         this.cacheLoader = new DefaultResourceLoader({
             ...options,
             noExtensions: true,
@@ -73,7 +73,7 @@ export class PiPackages {
         })
     }
 
-    /** 解析待添加的插件来源，将本地路径和指向同一文件的符号链接统一为真实路径。 */
+    /** 解析待添加的 Plugin 来源，将本地路径和指向同一文件的符号链接统一为真实路径。 */
     resolve(input: PluginInstall): PluginSource {
         const location = pluginSource(input)
         if (location.kind === 'local') {
@@ -84,7 +84,7 @@ export class PiPackages {
         return location
     }
 
-    /** 刷新 Pi 的扩展模块缓存，并对 npm 来源执行安装或卸载。本地来源只刷新缓存。 */
+    /** 刷新 Pi 的 Extension 模块缓存，并对 npm 来源执行安装或卸载。本地来源只刷新缓存。 */
     async change(action: 'install' | 'remove', location: PluginSource) {
         await this.cacheLoader.reload()
         if (location.kind !== 'npm') return
@@ -102,8 +102,8 @@ export class PiPackages {
     }
 
     /**
-     * 读取单个插件的元数据，列出扩展入口和技能文件，并按停用列表标记各项的启用状态。
-     * 只检查磁盘上的资源，不执行扩展工厂。清单无效或找不到可用资源时抛出异常。
+     * 读取单个 Plugin 的元数据，列出 Extension 入口和 Skill 文件，并按停用列表标记各项的启用状态。
+     * 只检查磁盘上的资源，不执行 ExtensionFactory。清单无效或找不到可用资源时抛出异常。
      */
     async inspect(location: PluginSource, disabled: readonly string[]) {
         const { kind, name, source } = location
@@ -153,7 +153,7 @@ export class PiPackages {
             const stem = basename(file, extname(file))
             add('extension', file, stem === 'index' ? basename(dirname(file)) : stem)
         }
-        // 分入口解析，避免 Pi 提前合并不同入口的同名技能。工作区实际使用哪一项由 SkillService 决定。
+        // 分入口解析，避免 Pi 提前合并不同入口的同名 Skill。工作区实际使用哪一项由 SkillService 决定。
         for (const entry of resolved.skills) {
             const result = loadSkills({
                 cwd: root,

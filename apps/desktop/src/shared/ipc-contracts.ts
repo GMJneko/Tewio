@@ -59,7 +59,7 @@ export interface TewioDesktopBridge {
   getRuntimeConnection: () => Promise<RuntimeConnectionInfo>
   restartSidecar: () => Promise<RuntimeConnectionInfo>
   getSidecarLogs: () => Promise<string[]>
-  /** 打开系统选择器，返回扩展文件或插件目录的绝对路径；取消时返回 null。 */
+  /** 打开系统选择器，返回 Extension 文件或 Plugin 目录的绝对路径；取消时返回 null。 */
   pickPluginSource: (kind: 'file' | 'directory') => Promise<string | null>
   pickWorkspaceDirectory: () => Promise<string | null>
   getGitSummary: (workspaceDir: string) => Promise<GitWorkspaceSummary>

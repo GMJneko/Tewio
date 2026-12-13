@@ -16,7 +16,7 @@ import { SerialLock } from '../shared/async.ts'
 import { InvalidInputError, NotFoundError, StateConflictError } from '../shared/errors.ts'
 import type { PluginStore } from '../storage/plugin-store.ts'
 
-/** 生成用于去重和管理操作的插件 ID。npm 按包名区分，本地插件按真实路径区分。 */
+/** 生成用于去重和管理操作的 Plugin ID。npm 按包名区分，本地 Plugin 按真实路径区分。 */
 function pluginId({ kind, name, source }: PluginSource): string {
     return createHash('sha256').update(kind === 'npm' ? `npm:${name}` : source).digest('hex')
 }
@@ -27,8 +27,8 @@ function identify(source: string) {
 }
 
 /**
- * 管理本机用户安装的 Pi 插件，负责添加、移除和启停包内的扩展与技能。
- * 为插件页提供完整目录，为技能发现和会话启动提供已启用的资源路径。
+ * 管理用户在本机安装的 Pi Plugin，负责添加、移除以及包内 Extension 和 Skill 的启停。
+ * 为 PluginsPage 提供完整目录，为 SkillService 和 SessionService 提供已启用的资源路径。
  */
 export class PluginService {
     // 读取清单也要排队，避免在 npm 已改写依赖、plugins.json 尚未提交时读到不一致的资源。
@@ -40,7 +40,7 @@ export class PluginService {
         private readonly hasActiveSessions: () => boolean
     ) {}
 
-    /** 列出内置插件和用户插件，包含各用户插件的全部资源、启停状态或读取错误。 */
+    /** 列出内置和用户安装的 Plugin，包含每个用户安装包的资源清单、启停状态或读取错误。 */
     list(): Promise<PluginCatalog> {
         return this.lock.run(async () => {
             const installed = await Promise.all(
@@ -50,7 +50,7 @@ export class PluginService {
                         const plugin = await this.packages.inspect(location, disabled)
                         return InstalledPluginSchema.parse({ id: location.id, ...plugin })
                     } catch (error) {
-                        // 管理页需要保留异常包的身份和错误，否则用户无法移除已丢失的本地插件。
+                        // 保留 Plugin ID 和错误信息，让用户在源文件丢失后仍能从管理页移除该项。
                         return { ...location, resources: [], error: String(error) }
                     }
                 })
@@ -64,7 +64,7 @@ export class PluginService {
         })
     }
 
-    /** 按安装顺序汇总已启用的扩展入口和技能文件路径。任一插件解析失败时抛出异常。 */
+    /** 按安装顺序汇总已启用的 Plugin 入口和 Skill 文件路径。任一 Plugin 解析失败时抛出异常。 */
     enabledResources(): Promise<PluginResources> {
         return this.lock.run(async () => {
             const extensions: string[] = []
@@ -81,7 +81,7 @@ export class PluginService {
         })
     }
 
-    /** 安装 npm 包或登记本地插件，默认启用全部资源，返回新插件的 ID。 */
+    /** 安装 npm 包或登记本地 Plugin，默认启用全部资源，返回 Plugin ID。 */
     install(input: unknown) {
         return this.lock.run(async () => {
             const location = this.packages.resolve(PluginInstallSchema.parse(input))
@@ -110,7 +110,7 @@ export class PluginService {
         })
     }
 
-    /** 校验并替换指定插件的停用列表，未列出的资源全部启用。 */
+    /** 校验并替换指定 Plugin 的停用列表，未列出的资源全部启用。 */
     update(id: string, input: unknown) {
         return this.lock.run(async () => {
             const { disabled } = PluginSelectionSchema.parse(input)
@@ -124,7 +124,7 @@ export class PluginService {
         })
     }
 
-    /** 移除用户插件及其启停配置。npm 包会卸载，本地插件保留源文件。 */
+    /** 移除用户安装的 Plugin 及其启停配置。npm 包会卸载，本地 Plugin 保留源文件。 */
     remove(id: string) {
         return this.lock.run(async () => {
             const { plugins, current, location } = this.find(id)
@@ -142,7 +142,7 @@ export class PluginService {
     }
 
     private assertCanChangeFiles(location: PluginSource) {
-        // 运行中的扩展可能按需导入依赖。启停只改下一轮的配置，npm 操作却会改写共享依赖树。
+        // 运行中的 Extension 可能按需导入依赖。启停只改下一轮的配置，npm 操作却会改写共享依赖树。
         if (location.kind === 'npm' && this.hasActiveSessions()) {
             throw new StateConflictError('会话运行中，请等待结束后再安装或移除 npm 插件')
         }

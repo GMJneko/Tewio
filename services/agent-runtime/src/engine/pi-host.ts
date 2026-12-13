@@ -76,7 +76,7 @@ export class PiHost {
             cwd: options.workspaceDir,
             agentDir: this.options.agentDir,
             settingsManager,
-            // 关闭自动发现，避免工作区代码随会话启动执行。显式入口和内置工厂仍由 Pi 加载。
+            // 关闭自动发现，避免工作区代码随会话启动执行。Pi 仍会加载显式指定的 Plugin 入口和内置 ExtensionFactory。
             noExtensions: true,
             additionalExtensionPaths: options.extensionPaths,
             noSkills: true,
@@ -91,7 +91,7 @@ export class PiHost {
             const details = errors.map(({ path, error }) => `${path}: ${error}`).join('; ')
             throw new InvalidInputError(`插件加载失败：${details}`, 'plugin_load_failed')
         }
-        // 续聊时 Pi 会恢复历史中被移除的工具状态，显式加回本轮启用的默认可见插件工具。
+        // 续聊时 Pi 会恢复历史中的工具移除记录，需要显式加回本轮启用且默认可见的 Plugin 工具。
         const toolModifiers = extensions
             .filter(extension => options.extensionPaths.includes(extension.path))
             .flatMap(extension => [...extension.tools.values()])
@@ -105,7 +105,7 @@ export class PiHost {
             { id: options.sessionId },
             options.history && [JSON.parse(options.history.header), ...history.entries]
         )
-        // 每轮由 AgentSessionRuntime 管理扩展生命周期。只释放 AgentSession 不会触发 session_shutdown。
+        // 每轮由 AgentSessionRuntime 管理 Extension 生命周期。只释放 AgentSession 不会触发 session_shutdown。
         const runtime = await createAgentSessionRuntime(
             async ({ cwd, agentDir, sessionManager, sessionStartEvent }) => {
                 // 复用本轮选定的模型快照，避免 createAgentSessionServices 自动刷新并重读磁盘配置。

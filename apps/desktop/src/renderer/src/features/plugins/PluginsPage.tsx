@@ -15,7 +15,7 @@ interface PluginRowProps {
   remove: () => void
 }
 
-/** 展示一个用户插件的扩展和技能，支持逐项或整包启停，以及移除整个插件。 */
+/** 展示单个 Plugin 的 Extension 和 Skill，支持逐项启停、整包启停和移除。 */
 function PluginRow({ plugin, busy, update, remove }: PluginRowProps): React.JSX.Element {
   const { name, version, source, resources, error } = plugin
   // 整包状态由资源推导。单项切换也要提交完整的停用列表，保留其他资源的选择。
@@ -116,7 +116,7 @@ function PluginRow({ plugin, busy, update, remove }: PluginRowProps): React.JSX.
   )
 }
 
-/** 本地插件管理页。分组展示内置和用户插件，插件变更后同步刷新当前工作区的可用技能。 */
+/** 本地 Plugin 管理页。分组展示内置和用户安装的 Plugin，变更后同步刷新当前工作区的可用 Skill。 */
 export function PluginsPage(): React.JSX.Element {
   const client = useRuntimeStore((state) => state.client)
   const connection = useRuntimeStore((state) => state.connection)

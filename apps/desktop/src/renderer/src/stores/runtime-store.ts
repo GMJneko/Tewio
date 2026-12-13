@@ -49,7 +49,7 @@ function requireDesktopBridge(): Window['tewioDesktop'] {
   return window.tewioDesktop
 }
 
-// 工作区切换和插件变更都能触发刷新，旧请求的结果和错误都不能覆盖最新列表。
+// 工作区切换和 Plugin 变更都会触发 Skill 刷新，旧请求的结果和错误都不能覆盖最新列表。
 let skillsRequest = 0
 
 export const useRuntimeStore = create<RuntimeStoreState>((set, get) => ({

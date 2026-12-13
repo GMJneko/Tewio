@@ -309,7 +309,7 @@ export const SkillInfoSchema = z.object({
 })
 export type SkillInfo = z.infer<typeof SkillInfoSchema>
 
-/** 添加用户插件的请求。source 为本地绝对路径，或 npm 包名、来源串、Pi 安装命令。 */
+/** 添加 Plugin 的请求。source 为本地绝对路径，或 npm 包名、来源串、Pi 安装命令。 */
 export const PluginInstallSchema = z.strictObject({
     kind: z.enum(['local', 'npm']),
     source: z.string().trim().min(1)
@@ -329,8 +329,8 @@ const PluginSummarySchema = z.object({
 })
 
 /**
- * 用户插件详情，包含来源、版本和包内扩展与技能的启停状态。资源读取失败时由 error 描述原因。
- * enabled 表示用户的启停选择，当前工作区实际可用的技能由 GET /skills 返回。
+ * 用户安装的 Plugin 详情，包含来源、版本和包内 Extension 与 Skill 的启停状态。读取失败时由 error 描述原因。
+ * enabled 表示用户的启停选择，当前工作区实际可用的 Skill 由 GET /skills 返回。
  */
 export const InstalledPluginSchema = PluginSummarySchema.extend({
     kind: PluginInstallSchema.shape.kind,
@@ -346,7 +346,7 @@ export const InstalledPluginSchema = PluginSummarySchema.extend({
 })
 export type InstalledPlugin = z.infer<typeof InstalledPluginSchema>
 
-/** GET /plugins 返回的全局插件目录，按内置插件和用户安装的插件分组。 */
+/** GET /plugins 返回的全局 Plugin 目录，按内置和用户安装两类分组。 */
 export const PluginCatalogSchema = z.object({
     builtin: z.array(PluginSummarySchema),
     installed: z.array(InstalledPluginSchema)
