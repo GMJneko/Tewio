@@ -149,7 +149,7 @@ export function ModelSelector(): React.JSX.Element {
           ) : (
             groups.map((group, groupIndex) => (
               <div key={group.provider.id} className={cn(groupIndex > 0 && 'mt-1.5')}>
-                <div className="px-2.5 pb-1 pt-1 text-caption font-normal text-fg-secondary">
+                <div className={cn(MENU_CLASSES.label, groupIndex === 0 && 'pt-1')}>
                   {group.provider.name}
                 </div>
 
@@ -202,9 +202,7 @@ export function ModelSelector(): React.JSX.Element {
                                 (isSelected || submenuOpen) && 'bg-menu-hover'
                               )}
                             >
-                              <span className="truncate font-normal leading-snug">
-                                {displayName}
-                              </span>
+                              <span className="truncate font-normal">{displayName}</span>
                               <span className="flex shrink-0 items-center gap-1.5">
                                 {isSelected && (
                                   <Check className={MENU_CLASSES.check} strokeWidth={1.85} />
@@ -224,7 +222,7 @@ export function ModelSelector(): React.JSX.Element {
                             sideOffset={8}
                             alignOffset={-6}
                             collisionPadding={8}
-                            className="w-[144px]"
+                            className="w-[144px] space-y-0"
                             onOpenAutoFocus={(e) => e.preventDefault()}
                             onMouseEnter={cancelCloseSubmenu}
                             onMouseLeave={scheduleCloseSubmenu}
@@ -234,37 +232,37 @@ export function ModelSelector(): React.JSX.Element {
                               }
                             }}
                           >
-                            <div className={MENU_CLASSES.label}>思考等级</div>
-                            {thinkingOptions.map((opt) => {
-                              const levelSelected =
-                                isSelected && effectiveThinkingLevel === opt.value
-                              return (
-                                <button
-                                  key={String(opt.value)}
-                                  type="button"
-                                  onClick={() =>
-                                    handleSelectModelWithThinking(
-                                      group.provider.id,
-                                      model.id,
-                                      opt.value
-                                    )
-                                  }
-                                  className={cn(
-                                    MENU_CLASSES.itemBase,
-                                    MENU_CLASSES.itemDefault,
-                                    'w-full text-left hover:bg-menu-hover',
-                                    levelSelected && 'bg-menu-hover'
-                                  )}
-                                >
-                                  <span className="truncate font-normal leading-snug">
-                                    {opt.label}
-                                  </span>
-                                  {levelSelected && (
-                                    <Check className={MENU_CLASSES.check} strokeWidth={1.85} />
-                                  )}
-                                </button>
-                              )
-                            })}
+                            <div className={cn(MENU_CLASSES.label, 'pt-1')}>思考等级</div>
+                            <div className="space-y-0.5">
+                              {thinkingOptions.map((opt) => {
+                                const levelSelected =
+                                  isSelected && effectiveThinkingLevel === opt.value
+                                return (
+                                  <button
+                                    key={String(opt.value)}
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectModelWithThinking(
+                                        group.provider.id,
+                                        model.id,
+                                        opt.value
+                                      )
+                                    }
+                                    className={cn(
+                                      MENU_CLASSES.itemBase,
+                                      MENU_CLASSES.itemDefault,
+                                      'w-full text-left hover:bg-menu-hover',
+                                      levelSelected && 'bg-menu-hover'
+                                    )}
+                                  >
+                                    <span className="truncate font-normal">{opt.label}</span>
+                                    {levelSelected && (
+                                      <Check className={MENU_CLASSES.check} strokeWidth={1.85} />
+                                    )}
+                                  </button>
+                                )
+                              })}
+                            </div>
                           </PopoverContent>
                         </Popover>
                       )
@@ -288,7 +286,7 @@ export function ModelSelector(): React.JSX.Element {
                           isSelected && 'bg-menu-hover'
                         )}
                       >
-                        <span className="truncate font-normal leading-snug">{displayName}</span>
+                        <span className="truncate font-normal">{displayName}</span>
                         {isSelected && <Check className={MENU_CLASSES.check} strokeWidth={1.85} />}
                       </button>
                     )

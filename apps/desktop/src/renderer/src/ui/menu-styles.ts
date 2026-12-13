@@ -9,7 +9,7 @@ export const MENU_CLASSES = {
   surface:
     'tewio-menu z-50 space-y-0.5 rounded-menu bg-menu concentric-p-1.5 text-menu-ink shadow-menu outline-none [-webkit-font-smoothing:auto] select-none',
   itemBase:
-    'flex cursor-pointer items-center justify-between gap-4 rounded-nested px-2.5 py-[7px] text-ui outline-none transition-colors duration-100 data-[highlighted]:bg-menu-hover',
+    'flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-nested px-2.5 py-1.5 text-ui outline-none transition-colors duration-100 data-[highlighted]:bg-menu-hover',
   itemDefault: 'text-menu-ink',
   itemMuted: 'text-menu-ink-muted data-[highlighted]:text-menu-ink',
   subTriggerOpen: 'data-[state=open]:bg-menu-hover',

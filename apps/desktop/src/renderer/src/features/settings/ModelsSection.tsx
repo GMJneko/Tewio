@@ -25,6 +25,7 @@ import type {
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
+import { MENU_CLASSES } from '@renderer/ui/menu-styles'
 import { Popover, PopoverAnchor, PopoverContent } from '@renderer/ui/primitives/Popover'
 import {
   CustomModelEditorCard,
@@ -1703,7 +1704,8 @@ function ProviderCombobox({
 
   const itemClass = (active: boolean, highlighted = false): string =>
     cn(
-      'flex w-full cursor-pointer items-center justify-between gap-3 rounded-nested px-2.5 py-[7px] text-left text-ui transition-colors duration-100',
+      MENU_CLASSES.itemBase,
+      'w-full gap-3 text-left',
       active
         ? 'bg-subtle font-medium text-fg'
         : highlighted

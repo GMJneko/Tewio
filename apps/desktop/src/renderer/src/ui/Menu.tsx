@@ -52,7 +52,7 @@ export function MenuItem({
       <span className="flex min-w-0 items-center gap-2.5">
         {icon && <span className={MENU_CLASSES.icon}>{icon}</span>}
         <span className="min-w-0">
-          <span className="block truncate font-normal leading-snug">{label}</span>
+          <span className="block truncate font-normal">{label}</span>
           {description && (
             <span className="mt-0.5 block truncate text-caption text-fg-secondary">
               {description}
@@ -109,7 +109,7 @@ export function MenuSubTrigger({
       <span className="flex min-w-0 items-center gap-2.5">
         {icon && <span className={MENU_CLASSES.icon}>{icon}</span>}
         <span className="min-w-0">
-          <span className="block truncate font-normal leading-snug">{label}</span>
+          <span className="block truncate font-normal">{label}</span>
           {description && (
             <span className="mt-0.5 block truncate text-caption text-fg-secondary">
               {description}
