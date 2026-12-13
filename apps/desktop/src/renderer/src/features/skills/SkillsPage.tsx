@@ -7,6 +7,7 @@ import { ScrollArea } from '@renderer/ui/ScrollArea'
 export function SkillsPage(): React.JSX.Element {
   const selectedWorkspaceDir = useWorkbenchStore((s) => s.selectedWorkspaceDir)
   const skills = useRuntimeStore((s) => s.skills)
+  const skillsError = useRuntimeStore((s) => s.skillsError)
   const refreshSkills = useRuntimeStore((s) => s.refreshSkills)
 
   useEffect(() => {
@@ -19,8 +20,7 @@ export function SkillsPage(): React.JSX.Element {
         <div>
           <h1 className="text-heading font-semibold text-fg">Skill 管理</h1>
           <p className="mt-1 text-ui text-fg-secondary">
-            自动扫描并加载 `~/.tewio/skills/` 与当前工作区 `.agents/skills/` 下的 `SKILL.md`
-            技能，通过 Pi 资源加载器注入会话上下文。
+            按工作区、全局、自定义目录、插件包和内置技能的顺序合并，同名技能仅展示优先级最高的一项。
           </p>
         </div>
         <button
@@ -64,8 +64,14 @@ export function SkillsPage(): React.JSX.Element {
       </div>
 
       <div className="rounded-2xl border border-card bg-surface p-5">
-        <div className="text-ui font-semibold text-fg">已发现技能（{skills.length}）</div>
-        {skills.length === 0 ? (
+        <div className="text-ui font-semibold text-fg">
+          已发现技能{!skillsError && `（${skills.length}）`}
+        </div>
+        {skillsError ? (
+          <p role="alert" className="mt-3 text-ui text-danger break-all select-text">
+            {skillsError}
+          </p>
+        ) : skills.length === 0 ? (
           <div className="mt-4 rounded-xl border border-dashed border-card bg-subtle/40 py-8 text-center text-ui text-fg-muted">
             当前目录下未发现 `SKILL.md` 技能
           </div>
@@ -73,7 +79,7 @@ export function SkillsPage(): React.JSX.Element {
           <div className="mt-3 space-y-2">
             {skills.map((skill) => (
               <div
-                key={skill.path}
+                key={skill.name}
                 className="rounded-xl border border-hairline bg-subtle/40 p-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -81,7 +87,7 @@ export function SkillsPage(): React.JSX.Element {
                     {skill.name}
                   </span>
                   <span className="rounded-full bg-surface px-2 py-0.5 text-caption text-fg-secondary">
-                    {skill.source}
+                    {skill.source === 'package' ? '插件包' : skill.source}
                   </span>
                 </div>
                 {skill.description && (

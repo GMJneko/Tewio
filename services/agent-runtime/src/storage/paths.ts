@@ -6,6 +6,7 @@ export interface TewioPaths {
     readonly home: string
     /** Tewio 专属本地偏好（默认模型、技能路径）。 */
     readonly settingsFile: string
+    readonly pluginsFile: string
     readonly modelsFile: string
     readonly authFile: string
     readonly databaseFile: string
@@ -22,6 +23,7 @@ export function tewioPaths(home: string): TewioPaths {
     return {
         home,
         settingsFile: join(home, 'settings.json'),
+        pluginsFile: join(home, 'plugins.json'),
         modelsFile: join(home, 'models.json'),
         authFile: join(home, 'auth.json'),
         databaseFile: join(home, 'tewio.db'),

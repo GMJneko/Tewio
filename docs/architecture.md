@@ -29,7 +29,7 @@
 | 组件 | 当前实现 | 尚未具备 |
 | :--- | :--- | :--- |
 | `apps/desktop` | Electron + React 工作台；主进程拉起本机 Sidecar；Renderer 支持会话、流式消息、模型、技能和交互卡片 | 现有「新建任务」实际打开空白会话；没有组织任务和指派记录 |
-| `services/agent-runtime` | TypeScript、Hono、Pi Agent、SQLite WAL；支持 `local` / `cloud` 模式、会话快照、HTTP/SSE、工具扩展和 `ask_user_question` | `cloud` 只提供运行模式，不包含持久调度、隔离环境管理或组织授权；`permission` 仅预留契约 |
+| `services/agent-runtime` | TypeScript、Hono、Pi Agent、SQLite WAL；支持 `local` / `cloud` 模式、会话快照、HTTP/SSE、本地 Pi 插件包、工具扩展和 `ask_user_question` | 用户插件仅在本地运行；`cloud` 不包含持久调度、隔离环境管理或组织授权；`permission` 仅预留契约 |
 | `packages/protocol` | 桌面与 Runtime 直接共享的 TypeScript 类型、Zod 校验和消息投影 | 当前启动请求没有任务绑定；也没有组织业务 API |
 
 v3 新增的后端是 **Go 组织控制面**。现有 Pi 宿主、模型适配、会话持久化和桌面通信保留在 TypeScript 侧，不用 Go 重写。

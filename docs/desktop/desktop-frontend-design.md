@@ -52,6 +52,7 @@
 │ 新建任务      ├──────────────────────────────────┤ Inspector    │
 │ Skill        │                                  │ floating：   │
 │ MCP          │   Conversation / EmptyWelcome     │ 悬浮白卡     │
+│ 插件         │                                  │              │
 │ 项目 ▾       │                                  │ panel：      │
 │ 最近 ▾       │   ┌ Composer ───────────────────┐ │ 停靠面板 +   │
 │              │   └─────────────────────────────┘ │ 详情视图     │
@@ -61,7 +62,7 @@
 
 | 区域 | 规范 |
 | :--- | :--- |
-| Sidebar | 可折叠、可拖拽调宽（有最小/最大值，宽度持久化）。顶部固定 3 个一级入口：**新建任务 / Skill / MCP**；下方是 `项目` 分组树和 `最近` 会话；左下角放空间卡与设置入口；通知铃铛放在侧栏顶行。 |
+| Sidebar | 可折叠、可拖拽调宽（有最小/最大值，宽度持久化）。本地一级入口为 **新建任务 / Skill / MCP / 插件**；下方是 `项目` 分组树和 `最近` 会话；左下角放空间卡与设置入口；通知铃铛放在侧栏顶行。 |
 | 主画布 | 内容区最大宽度 `768px` 居中；空态页居中展示品牌标语 + Composer + 项目目录胶囊。 |
 | Inspector | 三态 `closed / floating / panel`。`floating` 是约 280px 的悬浮卡，按 Widget 垂直堆叠；打开详情（Diff、文件预览、产物）时切到 `panel`，原地拉宽到 560–720px（可拖拽），顶部 `← 返回概览` 回到 `floating`。任何状态都不能遮挡对话流。 |
 | 标题栏 | macOS 用 `hiddenInset` 融合标题栏，可拖拽区域显式声明 `app-region: drag`，交互控件设为 `no-drag`。 |
@@ -183,6 +184,13 @@ apps/desktop/src/
     ├── app/             # 组装根：App、bootstrap（唯一注册点）、全局样式与 Token
     ├── shell/           # 工作台骨架：布局、Sidebar、TopBar、InspectorDrawer、注册表与契约
     ├── features/        # 业务模块，一个 feature 一个目录，互不 import
+    │   ├── chat/        # 会话与输入
+    │   ├── inspector-widgets/ # 右侧抽屉内容
+    │   ├── mcp/         # MCP Server
+    │   ├── notifications/ # 通知
+    │   ├── plugins/     # 本地 Pi 插件管理与资源启停
+    │   ├── settings/    # 设置
+    │   └── skills/      # 当前工作区合并后的技能列表
     ├── stores/          # 按领域划分的 Zustand store
     ├── sdk/             # 通信与协议层（无 React 依赖）：HTTP + SSE 客户端、SSE 解析、事件投影
     └── ui/              # 无业务的基础组件
@@ -337,7 +345,9 @@ upsertCustomProvider: (id, input) =>
 | `streamSession` | `GET /sessions/{id}/stream`（SSE） |
 | `getSettings` / `updateSettings` | `GET/PUT /settings` |
 | `listProviders` / `connectProvider` / `upsertCustomProvider` / … | `/providers/*` |
-| `listSkills` | `GET /skills` |
+| `listSkills` | `GET /skills?workspace_dir=…`，合并去重后的可用技能 |
+| `listPlugins` / `installPlugin` | `GET / POST /plugins`，仅本地 |
+| `updatePlugin` / `removePlugin` | `PUT / DELETE /plugins/:id`，仅本地 |
 
 ### 7.2 SSE
 
@@ -505,7 +515,7 @@ upsertCustomProvider: (id, input) =>
 
 ## 12. 已确认决策
 
-1. 当前本地工作台的侧栏一级入口为 **新建任务 / Skill / MCP**；通知放在顶行铃铛，设置放在左下角空间卡；以后的新页面通过 `pageRegistry` 扩展。
+1. 当前本地工作台的侧栏一级入口为 **新建任务 / Skill / MCP / 插件**；通知放在顶行铃铛，设置放在左下角空间卡；以后的新页面通过 `pageRegistry` 扩展。插件页显示完整包内清单，Skill 页只显示当前工作区实际合并结果。市场链接由系统浏览器打开；本地插件通过 `pickPluginSource` 选择，代码只在 Runtime 中加载。
 2. 右侧抽屉的详情视图在原地拉宽（`panel` 模式），通过 `← 返回概览` 回到悬浮卡，不遮挡对话。
 3. 暂不拆分 `packages/sdk-client` / `packages/ui-core`；`sdk/` 和 `ui/` 保持零业务依赖，等出现第二个消费端时再平移出去。
 4. 桌面与 TypeScript Runtime 的协议只通过 `@tewio/protocol` 共享，不走代码生成。

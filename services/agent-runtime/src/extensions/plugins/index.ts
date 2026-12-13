@@ -1,9 +1,9 @@
 import type { ExtensionFactory } from '@earendil-works/pi-coding-agent'
-// import { customExtension } from './custom-plugin.ts'
+import type { PluginCatalog } from '@tewio/protocol'
 
 /**
- * 生产运行时内置 Pi 扩展注册表：新增自定义 `ExtensionFactory` 后直接加入此数组即可。
+ * 注册 Tewio 内置的 Pi 插件。插件页读取每项的标识、名称和描述，PiHost 通过对应的工厂创建扩展。
  */
-export const BUILTIN_EXTENSIONS: readonly ExtensionFactory[] = [
-    // customExtension,
-]
+export const BUILTIN_EXTENSIONS: readonly (PluginCatalog['builtin'][number] & {
+    factory: ExtensionFactory
+})[] = []

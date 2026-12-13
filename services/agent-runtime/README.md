@@ -11,10 +11,10 @@ src/
 ├── runtime.ts         组装根：创建 SQLite 数据库、存储、引擎、服务并完成依赖接线
 │
 ├── http/              传输层：CORS、鉴权、请求解析、领域错误 → HTTP 状态码
-│   ├── app.ts         createHttpApp()；/settings、/providers 仅本地模式挂载
+│   ├── app.ts         createHttpApp()；/settings、/providers、/plugins 仅本地模式挂载
 │   ├── middleware.ts
 │   ├── request.ts
-│   └── routes/        sessions / providers / settings / skills
+│   └── routes/        sessions / providers / settings / skills / plugins
 │
 ├── services/          用例层：编排 engine + storage + extensions + clients
 │   ├── index.ts              应用服务集合 RuntimeServices
@@ -68,7 +68,8 @@ main / runtime (组装根)
 - Pi 负责插话和追加消息的调度。Tewio 只为确认入队的输入保留 ID、通道和原文；未消费的草稿按提交顺序退回。
 - 续聊时每个历史条目只解码一次。首次运行中快照按需生成并缓存完整历史时间线，再合并实时增量；`/messages` 只返回已落库的历史。
 - `models.json` 的模型字段由 Pi 校验。Tewio 检查地址和密钥策略；候选文件通过校验后，从正式路径重建并发布目录，供后续刷新使用。
-- `GET /skills` 和会话注入共用 Pi `loadSkills()`，仅加载工作区、全局、配置和内置来源。列表返回目录，Pi 使用实际文件路径。声明 `disable-model-invocation: true` 的技能仅支持显式 `/skill:name` 调用。
+- `GET /skills` 和会话注入共用 Pi `loadSkills()`，按工作区、全局、配置、已启用插件包、内置的顺序合并。列表返回目录，Pi 使用实际文件路径。声明 `disable-model-invocation: true` 的技能仅支持显式 `/skill:name` 调用。
+- 仅本地支持[用户插件管理](src/extensions/README.md)，修改插件必须鉴权。使用本机 npm 或直接引用本地路径，插件来源与停用资源独立保存于 `plugins.json`。
 - `thinking_level` 省略或为 `null` 时，新会话使用 Pi 默认等级，续聊恢复历史等级。显式选择（包括 `off`）由 Pi 适配模型能力并记录在会话树中。
 - 桌面端先读 `GET /sessions/:id/snapshot`，再通过 `run_id` 和 `Last-Event-ID` 增量订阅。详见[会话一致性](../../docs/agent-runtime/agent-runtime-design.md)。
 - `POST /sessions/:id/abort` 返回 204 前会等待本轮结束、异步扩展关闭和最终持久化。无法取消的准备钩子需要先返回；已发出的请求只能尽力中止。

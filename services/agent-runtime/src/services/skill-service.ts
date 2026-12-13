@@ -4,34 +4,39 @@ import { loadSkills } from '@earendil-works/pi-coding-agent'
 import type { RuntimeMode, SkillInfo } from '@tewio/protocol'
 import { BUILTIN_SKILL_NAMES, resolveBuiltinSkillsDir } from '../extensions/skills'
 import type { SettingsService } from './settings-service.ts'
+import type { PluginResources } from '../engine/pi-packages.ts'
 
 export interface SkillServiceOptions {
     mode: RuntimeMode
     /** 全局技能目录（~/.tewio/skills）。 */
     globalSkillsDir: string
     settings: SettingsService
+    enabledPlugins: () => Promise<PluginResources>
 }
 
 /**
  * 技能发现：按 `workspace (<workspace>/.agents/skills)` > `global (~/.tewio/skills)` >
- * `configured` > `builtin` 的优先级合并并按名称去重。
+ * `configured` > `package` > `builtin` 的优先级合并并按名称去重。
  * Pi 资源加载器与 `GET /skills` 共用本服务，保证 Agent 实际技能与 UI 展示一致。
  */
 export class SkillService {
     private readonly mode: RuntimeMode
     private readonly globalSkillsDir: string
     private readonly settings: SettingsService
+    private readonly enabledPlugins: () => Promise<PluginResources>
     private readonly builtinSkillsDir = resolveBuiltinSkillsDir()
 
     constructor(options: SkillServiceOptions) {
         this.mode = options.mode
         this.globalSkillsDir = options.globalSkillsDir
         this.settings = options.settings
+        this.enabledPlugins = options.enabledPlugins
     }
 
     public discover(options: {
         workspaceDir?: string | null
         configuredSkills?: readonly string[]
+        packageSkills: readonly string[]
     }) {
         const sources: { path: string; source: SkillInfo['source'] }[] = []
         if (options.workspaceDir) {
@@ -44,6 +49,7 @@ export class SkillService {
         for (const raw of options.configuredSkills ?? []) {
             sources.push({ path: resolve(raw), source: 'configured' })
         }
+        for (const path of options.packageSkills) sources.push({ path, source: 'package' })
         for (const name of BUILTIN_SKILL_NAMES) {
             const path = join(this.builtinSkillsDir, name, 'SKILL.md')
             if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
@@ -60,10 +66,11 @@ export class SkillService {
         return { result, sources }
     }
 
-    /** 对外技能列表：本地模式额外包含 settings.json 中配置的技能路径。 */
-    public list(workspaceDir: string | null): SkillInfo[] {
+    /** GET /skills 返回默认会话合并去重后的可用技能；被同名技能覆盖的插件资源仍可在 GET /plugins 管理。 */
+    public async list(workspaceDir: string | null): Promise<SkillInfo[]> {
         const configuredSkills = this.mode === 'local' ? this.settings.read().skills : []
-        const { result, sources } = this.discover({ workspaceDir, configuredSkills })
+        const { skills: packageSkills } = await this.enabledPlugins()
+        const { result, sources } = this.discover({ workspaceDir, configuredSkills, packageSkills })
         return result.skills
             .map(({ name, description, baseDir, filePath }) => {
                 const { source } = sources.find(

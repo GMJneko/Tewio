@@ -57,6 +57,8 @@ async function main(): Promise<void> {
         absWorkingDir: runtimeDir,
         bundle: true,
         platform: 'node',
+        // 打包后没有独立的 Pi node_modules，需让 Jiti 从内嵌模块解析 TS 扩展引用的 SDK。
+        define: { PI_BUNDLED_NODE: 'true' },
         format: 'esm',
         target: 'node24',
         mainFields: ['module', 'main'],

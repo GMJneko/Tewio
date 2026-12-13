@@ -1,0 +1,151 @@
+import { useState } from 'react'
+import { Dialog } from 'radix-ui'
+import { FileCode2, FolderOpen, LoaderCircle, X } from 'lucide-react'
+import type { PluginInstall } from '@renderer/sdk/runtime-types'
+import { cn } from '@renderer/ui/cn'
+
+interface AddPluginDialogProps {
+  install: (input: PluginInstall) => Promise<void>
+  close: () => void
+}
+
+/** 收集 npm 或本地插件来源，展示代码执行权限提示，用户确认后提交安装请求。 */
+export function AddPluginDialog({ install, close }: AddPluginDialogProps): React.JSX.Element {
+  const [kind, setKind] = useState<PluginInstall['kind']>('npm')
+  const [source, setSource] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function pick(type: 'file' | 'directory'): Promise<void> {
+    setError('')
+    try {
+      const path = await window.tewioDesktop.pickPluginSource(type)
+      if (path) setSource(path)
+    } catch (err) {
+      setError(String(err))
+    }
+  }
+
+  async function submit(): Promise<void> {
+    setPending(true)
+    setError('')
+    try {
+      await install({ kind, source })
+      close()
+    } catch (err) {
+      setError(String(err))
+      setPending(false)
+    }
+  }
+
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && !pending && close()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="tewio-overlay fixed inset-0 z-50 bg-black/20" />
+        <Dialog.Content className="tewio-dialog fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[490px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-card bg-surface p-5 text-ui text-fg shadow-dialog focus:outline-none">
+          <div className="flex items-center justify-between">
+            <Dialog.Title className="text-heading font-semibold">添加插件</Dialog.Title>
+            <Dialog.Close
+              disabled={pending}
+              aria-label="关闭"
+              className="rounded-lg p-1 hover:bg-hover"
+            >
+              <X className="size-4" />
+            </Dialog.Close>
+          </div>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (source.trim() && !pending) void submit()
+            }}
+          >
+            <fieldset disabled={pending} className="mt-4 flex min-w-0 flex-col gap-4">
+              <div className="flex rounded-xl bg-subtle p-1">
+                {(['npm', 'local'] as const).map((option) => (
+                  <button
+                    type="button"
+                    key={option}
+                    aria-pressed={kind === option}
+                    onClick={() => {
+                      if (option === kind) return
+                      setKind(option)
+                      setSource('')
+                      setError('')
+                    }}
+                    className={cn(
+                      'flex-1 rounded-lg py-1.5',
+                      kind === option && 'bg-surface shadow-sm'
+                    )}
+                  >
+                    {option === 'npm' ? 'npm 安装' : '本地插件'}
+                  </button>
+                ))}
+              </div>
+              {kind === 'npm' ? (
+                <label className="space-y-2">
+                  <span>npm 包名或 Pi 安装命令</span>
+                  <input
+                    value={source}
+                    onChange={(event) => setSource(event.target.value)}
+                    placeholder="pi install npm:pi-extensions"
+                    spellCheck={false}
+                    className="block w-full rounded-lg border border-card bg-canvas px-3 py-2 font-mono text-code focus:border-accent focus:outline-none"
+                  />
+                  <span className="text-caption text-fg-muted">
+                    需要本机已安装 npm。指定版本时请输入「包名@版本」。
+                  </span>
+                </label>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void pick('file')}
+                      className="inline-flex items-center gap-2 rounded-lg border border-card px-3 py-2 hover:bg-hover"
+                    >
+                      <FileCode2 className="size-4" />
+                      选择 .ts / .js 文件
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void pick('directory')}
+                      className="inline-flex items-center gap-2 rounded-lg border border-card px-3 py-2 hover:bg-hover"
+                    >
+                      <FolderOpen className="size-4" />
+                      选择插件目录
+                    </button>
+                  </div>
+                  {source && <p className="font-mono text-code break-all select-text">{source}</p>}
+                  <p className="text-caption text-fg-muted">
+                    直接引用原路径，不复制文件或安装本地依赖。
+                  </p>
+                </div>
+              )}
+              <Dialog.Description className="rounded-lg bg-subtle p-3 leading-relaxed text-fg-secondary">
+                仅安装可信来源。安装和运行插件可在本机执行代码，访问文件与会话数据。所有扩展和技能默认启用，Pi
+                终端专属界面不受支持。
+              </Dialog.Description>
+              {error && (
+                <p role="alert" className="text-danger break-all select-text">
+                  {error}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Dialog.Close type="button" className="rounded-lg px-3 py-1.5 hover:bg-hover">
+                  取消
+                </Dialog.Close>
+                <button
+                  disabled={!source.trim()}
+                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-1.5 text-accent-fg disabled:opacity-50"
+                >
+                  {pending && <LoaderCircle className="size-4 animate-spin" />}
+                  {pending ? '正在安装…' : '确认安装'}
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

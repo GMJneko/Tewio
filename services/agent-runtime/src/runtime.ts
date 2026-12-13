@@ -2,14 +2,17 @@ import type { ExtensionFactory } from '@earendil-works/pi-coding-agent'
 import type { RuntimeMode } from '@tewio/protocol'
 import { InteractionGate } from './engine/interaction-gate.ts'
 import { PiHost } from './engine/pi-host.ts'
+import { PiPackages } from './engine/pi-packages.ts'
 import type { RuntimeServices } from './services/index.ts'
 import { ProviderService } from './services/provider-service.ts'
 import { SessionService } from './services/session-service.ts'
 import { SettingsService } from './services/settings-service.ts'
 import { SkillService } from './services/skill-service.ts'
+import { PluginService } from './services/plugin-service.ts'
 import { SerialLock } from './shared/async.ts'
 import { resolveTewioHome, tewioPaths } from './storage/paths.ts'
 import { SettingsStore } from './storage/settings-store.ts'
+import { PluginStore } from './storage/plugin-store.ts'
 import { TewioSqliteDb } from './storage/sqlite-db.ts'
 import { ModelsStore } from './storage/models-store.ts'
 import { SqliteSessionStore } from './storage/sqlite-session-store.ts'
@@ -51,7 +54,23 @@ export function createRuntime(options: RuntimeOptions): Runtime {
                 provider.models.some((model) => model.id === ref.model_id)
         )
     )
-    const skills = new SkillService({ mode, globalSkillsDir: paths.skillsDir, settings })
+    // 仅隐藏管理路由不够：云端的技能查询和会话启动也不能读取宿主机的用户插件。
+    const plugins: PluginService | null =
+        mode === 'local'
+            ? new PluginService(
+                  new PluginStore(paths.pluginsFile),
+                  new PiPackages(paths.home),
+                  () => sessions.hasActiveRuns
+              )
+            : null
+    const enabledPlugins = async () =>
+        plugins ? plugins.enabledResources() : { extensions: [], skills: [] }
+    const skills = new SkillService({
+        mode,
+        globalSkillsDir: paths.skillsDir,
+        settings,
+        enabledPlugins
+    })
     const interactionGate = new InteractionGate()
 
     const providers = new ProviderService({
@@ -66,11 +85,12 @@ export function createRuntime(options: RuntimeOptions): Runtime {
         sessionStore,
         interactionGate,
         settings,
+        enabledPlugins,
         skills
     })
 
     return {
-        services: { mode, sessions, providers, settings, skills },
+        services: { mode, sessions, providers, settings, skills, plugins },
         async start() {
             if (mode === 'local') await providers.reload()
             else (await host.prepare({ config: { providers: {} }, auth: {} }, null)).publish()

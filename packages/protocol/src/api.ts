@@ -305,9 +305,53 @@ export const SkillInfoSchema = z.object({
     name: z.string(),
     description: z.string(),
     path: z.string(),
-    source: z.enum(['builtin', 'global', 'workspace', 'configured'])
+    source: z.enum(['builtin', 'global', 'workspace', 'configured', 'package'])
 })
 export type SkillInfo = z.infer<typeof SkillInfoSchema>
+
+/** 添加用户插件的请求。source 为本地绝对路径，或 npm 包名、来源串、Pi 安装命令。 */
+export const PluginInstallSchema = z.strictObject({
+    kind: z.enum(['local', 'npm']),
+    source: z.string().trim().min(1)
+})
+export type PluginInstall = z.infer<typeof PluginInstallSchema>
+
+/** PUT /plugins/:id 全量替换包内停用的资源 ID，空数组表示全部启用。 */
+export const PluginSelectionSchema = z.strictObject({
+    disabled: z.array(z.string().min(1))
+})
+export type PluginSelection = z.infer<typeof PluginSelectionSchema>
+
+const PluginSummarySchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().optional()
+})
+
+/**
+ * 用户插件详情，包含来源、版本和包内扩展与技能的启停状态。资源读取失败时由 error 描述原因。
+ * enabled 表示用户的启停选择，当前工作区实际可用的技能由 GET /skills 返回。
+ */
+export const InstalledPluginSchema = PluginSummarySchema.extend({
+    kind: PluginInstallSchema.shape.kind,
+    source: z.string(),
+    version: z.string().optional(),
+    resources: z.array(z.object({
+        id: z.string(),
+        kind: z.enum(['extension', 'skill']),
+        name: z.string(),
+        enabled: z.boolean()
+    })),
+    error: z.string().optional()
+})
+export type InstalledPlugin = z.infer<typeof InstalledPluginSchema>
+
+/** GET /plugins 返回的全局插件目录，按内置插件和用户安装的插件分组。 */
+export const PluginCatalogSchema = z.object({
+    builtin: z.array(PluginSummarySchema),
+    installed: z.array(InstalledPluginSchema)
+})
+export type PluginCatalog = z.infer<typeof PluginCatalogSchema>
 
 export const ErrorResponseSchema = z.object({
     error: z.object({

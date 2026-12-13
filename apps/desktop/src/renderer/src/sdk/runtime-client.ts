@@ -10,6 +10,9 @@ import type {
   InteractionReplyRequest,
   LocalSettingsResponse,
   LocalSettingsUpdate,
+  PluginCatalog,
+  PluginInstall,
+  PluginSelection,
   ProviderInfo,
   RuntimeEvent,
   SessionSnapshot,
@@ -135,6 +138,22 @@ export class RuntimeClient {
       `/sessions/${encodeURIComponent(sessionId)}/interactions/${encodeURIComponent(interactionId)}/cancel`,
       body ? { body } : undefined
     )
+  }
+
+  public listPlugins(): Promise<PluginCatalog> {
+    return this.request('GET', '/plugins')
+  }
+
+  public installPlugin(body: PluginInstall): Promise<{ id: string }> {
+    return this.request('POST', '/plugins', { body })
+  }
+
+  public updatePlugin(id: string, body: PluginSelection): Promise<void> {
+    return this.request('PUT', `/plugins/${encodeURIComponent(id)}`, { body })
+  }
+
+  public removePlugin(id: string): Promise<void> {
+    return this.request('DELETE', `/plugins/${encodeURIComponent(id)}`)
   }
 
   public listSkills(workspaceDir?: string | null): Promise<SkillInfo[]> {

@@ -10,6 +10,7 @@ const SOURCE_LABELS: Record<SkillInfo['source'], string> = {
   workspace: '工作区',
   global: '全局',
   configured: '自定义',
+  package: '插件包',
   builtin: '内置'
 }
 
@@ -17,6 +18,7 @@ const SOURCE_LABELS: Record<SkillInfo['source'], string> = {
 export function SkillsSection(): React.JSX.Element {
   const settings = useRuntimeStore((s) => s.settings)
   const skills = useRuntimeStore((s) => s.skills)
+  const skillsError = useRuntimeStore((s) => s.skillsError)
   const saveSettings = useRuntimeStore((s) => s.saveSettings)
   const refreshSkills = useRuntimeStore((s) => s.refreshSkills)
   const selectedWorkspaceDir = useWorkbenchStore((s) => s.selectedWorkspaceDir)
@@ -47,7 +49,7 @@ export function SkillsSection(): React.JSX.Element {
       const payload = buildSettingsUpdateWithSkills(settings, nextPaths)
       await saveSettings(payload)
       await refreshSkills(selectedWorkspaceDir)
-      setFeedback({ kind: 'ok', text: successMsg })
+      if (!useRuntimeStore.getState().skillsError) setFeedback({ kind: 'ok', text: successMsg })
     } catch (err) {
       setFeedback({
         kind: 'err',
@@ -82,7 +84,7 @@ export function SkillsSection(): React.JSX.Element {
           <h2 className="text-heading font-semibold text-fg">Skills</h2>
           <p className="mt-1 text-caption text-fg-secondary">
             管理附加技能目录，优先级：工作区 `.agents/skills/` &gt; 全局 `~/.tewio/skills/` &gt;
-            自定义目录 &gt; 内置技能。
+            自定义目录 &gt; 插件包 &gt; 内置技能。
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -169,10 +171,14 @@ export function SkillsSection(): React.JSX.Element {
       <section className="rounded-2xl border border-card bg-surface p-4">
         <div className="flex items-center gap-2 text-ui font-semibold text-fg">
           <Sparkles className="h-4 w-4 text-fg-secondary" strokeWidth={1.7} />
-          <span>已发现技能（{skills.length}）</span>
+          <span>已发现技能{!skillsError && `（${skills.length}）`}</span>
         </div>
 
-        {skills.length === 0 ? (
+        {skillsError ? (
+          <p role="alert" className="mt-3 text-ui text-danger break-all select-text">
+            {skillsError}
+          </p>
+        ) : skills.length === 0 ? (
           <div className="mt-3 rounded-xl border border-dashed border-card bg-sidebar/60 py-6 text-center text-ui text-fg-muted">
             当前未发现可用技能
           </div>
@@ -180,7 +186,7 @@ export function SkillsSection(): React.JSX.Element {
           <div className="mt-3 space-y-2">
             {skills.map((skill) => (
               <div
-                key={skill.path}
+                key={skill.name}
                 className="rounded-xl border border-hairline bg-subtle/40 px-3.5 py-2.5"
               >
                 <div className="flex items-center justify-between gap-2">

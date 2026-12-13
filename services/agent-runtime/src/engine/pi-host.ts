@@ -15,6 +15,7 @@ import {
 import type { ModelEndpointInput, ThinkingLevel } from '@tewio/protocol'
 import type { ProviderCatalog } from '../storage/models-store.ts'
 import { PiModels } from './pi-models.ts'
+import { InvalidInputError } from '../shared/errors.ts'
 
 export interface PiHostOptions {
     agentDir: string
@@ -31,6 +32,7 @@ export interface CreateSessionRunOptions {
     endpoint: ModelEndpointInput | null
     thinkingLevel: ThinkingLevel | null
     skills: LoadSkillsResult
+    extensionPaths: string[]
 }
 
 /** Pi 宿主：创建会话运行时，并发布准备完成的模型目录。 */
@@ -74,7 +76,9 @@ export class PiHost {
             cwd: options.workspaceDir,
             agentDir: this.options.agentDir,
             settingsManager,
+            // 关闭自动发现，避免工作区代码随会话启动执行。显式入口和内置工厂仍由 Pi 加载。
             noExtensions: true,
+            additionalExtensionPaths: options.extensionPaths,
             noSkills: true,
             noPromptTemplates: true,
             noThemes: true,
@@ -82,6 +86,18 @@ export class PiHost {
             skillsOverride: () => options.skills
         })
         await resourceLoader.reload()
+        const { errors, extensions } = resourceLoader.getExtensions()
+        if (errors.length) {
+            const details = errors.map(({ path, error }) => `${path}: ${error}`).join('; ')
+            throw new InvalidInputError(`插件加载失败：${details}`, 'plugin_load_failed')
+        }
+        // 续聊时 Pi 会恢复历史中被移除的工具状态，显式加回本轮启用的默认可见插件工具。
+        const toolModifiers = extensions
+            .filter(extension => options.extensionPaths.includes(extension.path))
+            .flatMap(extension => [...extension.tools.values()])
+            .filter(({ definition }) => definition.defaultActive !== false &&
+                ['direct', 'model-only'].includes(definition.exposure ?? 'direct'))
+            .map(({ definition }) => `+${definition.name}`)
 
         const history = decodeSessionEntries(options.history?.entries ?? [])
         const manager = SessionManager.inMemory(
@@ -106,6 +122,7 @@ export class PiHost {
                     sessionManager,
                     sessionStartEvent,
                     model,
+                    tools: toolModifiers.length ? toolModifiers : undefined,
                     thinkingLevel: options.history ? undefined : (options.thinkingLevel ?? undefined),
                     customTools: createSessionBuiltinTools(options.gate, options.sessionId)
                 })
@@ -118,7 +135,14 @@ export class PiHost {
             if (options.history && options.thinkingLevel !== null) {
                 runtime.session.setThinkingLevel(options.thinkingLevel)
             }
-            await runtime.session.bindExtensions({})
+            await runtime.session.bindExtensions({
+                onError: ({ extensionPath, event, error }) => {
+                    throw new InvalidInputError(
+                        `插件执行失败：${extensionPath} (${event}): ${error}`,
+                        'plugin_execution_failed'
+                    )
+                }
+            })
             return new PiSession(
                 options.sessionId,
                 runtime,

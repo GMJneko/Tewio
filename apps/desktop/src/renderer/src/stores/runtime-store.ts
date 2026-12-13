@@ -18,6 +18,7 @@ interface RuntimeStoreState {
   settings: LocalSettingsResponse | null
   providers: ProviderInfo[]
   skills: SkillInfo[]
+  skillsError: string | null
   initializing: boolean
   error: string | null
 
@@ -48,12 +49,16 @@ function requireDesktopBridge(): Window['tewioDesktop'] {
   return window.tewioDesktop
 }
 
+// 工作区切换和插件变更都能触发刷新，旧请求的结果和错误都不能覆盖最新列表。
+let skillsRequest = 0
+
 export const useRuntimeStore = create<RuntimeStoreState>((set, get) => ({
   connection: null,
   client: null,
   settings: null,
   providers: [],
   skills: [],
+  skillsError: null,
   initializing: false,
   error: null,
 
@@ -114,12 +119,12 @@ export const useRuntimeStore = create<RuntimeStoreState>((set, get) => ({
   refreshMetadata: async (workspaceDir) => {
     const client = get().client
     if (!client) return
-    const [settings, providers, skills] = await Promise.all([
+    const [settings, providers] = await Promise.all([
       client.getSettings().catch(() => null),
       client.listProviders().catch(() => []),
-      client.listSkills(workspaceDir).catch(() => [])
+      get().refreshSkills(workspaceDir)
     ])
-    set({ settings, providers, skills, error: null })
+    set({ settings, providers, error: null })
   },
 
   reloadProviders: async () => {
@@ -140,8 +145,13 @@ export const useRuntimeStore = create<RuntimeStoreState>((set, get) => ({
   refreshSkills: async (workspaceDir) => {
     const client = get().client
     if (!client) return
-    const skills = await client.listSkills(workspaceDir).catch(() => [])
-    set({ skills })
+    const request = ++skillsRequest
+    try {
+      const skills = await client.listSkills(workspaceDir)
+      if (request === skillsRequest) set({ skills, skillsError: null })
+    } catch (err) {
+      if (request === skillsRequest) set({ skillsError: String(err) })
+    }
   },
 
   saveSettings: async (update: LocalSettingsUpdate) => {

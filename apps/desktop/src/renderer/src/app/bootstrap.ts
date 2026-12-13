@@ -1,6 +1,7 @@
 import { chatPageContribution } from '@renderer/features/chat'
 import { defaultInspectorWidgets } from '@renderer/features/inspector-widgets'
 import { mcpPageContribution } from '@renderer/features/mcp'
+import { pluginsPageContribution } from '@renderer/features/plugins'
 import { skillsPageContribution } from '@renderer/features/skills'
 import { inspectorWidgetRegistry, pageRegistry } from '@renderer/shell/registries'
 
@@ -44,6 +45,7 @@ export function bootstrapWorkbench(): void {
   pageRegistry.register(chatPageContribution)
   pageRegistry.register(skillsPageContribution)
   pageRegistry.register(mcpPageContribution)
+  pageRegistry.register(pluginsPageContribution)
 
   for (const widget of defaultInspectorWidgets) {
     inspectorWidgetRegistry.register(widget)

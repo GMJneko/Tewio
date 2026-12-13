@@ -7,6 +7,7 @@ export const IPC_CHANNELS = {
   RUNTIME_GET_CONNECTION: 'tewio:runtime:get-connection',
   RUNTIME_RESTART: 'tewio:runtime:restart',
   RUNTIME_GET_LOGS: 'tewio:runtime:get-logs',
+  PLUGIN_PICK_SOURCE: 'tewio:plugin:pick-source',
   WORKSPACE_PICK_DIR: 'tewio:workspace:pick-dir',
   WORKSPACE_GIT_SUMMARY: 'tewio:workspace:git-summary',
   WORKSPACE_GIT_DIFF: 'tewio:workspace:git-diff',
@@ -58,6 +59,8 @@ export interface TewioDesktopBridge {
   getRuntimeConnection: () => Promise<RuntimeConnectionInfo>
   restartSidecar: () => Promise<RuntimeConnectionInfo>
   getSidecarLogs: () => Promise<string[]>
+  /** 打开系统选择器，返回扩展文件或插件目录的绝对路径；取消时返回 null。 */
+  pickPluginSource: (kind: 'file' | 'directory') => Promise<string | null>
   pickWorkspaceDirectory: () => Promise<string | null>
   getGitSummary: (workspaceDir: string) => Promise<GitWorkspaceSummary>
   getGitFileDiff: (workspaceDir: string, filePath: string) => Promise<string>

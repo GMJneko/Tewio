@@ -25,6 +25,7 @@ import { InvalidInputError, NotFoundError, StateConflictError } from '../shared/
 import type { SessionStore } from '../storage/session-store.ts'
 import type { SettingsService } from './settings-service.ts'
 import type { SkillService } from './skill-service.ts'
+import type { PluginResources } from '../engine/pi-packages.ts'
 
 export interface SessionServiceOptions {
     mode: RuntimeMode
@@ -33,6 +34,7 @@ export interface SessionServiceOptions {
     interactionGate: InteractionGate
     settings: SettingsService
     skills: SkillService
+    enabledPlugins: () => Promise<PluginResources>
 }
 
 interface ActiveSession {
@@ -84,6 +86,7 @@ export class SessionService {
     private readonly interactionGate: InteractionGate
     private readonly settings: SettingsService
     private readonly skills: SkillService
+    private readonly enabledPlugins: () => Promise<PluginResources>
     private readonly activeSessions = new Map<string, ActiveSession>()
     private readonly returned = new Map<string, SessionQueue>()
     private readonly deleting = new Set<string>()
@@ -98,6 +101,7 @@ export class SessionService {
         this.interactionGate = options.interactionGate
         this.settings = options.settings
         this.skills = options.skills
+        this.enabledPlugins = options.enabledPlugins
 
         this.unsubscribeGate = this.interactionGate.subscribe({
             onRequested: (interaction) => {
@@ -141,6 +145,11 @@ export class SessionService {
                 })
             }
         })
+    }
+
+    /** 判断是否有尚未结束的会话轮次，包括准备会话和清理扩展的阶段，供插件服务判断能否变更 npm 依赖。 */
+    get hasActiveRuns(): boolean {
+        return this.activeSessions.size > 0
     }
 
     public async list(options?: {
@@ -241,8 +250,11 @@ export class SessionService {
             const config = this.resolveRunConfig(request)
             const title = existing?.title || deriveTitle(request.prompt)
 
+            // 同一轮的扩展和技能共用一次快照，避免两次读取之间的启停操作只对其中一类生效。
+            const resources = await this.enabledPlugins()
             const { result: skills } = this.skills.discover({
                 workspaceDir,
+                packageSkills: resources.skills,
                 configuredSkills: config.skills
             })
             createdSession = await this.host.createSessionForRun({
@@ -259,6 +271,7 @@ export class SessionService {
                     : null,
                 endpoint: config.endpoint,
                 thinkingLevel: config.thinkingLevel,
+                extensionPaths: resources.extensions,
                 skills
             })
             this.assertNotShuttingDown()

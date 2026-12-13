@@ -6,6 +6,7 @@ const bridge: TewioDesktopBridge = {
   getRuntimeConnection: () => ipcRenderer.invoke(IPC_CHANNELS.RUNTIME_GET_CONNECTION),
   restartSidecar: () => ipcRenderer.invoke(IPC_CHANNELS.RUNTIME_RESTART),
   getSidecarLogs: () => ipcRenderer.invoke(IPC_CHANNELS.RUNTIME_GET_LOGS),
+  pickPluginSource: (kind) => ipcRenderer.invoke(IPC_CHANNELS.PLUGIN_PICK_SOURCE, kind),
   pickWorkspaceDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_PICK_DIR),
   getGitSummary: (workspaceDir: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GIT_SUMMARY, workspaceDir),

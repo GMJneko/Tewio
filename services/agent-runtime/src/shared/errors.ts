@@ -8,8 +8,8 @@ export abstract class RuntimeError extends Error {
     public abstract readonly kind: RuntimeErrorKind
     public readonly code: string
 
-    protected constructor(code: string, message: string) {
-        super(message)
+    protected constructor(code: string, message: string, options?: ErrorOptions) {
+        super(message, options)
         this.name = new.target.name
         this.code = code
     }
@@ -18,8 +18,8 @@ export abstract class RuntimeError extends Error {
 export class InvalidInputError extends RuntimeError {
     public readonly kind = 'invalid_input'
 
-    constructor(message: string, code = 'invalid_input') {
-        super(code, message)
+    constructor(message: string, code = 'invalid_input', options?: ErrorOptions) {
+        super(code, message, options)
     }
 }
 

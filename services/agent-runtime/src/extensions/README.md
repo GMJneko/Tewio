@@ -33,7 +33,15 @@ services/agent-runtime/src/extensions/
 
 1. **自定义工具（`customTools`）**：由 `createSessionBuiltinTools(interactionGate, sessionId)` 返回，默认包含内置 HITL 工具 `ask_user_question` 及 `BUILTIN_TOOLS`。
 2. **生命周期扩展（`extensionFactories`）**：由 `createBuiltinExtensions()` 返回，直接传入 Pi `DefaultResourceLoader({ extensionFactories })`，可挂载 `tool_call`、`tool_result`、`context` 等 Pi 生命周期钩子。
-3. **技能（`skills`）**：`SkillService.discover()` 按 `workspace (.agents/skills)` > `global (~/.tewio/skills)` > `configured` > `builtin (BUILTIN_SKILL_NAMES)` 优先级扫描去重，通过 `DefaultResourceLoader({ skillsOverride })` 注入会话，保证 Agent 实际技能与 `GET /skills` 一致。
+3. **技能（`skills`）**：`SkillService.discover()` 按 `workspace (.agents/skills)` > `global (~/.tewio/skills)` > `configured` > `package` > `builtin (BUILTIN_SKILL_NAMES)` 优先级扫描去重，通过 `DefaultResourceLoader({ skillsOverride })` 注入会话。
+
+### 安装用户插件（仅本地）
+
+在桌面端「插件 → 添加插件」中粘贴 [Pi 市场](https://pi.dev/packages) 的 `pi install npm:包名`、`npm:包名`、裸包名或 `@scope/包名@1.2.3`。本机需有可执行的 npm。也可选择默认导出扩展工厂的 `.ts` / `.js` 文件或 Pi 包目录，本地依赖需事先安装。不会执行粘贴的命令文本。
+
+安装过程和扩展都可执行本机代码，只添加可信来源。插件不是沙箱，Pi 终端专属 UI 不会映射到桌面。不自动导入主题或提示模板。管理接口的写入操作必须启用 Bearer 鉴权，桌面托管的 Runtime 已自动配置。
+
+Pi `DefaultPackageManager` 将 npm 包安装到 Tewio 数据目录下的 `npm/`，本地来源仅引用原路径。`plugins.json` 记录来源和停用的相对资源标识。按包安装、移除，包内扩展与技能可分别启停。`noExtensions: true` 禁止默认扫描加载，只把选中的本地扩展入口传给 `additionalExtensionPaths`。变更从下一轮生效。
 
 ### 内置 Skill 打包与路径定位
 
@@ -78,7 +86,7 @@ services/agent-runtime/src/extensions/
 ### 3.3 新增 Pi 生命周期扩展（`plugins/`）
 
 1. 参考 `plugins/custom-plugin.ts`，导出 `ExtensionFactory`（`(pi) => { pi.on('tool_call', ...) }`）。
-2. 在 `plugins/index.ts` 将其加入 `BUILTIN_EXTENSIONS`。
+2. 在 `plugins/index.ts` 将 `{ id, name, description, factory }` 加入 `BUILTIN_EXTENSIONS`。`id` 保持稳定；工厂用于运行时注入，其余字段供内置插件列表展示。
 
 ---
 
