@@ -22,7 +22,7 @@ export function corsMiddleware(origins: readonly string[]): MiddlewareHandler {
             if (!origin) return origins[0] ?? '*'
             return origins.includes('*') || origins.includes(origin) ? origin : ''
         },
-        allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allowHeaders: ['Authorization', 'Content-Type', 'Last-Event-ID'],
         exposeHeaders: ['Content-Type']
     })

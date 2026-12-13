@@ -139,11 +139,19 @@ export const SessionSummarySchema = z.object({
     session_id: z.string(),
     workspace_dir: z.string(),
     title: z.string(),
+    /** 仅在标题生成期间返回。即使会话已空闲，客户端仍需刷新摘要，直到该字段消失。 */
+    title_pending: z.literal(true).optional(),
     status: SessionStatusSchema,
     created_at: z.string(),
     updated_at: z.string()
 })
 export type SessionSummary = z.infer<typeof SessionSummarySchema>
+
+/** 会话标题为单行文本。重命名不改变会话的最后活动时间。 */
+export const RenameSessionRequestSchema = z.object({
+    title: z.string().trim().min(1).max(80).regex(/^[^\r\n]+$/)
+})
+export type RenameSessionRequest = z.infer<typeof RenameSessionRequestSchema>
 
 /** 统一的模型引用（同时适用于 Pi 内置供应商与本地自定义兼容服务）。 */
 export const ModelRefSchema = z.object({

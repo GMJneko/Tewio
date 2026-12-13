@@ -100,6 +100,15 @@ export class SqliteSessionStore implements SessionStore {
         }
     }
 
+    async rename(sessionId: string, title: string, expectedTitle?: string): Promise<SessionSummary | null> {
+        // 在同一条 SQL 内比对并写入。改名不算会话活动，不更新 updated_at。
+        const row = this.sqlite.db.prepare(
+            `UPDATE sessions SET title = ? WHERE session_id = ? AND (? IS NULL OR title = ?)
+             RETURNING session_id, workspace_dir, title, status, created_at, updated_at`
+        ).get(title, sessionId, expectedTitle ?? null, expectedTitle ?? null)
+        return (row as unknown as SessionSummary | undefined) ?? null
+    }
+
     async updateStatus(sessionId: string, status: PersistedSessionStatus): Promise<void> {
         this.sqlite.db
             .prepare('UPDATE sessions SET status = ?, updated_at = ? WHERE session_id = ?')

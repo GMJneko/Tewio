@@ -31,6 +31,7 @@ export type {
   ProviderInfo,
   ProviderModelInfo,
   QuestionInteractionRequest,
+  RenameSessionRequest,
   RuntimeEvent,
   RuntimeMode,
   SessionSnapshot,

@@ -18,10 +18,12 @@ import type { SessionSummary } from '@renderer/sdk/runtime-types'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
+import { AnimatedTitle } from '@renderer/ui/AnimatedTitle'
 import { cn } from '@renderer/ui/cn'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import type { WorkbenchContext } from './contracts'
 import { getVisiblePages } from './registries'
+import { SessionActions } from './SessionActions'
 
 function baseName(dirPath: string): string {
   const parts = dirPath.replace(/[\\/]+$/, '').split(/[\\/]/)
@@ -402,27 +404,29 @@ function SessionRow({
   onSelect: () => void
 }): React.JSX.Element {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={cn(
-        'flex w-full items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left text-ui transition-colors',
-        active ? 'bg-active font-medium text-fg' : 'font-medium text-fg/90 hover:bg-hover'
-      )}
-    >
-      <span className="flex min-w-0 items-center gap-2">
-        {showBullet && <Circle className="h-2.5 w-2.5 shrink-0 text-fg-muted" strokeWidth={2} />}
-        <span className="truncate">{session.title}</span>
-      </span>
-      {session.status === 'running' && (
-        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-brand" />
-      )}
-      {session.status === 'waiting_interaction' && (
-        <span title="等待你的确认或输入" className="h-2 w-2 shrink-0 rounded-full bg-warning" />
-      )}
-      {(session.status === 'failed' || session.status === 'aborted') && (
-        <AlertCircle className="h-3.5 w-3.5 shrink-0 text-danger" />
-      )}
-    </button>
+    <SessionActions session={session}>
+      <button
+        type="button"
+        onClick={onSelect}
+        className={cn(
+          'flex w-full items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left text-ui transition-colors data-[state=open]:bg-hover',
+          active ? 'bg-active font-medium text-fg' : 'font-medium text-fg/90 hover:bg-hover'
+        )}
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          {showBullet && <Circle className="h-2.5 w-2.5 shrink-0 text-fg-muted" strokeWidth={2} />}
+          <AnimatedTitle title={session.title} />
+        </span>
+        {session.status === 'running' && (
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-brand" />
+        )}
+        {session.status === 'waiting_interaction' && (
+          <span title="等待你的确认或输入" className="h-2 w-2 shrink-0 rounded-full bg-warning" />
+        )}
+        {(session.status === 'failed' || session.status === 'aborted') && (
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-danger" />
+        )}
+      </button>
+    </SessionActions>
   )
 }

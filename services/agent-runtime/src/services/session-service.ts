@@ -38,6 +38,7 @@ export interface SessionServiceOptions {
 }
 
 interface ActiveSession {
+    initialTitle?: string
     agentSession: PiSession | null
     stream: SessionStream | null
     status: SessionStatus
@@ -55,6 +56,7 @@ interface ResolvedRunConfig {
 
 const ABORT_MESSAGE = 'Run aborted by user'
 
+/** 从首条输入生成临时标题，供新会话立即展示，也作为异步改名时的比对值。 */
 function deriveTitle(prompt: string): string {
     const cleaned = prompt.replace(/\s+/g, ' ').trim()
     return cleaned.length > 80 ? `${cleaned.slice(0, 77)}...` : cleaned
@@ -88,6 +90,8 @@ export class SessionService {
     private readonly skills: SkillService
     private readonly enabledPlugins: () => Promise<PluginResources>
     private readonly activeSessions = new Map<string, ActiveSession>()
+    // 标题可能在首轮结束后才返回，不能随 activeSessions 一起清理。
+    private readonly pendingTitles = new Map<string, AbortController>()
     private readonly returned = new Map<string, SessionQueue>()
     private readonly deleting = new Set<string>()
     private readonly streamHub: SessionStreamHub = new SessionStreamHub()
@@ -156,17 +160,22 @@ export class SessionService {
         workspaceDir?: string | null
         limit?: number
     }): Promise<SessionSummary[]> {
-        return (await this.sessionStore.list(options)).map((summary) => {
-            const live = this.activeSessions.get(summary.session_id)
-            return live ? { ...summary, status: live.status } : summary
-        })
+        return (await this.sessionStore.list(options)).map((summary) => this.liveSummary(summary))
+    }
+
+    /** 为列表、单会话查询和快照补上运行状态与独立的标题生成进度。 */
+    private liveSummary(summary: SessionSummary): SessionSummary {
+        const live = this.activeSessions.get(summary.session_id)
+        return {
+            ...summary,
+            status: live?.status ?? summary.status,
+            ...(this.pendingTitles.has(summary.session_id) ? { title_pending: true } : {})
+        }
     }
 
     public async get(raw: string): Promise<SessionSummary> {
         const sessionId = assertValidSessionId(raw)
-        const summary = await this.getSessionOrThrow(sessionId)
-        const live = this.activeSessions.get(sessionId)
-        return live ? { ...summary, status: live.status } : summary
+        return this.liveSummary(await this.getSessionOrThrow(sessionId))
     }
 
     public async getMessages(raw: string): Promise<SessionMessage[]> {
@@ -193,6 +202,26 @@ export class SessionService {
         }
     }
 
+    /** 手动改名可在运行中执行；自动改名必须携带临时标题，不能覆盖后续的命名。 */
+    public async rename(raw: string, title: string, initialTitle?: string): Promise<SessionSummary> {
+        const sessionId = assertValidSessionId(raw)
+        this.assertNotShuttingDown()
+        if (this.deleting.has(sessionId)) throw new StateConflictError('Session is being deleted')
+        const summary = await this.sessionStore.rename(sessionId, title, initialTitle)
+        if (!summary) {
+            if (initialTitle !== undefined) return this.get(sessionId)
+            throw new NotFoundError('Session not found')
+        }
+        if (initialTitle === undefined) {
+            // 用户也可能在 Pi 提交首条输入之前改名，此时还没有可取消的模型请求。
+            const active = this.activeSessions.get(sessionId)
+            if (active) active.initialTitle = undefined
+            this.pendingTitles.get(sessionId)?.abort()
+            this.pendingTitles.delete(sessionId)
+        }
+        return this.liveSummary(summary)
+    }
+
     public async delete(raw: string): Promise<void> {
         const sessionId = assertValidSessionId(raw)
         this.assertNotShuttingDown()
@@ -201,6 +230,7 @@ export class SessionService {
         }
         this.deleting.add(sessionId)
         try {
+            this.pendingTitles.get(sessionId)?.abort()
             if (!(await this.sessionStore.delete(sessionId)))
                 throw new NotFoundError('Session not found')
             this.streamHub.delete(sessionId)
@@ -249,6 +279,7 @@ export class SessionService {
             )
             const config = this.resolveRunConfig(request)
             const title = existing?.title || deriveTitle(request.prompt)
+            if (!existing) active.initialTitle = title
 
             // 同一轮的 Extension 和 Skill 共用一次快照，避免两次读取之间的启停操作只对其中一类生效。
             const resources = await this.enabledPlugins()
@@ -335,6 +366,7 @@ export class SessionService {
     public async abort(sessionIdRaw: string): Promise<void> {
         const active = await this.requireActiveSession(sessionIdRaw)
         const sessionId = active.stream!.sessionId
+        this.pendingTitles.get(sessionId)?.abort()
         active.agentSession!.abort()
         this.interactionGate.cancelAllForSession(sessionId, ABORT_MESSAGE)
         // 等本轮发布终态并释放会话占位，确保客户端收到 204 后可以立即续聊。
@@ -361,6 +393,9 @@ export class SessionService {
 
     public async shutdown(): Promise<void> {
         this.shuttingDown = true
+        for (const controller of this.pendingTitles.values()) {
+            controller.abort()
+        }
         const runs = Array.from(this.activeSessions.entries())
         await Promise.allSettled(runs.map(([, run]) => run.readyPromise))
 
@@ -390,6 +425,31 @@ export class SessionService {
         }
     }
 
+    /** 后台生成标题，不延迟本轮终态。结果返回时 Pi 会话可能已经关闭，因此只更新会话摘要，失败时保留临时标题。 */
+    private async generateTitle(
+        sessionId: string, session: PiSession, prompt: string, initialTitle: string
+    ): Promise<void> {
+        const controller = new AbortController()
+        this.pendingTitles.set(sessionId, controller)
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)])
+        try {
+            const title = await session.generateTitle(prompt, signal)
+            if (!signal.aborted) {
+                await this.rename(sessionId, title, initialTitle)
+            }
+        } catch (error) {
+            if (!controller.signal.aborted) {
+                const detail = error instanceof Error ? error.message : String(error)
+                console.warn(`Title generation failed for ${sessionId}: ${detail}; keeping initial title`)
+            }
+        } finally {
+            // 删除后可能复用同一会话 ID，旧任务退出时不能清除新任务的标记。
+            if (this.pendingTitles.get(sessionId) === controller) {
+                this.pendingTitles.delete(sessionId)
+            }
+        }
+    }
+
     private async runPromptLifecycle(
         active: ActiveSession,
         session: PiSession,
@@ -402,7 +462,15 @@ export class SessionService {
         try {
             try {
                 status = await session
-                    .run(prompt, (event) => this.streamHub.emit(stream, event))
+                    .run(prompt, (event) => {
+                        this.streamHub.emit(stream, event)
+                        // 等 Pi 真正提交首条输入再发起请求，避免为准备阶段已取消的输入生成标题。
+                        if (active.initialTitle !== undefined && event.type === 'session.user.submitted' && event.data.delivery === 'prompt') {
+                            const initialTitle = active.initialTitle
+                            active.initialTitle = undefined
+                            void this.generateTitle(sessionId, session, prompt, initialTitle)
+                        }
+                    })
                     .finally(() => this.closeRun(session, stream))
             } catch (error) {
                 status = 'failed'

@@ -4,6 +4,7 @@ import {
     InteractionCancelRequestSchema,
     InteractionReplyRequestSchema,
     MessageControlRequestSchema,
+    RenameSessionRequestSchema,
     StartSessionRequestSchema
 } from '@tewio/protocol'
 import type { SessionService } from '../../services/session-service.ts'
@@ -28,6 +29,11 @@ export function sessionRoutes(sessions: SessionService, options: { sseKeepaliveM
     })
 
     app.get('/:sessionId', async (c) => c.json(await sessions.get(c.req.param('sessionId'))))
+
+    app.patch('/:sessionId', async (c) => {
+        const { title } = RenameSessionRequestSchema.parse(await readJsonBody(c))
+        return c.json(await sessions.rename(c.req.param('sessionId'), title))
+    })
 
     app.delete('/:sessionId', async (c) => {
         await sessions.delete(c.req.param('sessionId'))

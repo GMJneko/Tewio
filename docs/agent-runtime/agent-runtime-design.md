@@ -76,6 +76,7 @@ services/agent-runtime/
 | `GET /healthz` | 健康探活（返回 `mode`、`version`、`engine: "pi-coding-agent"`） |
 | `GET /sessions` | 会话列表（支持 `workspace_dir`、`limit` 过滤） |
 | `GET /sessions/:sessionId` | 查询单个会话摘要 |
+| `PATCH /sessions/:sessionId` | 手动重命名，接收 `{title}`（去除首尾空白后为 1 至 80 个字符的单行文本），返回更新后的会话摘要。允许运行中改名，取消待生成的标题，不改变列表排序。 |
 | `DELETE /sessions/:sessionId` | 删除空闲会话 |
 | `GET /sessions/:sessionId/messages` | 获取会话已持久化的归一化 `SessionMessage[]`（从 SQLite `session_entries` 投影） |
 | `GET /sessions/:sessionId/snapshot` | 返回同一游标下的会话摘要、历史及生成中的消息、待交互项、队列及退回草稿 |
@@ -104,6 +105,8 @@ services/agent-runtime/
 错误响应统一为 `{ error: { code, message } }`：输入非法 `400`、未鉴权 `401`、资源不存在 `404`、状态冲突 `409`、请求体 Schema 校验失败 `422`；云端模式下 `500` 不回传内部错误信息。
 
 ## 4. 会话一致性
+
+- 新会话先用首条输入截取临时标题。首次提交后并行调用当前模型生成标题，独立请求关闭思考，不带工具或历史，不阻塞本轮终态。生成期间会话摘要带 `title_pending: true`，桌面端继续刷新列表。结果只替换 SQLite 中未变更的临时标题，不改变排序或向已关闭的 Pi 会话树追加条目；失败、超时或中止保留原标题，续聊不重试。
 
 - 技能列表与会话注入共用 Pi `loadSkills({ includeDefaults: false, ... })`。Tewio 按工作区、全局、配置路径、已启用的插件包技能（按添加顺序）、内置文件传入来源；请求中的 `skills` 只替换配置路径。Pi 负责递归发现、YAML 解析、去重和诊断。`skillsOverride` 直接传入原生结果。列表按名称排序并返回技能目录和来源；模型使用文件路径，标记 `disable-model-invocation: true` 的技能不进入自动发现提示词，仍可通过 `/skill:name` 展开。
 - 仅本地组装插件服务。每轮开始一次性获取本轮扩展入口与技能路径，管理操作和资源快照串行化。已有运行（含准备中）时拒绝 npm 安装、卸载；启停不改变当前轮。包清单解析和会话启动只解析本地路径，不联网补装。加载失败终止本轮并指出插件入口，异常包仍可在管理页移除。

@@ -438,6 +438,47 @@ describe('useSessionStore async races, session switching, and live stream sync',
     expect(wb.savedWorkspaces).toContain('/workspace/discovered-2')
   })
 
+  it('keeps a manual rename across stale reads and deletes only the target session', async () => {
+    const first = makeSummary('first')
+    const second = makeSummary('second')
+    const renamed = { ...second, title: '手动命名' }
+    const stale = createDeferred<Response>()
+    globalThis.fetch = vi.fn(async (input, init) => {
+      if (init?.method === 'PATCH') {
+        expect(String(input)).toMatch(/\/sessions\/second$/)
+        expect(JSON.parse(String(init.body))).toEqual({ title: renamed.title })
+        return jsonResponse(renamed)
+      }
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 })
+      return stale.promise
+    }) as typeof fetch
+    useSessionStore.setState({
+      sessions: [first, second],
+      activeSessionId: first.session_id,
+      drafts: { first: '草稿一', second: '草稿二' },
+      messages: [makeMessage('one', 'user', '第一条消息')]
+    })
+    const store = useSessionStore.getState()
+    const refresh = store.refreshSessions()
+    await store.renameSession('second', renamed.title)
+    stale.resolve(jsonResponse([first, second]))
+    await refresh
+    expect(useSessionStore.getState().sessions).toEqual([first, renamed])
+    await store.deleteSession('second')
+    expect(useSessionStore.getState()).toMatchObject({
+      sessions: [first],
+      activeSessionId: 'first',
+      messages: store.messages
+    })
+    expect(useSessionStore.getState().drafts).toEqual({ first: '草稿一' })
+    await store.deleteSession('first')
+    expect(useSessionStore.getState()).toMatchObject({
+      activeSessionId: null,
+      messages: [],
+      sessions: []
+    })
+  })
+
   it('syncs background session status transitions and stops polling once all sessions settle', async () => {
     vi.useFakeTimers()
     let pollCount = 0
@@ -447,7 +488,10 @@ describe('useSessionStore async races, session switching, and live stream sync',
       if (pollCount === 1) {
         return jsonResponse([makeSummary('ses_bg', { status: 'running' })])
       }
-      return jsonResponse([makeSummary('ses_bg', { status: 'idle' })])
+      if (pollCount === 2) {
+        return jsonResponse([makeSummary('ses_bg', { status: 'idle', title_pending: true })])
+      }
+      return jsonResponse([makeSummary('ses_bg', { status: 'idle', title: '新标题' })])
     }) as typeof fetch
 
     await useSessionStore.getState().refreshSessions()
@@ -457,8 +501,11 @@ describe('useSessionStore async races, session switching, and live stream sync',
     expect(useSessionStore.getState().sessions[0].status).toBe('idle')
     expect(pollCount).toBe(2)
 
+    await vi.advanceTimersByTimeAsync(2050)
+    expect(useSessionStore.getState().sessions[0].title).toBe('新标题')
+
     await vi.advanceTimersByTimeAsync(6000)
-    expect(pollCount).toBe(2)
+    expect(pollCount).toBe(3)
   })
 
   it('does not leak error from a previous session control request after switching sessions', async () => {

@@ -61,9 +61,9 @@ function PluginRow({ plugin, busy, update, remove }: PluginRowProps): React.JSX.
               />
             )}
             <MenuItem
+              danger
               label="移除插件"
-              icon={<Trash2 className="size-4" />}
-              className="text-danger"
+              icon={<Trash2 className="size-4" strokeWidth={1.65} />}
               onSelect={remove}
             />
           </MenuContent>

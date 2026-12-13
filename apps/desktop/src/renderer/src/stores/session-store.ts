@@ -37,6 +37,8 @@ interface SessionStoreState {
   error: string | null
 
   refreshSessions: () => Promise<void>
+  renameSession: (sessionId: string, title: string) => Promise<void>
+  deleteSession: (sessionId: string) => Promise<void>
   startNewTask: () => void
   openSession: (session: SessionSummary) => Promise<void>
   submitPrompt: (prompt: string) => Promise<void>
@@ -123,6 +125,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   }
   let viewEpoch = 0
   let refreshSeq = 0
+  let renameSeq = 0
   let activeAbortController: AbortController | null = null
   let pendingEventsBuffer: RuntimeEvent[] = []
   let pendingBufferEpoch = 0
@@ -141,10 +144,11 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
 
   const hasActiveSessions = (): boolean => {
     const state = get()
+    // 主对话的 SSE 可能先于标题请求结束，此时仍需轮询列表才能收到最终标题。
     return (
       state.isStreaming ||
       Object.keys(state.submittingSessionIds).length > 0 ||
-      state.sessions.some((s) => isActiveStatus(s.status))
+      state.sessions.some((s) => s.title_pending || isActiveStatus(s.status))
     )
   }
 
@@ -301,6 +305,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       void fetchSessions(false)
     }
     try {
+      const beforeRename = renameSeq
       const snapshot = await client.snapshot(sessionId)
       if (!current()) return
       const { session, runId, seq, messages, queue, pendingInteractions, returned } = snapshot
@@ -312,7 +317,11 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         notice: null,
         loadingSession: false,
         isStreaming: !!runId,
-        sessions: upsertSessionSummary(state.sessions, session)
+        // 重命名期间返回的旧快照仍可恢复消息和游标，但不能回写旧标题。
+        sessions:
+          beforeRename !== renameSeq && state.sessions.some((item) => item.session_id === sessionId)
+            ? state.sessions
+            : upsertSessionSummary(state.sessions, session)
       }))
       syncBackgroundPolling()
       if (!runId) return
@@ -378,6 +387,34 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     clearError: () => set({ error: null }),
 
     refreshSessions: () => fetchSessions(true),
+
+    /** 使写入前发出的列表请求失效；仅更新目标行，不切换当前会话或中断 SSE。 */
+    renameSession: async (sessionId, title) => {
+      const client = useRuntimeStore.getState().client
+      if (!client) throw new Error('本地 Runtime 尚未就绪')
+      const summary = await client.renameSession(sessionId, { title })
+      refreshSeq += 1
+      renameSeq += 1
+      set((state) => ({
+        sessions: state.sessions.map((item) => (item.session_id === sessionId ? summary : item))
+      }))
+      syncBackgroundPolling()
+    },
+
+    /** 删除成功后清理对应草稿，仅在用户仍停留于被删会话时重置工作区视图。 */
+    deleteSession: async (sessionId) => {
+      const client = useRuntimeStore.getState().client
+      if (!client) throw new Error('本地 Runtime 尚未就绪')
+      await client.deleteSession(sessionId)
+      refreshSeq += 1
+      if (get().activeSessionId === sessionId) get().startNewTask()
+      set((state) => {
+        const drafts = { ...state.drafts }
+        delete drafts[sessionId]
+        return { drafts, sessions: state.sessions.filter((item) => item.session_id !== sessionId) }
+      })
+      syncBackgroundPolling()
+    },
 
     startNewTask: () => {
       viewEpoch += 1

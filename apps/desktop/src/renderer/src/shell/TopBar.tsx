@@ -9,6 +9,7 @@ import {
   Terminal
 } from 'lucide-react'
 import type { ExternalAppKind } from '@shared/ipc-contracts'
+import { AnimatedTitle } from '@renderer/ui/AnimatedTitle'
 import { cn } from '@renderer/ui/cn'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
 import { useSessionStore } from '@renderer/stores/session-store'
@@ -88,9 +89,11 @@ export function TopBar(): React.JSX.Element {
 
         {showChatHeader ? (
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-ui font-medium text-fg">
-              {activeSession?.title || '新任务'}
-            </span>
+            <AnimatedTitle
+              key={activeSessionId}
+              title={activeSession?.title || '新任务'}
+              className="text-ui font-medium text-fg"
+            />
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-subtle px-2 py-0.5 text-caption text-fg-secondary">
               <Laptop className="h-3 w-3" strokeWidth={1.7} />
               本地

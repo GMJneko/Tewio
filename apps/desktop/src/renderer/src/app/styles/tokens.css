@@ -20,8 +20,8 @@
   /* Elevation scale → shadow-floating / shadow-menu / shadow-composer / shadow-composer-focus */
   --shadow-floating: 0 8px 28px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
   --shadow-menu:
-    0 0 0 0.5px var(--menu-border), 0 1px 2px rgba(0, 0, 0, 0.05),
-    0 6px 14px -3px rgba(0, 0, 0, 0.075);
+    0 0 0 0.5px var(--menu-border), 0 4px 12px rgba(0, 0, 0, 0.06),
+    0 12px 32px -4px rgba(0, 0, 0, 0.1);
   --shadow-composer:
     0 0 0 0.5px rgba(0, 0, 0, 0.09), 0 2px 6px rgba(15, 23, 42, 0.045),
     0 6px 22px -2px rgba(15, 23, 42, 0.085);
@@ -93,10 +93,10 @@
 
   /* Shared surface/ink tokens for all menus (Dropdown, ContextMenu, SlashMenu) */
   --menu-bg: #ffffff;
-  --menu-border: rgba(0, 0, 0, 0.09);
+  --menu-border: rgba(0, 0, 0, 0.08);
   --menu-ink: #0d0d0d;
   --menu-ink-muted: #52525b;
-  --menu-icon: #3f3f46;
+  --menu-icon: #71717a;
   --menu-item-hover: #ececec;
   --menu-separator: rgba(0, 0, 0, 0.06);
 
@@ -404,7 +404,7 @@ body,
 
 @keyframes tewio-scale-in-down {
   from {
-    transform: translateY(-8px) scale(0.94);
+    transform: translateY(-6px) scale(0.95);
   }
   to {
     transform: translateY(0) scale(1);
@@ -422,13 +422,13 @@ body,
   }
   100% {
     opacity: 0;
-    transform: translateY(-4.4px) scale(0.96);
+    transform: translateY(-4px) scale(0.96);
   }
 }
 
 @keyframes tewio-scale-in-up {
   from {
-    transform: translateY(8px) scale(0.94);
+    transform: translateY(6px) scale(0.95);
   }
   to {
     transform: translateY(0) scale(1);
@@ -446,13 +446,13 @@ body,
   }
   100% {
     opacity: 0;
-    transform: translateY(4.4px) scale(0.96);
+    transform: translateY(4px) scale(0.96);
   }
 }
 
 @keyframes tewio-scale-in-right {
   from {
-    transform: translateX(-8px) scale(0.94);
+    transform: translateX(-6px) scale(0.95);
   }
   to {
     transform: translateX(0) scale(1);
@@ -470,13 +470,13 @@ body,
   }
   100% {
     opacity: 0;
-    transform: translateX(-4.4px) scale(0.96);
+    transform: translateX(-4px) scale(0.96);
   }
 }
 
 @keyframes tewio-scale-in-left {
   from {
-    transform: translateX(8px) scale(0.94);
+    transform: translateX(6px) scale(0.95);
   }
   to {
     transform: translateX(0) scale(1);
@@ -494,7 +494,7 @@ body,
   }
   100% {
     opacity: 0;
-    transform: translateX(4.4px) scale(0.96);
+    transform: translateX(4px) scale(0.96);
   }
 }
 
@@ -568,25 +568,25 @@ body,
 .tewio-menu[data-state='open'] {
   animation:
     tewio-fade-in 160ms var(--tewio-ease) backwards,
-    tewio-scale-in-down 240ms var(--tewio-ease-popover) backwards;
+    tewio-scale-in-down 220ms var(--tewio-ease-popover) backwards;
 }
 
 .tewio-menu[data-state='open'][data-side='top'] {
   animation:
     tewio-fade-in 160ms var(--tewio-ease) backwards,
-    tewio-scale-in-up 240ms var(--tewio-ease-popover) backwards;
+    tewio-scale-in-up 220ms var(--tewio-ease-popover) backwards;
 }
 
 .tewio-menu[data-state='open'][data-side='right'] {
   animation:
     tewio-fade-in 160ms var(--tewio-ease) backwards,
-    tewio-scale-in-right 240ms var(--tewio-ease-popover) backwards;
+    tewio-scale-in-right 220ms var(--tewio-ease-popover) backwards;
 }
 
 .tewio-menu[data-state='open'][data-side='left'] {
   animation:
     tewio-fade-in 160ms var(--tewio-ease) backwards,
-    tewio-scale-in-left 240ms var(--tewio-ease-popover) backwards;
+    tewio-scale-in-left 220ms var(--tewio-ease-popover) backwards;
 }
 
 .tewio-menu[data-state='closed'] {
@@ -603,6 +603,22 @@ body,
 
 .tewio-menu[data-state='closed'][data-side='left'] {
   animation: tewio-scale-out-left 140ms var(--tewio-ease-in) both;
+}
+
+/* Cursor-anchored context menu glides downward smoothly (no sideways slide) */
+.tewio-context-menu {
+  transform-origin: var(--radix-context-menu-content-transform-origin, top left);
+  will-change: transform, opacity;
+}
+
+.tewio-context-menu[data-state='open'] {
+  animation:
+    tewio-fade-in 160ms var(--tewio-ease) backwards,
+    tewio-scale-in-down 220ms var(--tewio-ease-popover) backwards;
+}
+
+.tewio-context-menu[data-state='closed'] {
+  animation: tewio-scale-out-down 140ms var(--tewio-ease-in) both;
 }
 
 .tewio-overlay {
@@ -741,6 +757,42 @@ body,
   animation: tewio-step-exit 220ms var(--tewio-ease) both;
 }
 
+@keyframes tewio-title-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+@keyframes tewio-title-in {
+  from {
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+  }
+  to {
+    -webkit-mask-position: 0% 0;
+    mask-position: 0% 0;
+  }
+}
+
+.tewio-title-out {
+  animation: tewio-title-out 320ms var(--tewio-ease) both;
+}
+
+.tewio-title-in {
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 38%, transparent 62%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 38%, transparent 62%, transparent 100%);
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: tewio-title-in 720ms cubic-bezier(0.25, 0.1, 0.25, 1) 140ms backwards;
+}
+
 .tewio-crossfade-in {
   animation: tewio-fade-in var(--tewio-crossfade-ms, 150ms) var(--tewio-ease) backwards;
   will-change: opacity;
@@ -757,14 +809,22 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .tewio-menu,
+  .tewio-context-menu,
   .tewio-overlay,
   .tewio-dialog,
   .tewio-collapsible,
   .tewio-crossfade-in,
   .tewio-fade-in-soft,
   .tewio-step-enter,
-  .tewio-step-exit {
+  .tewio-step-exit,
+  .tewio-title-in,
+  .tewio-title-out {
     animation: none !important;
+  }
+
+  .tewio-title-in {
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   .tewio-step-shimmer {

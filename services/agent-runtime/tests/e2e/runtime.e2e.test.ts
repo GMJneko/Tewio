@@ -62,22 +62,28 @@ async function startFakeOpenAiServer(
         name?: string
         context_length?: number
         max_output_tokens?: number
-    }>
+    }>,
+    titleResponse: ScriptedResponse | Promise<ScriptedResponse> = { kind: 'text', chunks: ['测试标题'] }
 ): Promise<{
     baseUrl: string
     requests: RecordedLlmRequest[]
+    titleRequests: RecordedLlmRequest[]
     close: () => Promise<void>
 }> {
     const requests: RecordedLlmRequest[] = []
+    const titleRequests: RecordedLlmRequest[] = []
     let turnIndex = 0
 
     const server = createServer((req: IncomingMessage, res: ServerResponse) => {
         const chunks: Buffer[] = []
         req.on('data', (chunk: Buffer) => chunks.push(chunk))
-        req.on('end', () => {
+        req.on('end', async () => {
             const raw = Buffer.concat(chunks).toString('utf-8')
             const body = raw ? JSON.parse(raw) : {}
-            requests.push({
+            // Pi 的历史压缩同样可能只发两条消息且不带工具，标题请求不能消耗主对话的响应脚本。
+            const isTitle = JSON.stringify(body.messages?.[0]?.content ?? '').includes('会话标题')
+            const recorded = isTitle ? titleRequests : requests
+            recorded.push({
                 url: req.url ?? '',
                 authorization: req.headers.authorization ?? null,
                 body
@@ -102,8 +108,7 @@ async function startFakeOpenAiServer(
                 return
             }
 
-            const step = script[turnIndex] ?? { kind: 'text', chunks: ['Done.'] }
-            turnIndex += 1
+            const step = isTitle ? await titleResponse : script[turnIndex++] ?? { kind: 'text', chunks: ['Done.'] }
 
             if (step.kind === 'error') {
                 res.writeHead(step.status, { 'Content-Type': 'application/json' })
@@ -222,6 +227,7 @@ async function startFakeOpenAiServer(
     return {
         baseUrl: `http://127.0.0.1:${addr.port}/v1`,
         requests,
+        titleRequests,
         close: () =>
             new Promise<void>((resolveClose) => {
                 server.close(() => resolveClose())
@@ -1588,6 +1594,107 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
         }
     })
 
+    it.each([
+        { reply: { kind: 'text', chunks: ['“会话', '标题生成”'] }, expected: '会话标题生成' },
+        { reply: { kind: 'text', chunks: ['  '] }, expected: '如何生成标题？' },
+        { reply: { kind: 'error', status: 400, body: 'bad request' }, expected: '如何生成标题？' }
+    ] satisfies { reply: ScriptedResponse; expected: string }[])('keeps the main reply independent of the title: $reply', async ({ reply, expected }) => {
+        const tewioHome = makeTempDir('tewio-home-')
+        let releaseTitle!: () => void
+        const title = new Promise<ScriptedResponse>((resolve) => {
+            releaseTitle = () => resolve(reply)
+        })
+        const fake = await startFakeOpenAiServer([], undefined, title)
+        const rt = await startTestRuntime({ tewioHome })
+        const url = `${rt.baseUrl}/sessions/title`
+        try {
+            const start = await fetch(`${url}/start`, {
+                method: 'POST', headers: rt.authHeaders,
+                body: JSON.stringify({
+                    prompt: '如何生成标题？', workspace_dir: tewioHome,
+                    endpoint: { model: 'test-model', api_key: 'test-key', base_url: fake.baseUrl }
+                })
+            })
+            expect(start.status).toBe(202)
+            const events = await readSseEvents(`${url}/stream`, rt.authHeaders)
+            expect(events.at(-1)?.event.type).toBe('session.execution.succeeded')
+            const list = await fetch(`${rt.baseUrl}/sessions`, { headers: rt.authHeaders })
+            expect(await list.json()).toMatchObject([
+                { title: '如何生成标题？', status: 'idle', title_pending: true }
+            ])
+            releaseTitle()
+            await vi.waitFor(async () => {
+                const response = await fetch(`${url}/snapshot`, { headers: rt.authHeaders })
+                const snapshot = await response.json() as SessionSnapshot
+                expect(snapshot.session.title_pending).toBeUndefined()
+                expect(snapshot.session.title).toBe(expected)
+                expect(snapshot.messages).toHaveLength(2)
+                expect(JSON.stringify(snapshot.messages)).toContain('Done.')
+            })
+            expect(fake.titleRequests).toHaveLength(1)
+            expect(fake.titleRequests[0].body.tools).toBeUndefined()
+            expect(fake.titleRequests[0].body.messages).toHaveLength(2)
+            expect(fake.titleRequests[0].body.messages?.[1].content).toBe('如何生成标题？')
+        } finally {
+            releaseTitle()
+            await rt.close()
+            await fake.close()
+        }
+    })
+
+    it('lets a manual rename win over a pending title without interrupting the run', async () => {
+        const tewioHome = makeTempDir('tewio-home-')
+        let release!: () => void
+        const lateTitle = new Promise<ScriptedResponse>((resolve) => {
+            release = () => resolve({ kind: 'text', chunks: ['自动标题'] })
+        })
+        const fake = await startFakeOpenAiServer(
+            [{ kind: 'text', chunks: ['working'], holdOpen: true }], undefined, lateTitle
+        )
+        const rt = await startTestRuntime({ tewioHome })
+        const url = `${rt.baseUrl}/sessions/manual-title`
+        const headers = rt.authHeaders
+        const rename = (title: string) => fetch(url, {
+            method: 'PATCH', headers, body: JSON.stringify({ title })
+        })
+        try {
+            expect((await rename('不存在')).status).toBe(404)
+            const started = await fetch(`${url}/start`, {
+                method: 'POST', headers,
+                body: JSON.stringify({
+                    prompt: '第一条消息', workspace_dir: tewioHome,
+                    endpoint: { model: 'chat', base_url: fake.baseUrl, api_key: 'test' }
+                })
+            })
+            expect(started.status).toBe(202)
+            await vi.waitFor(() => {
+                expect(fake.titleRequests).toHaveLength(1)
+                expect(fake.requests).toHaveLength(1)
+            })
+            for (const invalid of ['   ', '多\n行', 'a'.repeat(81)]) {
+                expect((await rename(invalid)).status).toBe(422)
+            }
+            const before = await (await fetch(url, { headers })).json() as SessionSummary
+            expect(before.title_pending).toBe(true)
+            const response = await rename('  手动命名  ')
+            expect(response.status).toBe(200)
+            const updated = await response.json() as SessionSummary
+            expect(updated).toMatchObject({ title: '手动命名', status: 'running', updated_at: before.updated_at })
+            expect(updated.title_pending).toBeUndefined()
+            release()
+            expect((await fetch(url, { method: 'DELETE', headers })).status).toBe(409)
+            expect((await fetch(`${url}/abort`, { method: 'POST', headers })).status).toBe(204)
+            const snapshot = await fetch(`${url}/snapshot`, { headers })
+            expect(await snapshot.json()).toMatchObject({ session: { title: '手动命名' } })
+            expect((await fetch(url, { method: 'DELETE', headers })).status).toBe(204)
+            expect((await fetch(url, { headers })).status).toBe(404)
+        } finally {
+            release()
+            await rt.close()
+            await fake.close()
+        }
+    })
+
     it('restores explicit thinking changes across restart and adapts them to the selected model', async () => {
         const tewioHome = makeTempDir('tewio-home-')
         const fake = await startFakeOpenAiServer([])
@@ -1619,9 +1726,19 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             })
             expect(provider.status).toBe(200)
             expect(await run('resume', 'high')).toBe('high')
+            await vi.waitFor(async () => {
+                const response = await fetch(`${rt.baseUrl}/sessions/resume`, { headers: rt.authHeaders })
+                expect((await response.json() as SessionSummary).title).toBe('测试标题')
+            })
+            expect(fake.titleRequests[0].body.model).toBe('thinking')
+            expect(fake.titleRequests[0].body.reasoning_effort).toBeUndefined()
+            expect(fake.titleRequests[0].authorization).toBe(fake.requests[0].authorization)
             await rt.close()
             rt = await startTestRuntime({ tewioHome })
             expect.soft(await run('resume')).toBe('high')
+            expect(fake.titleRequests).toHaveLength(1)
+            const restored = await fetch(`${rt.baseUrl}/sessions/resume`, { headers: rt.authHeaders })
+            expect((await restored.json() as SessionSummary).title).toBe('测试标题')
             expect(await run('resume', 'low')).toBe('low')
             expect.soft(await run('resume', null)).toBe('low')
             expect(await run('resume', undefined, 'plain')).toBeUndefined()

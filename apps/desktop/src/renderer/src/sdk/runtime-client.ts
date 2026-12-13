@@ -14,6 +14,7 @@ import type {
   PluginInstall,
   PluginSelection,
   ProviderInfo,
+  RenameSessionRequest,
   RuntimeEvent,
   SessionSnapshot,
   SessionSummary,
@@ -79,6 +80,10 @@ export class RuntimeClient {
 
   public getSession(sessionId: string): Promise<SessionSummary> {
     return this.request<SessionSummary>('GET', `/sessions/${encodeURIComponent(sessionId)}`)
+  }
+
+  public renameSession(sessionId: string, body: RenameSessionRequest): Promise<SessionSummary> {
+    return this.request('PATCH', `/sessions/${encodeURIComponent(sessionId)}`, { body })
   }
 
   public deleteSession(sessionId: string): Promise<void> {
