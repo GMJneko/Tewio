@@ -256,6 +256,8 @@ Workspace（团队工作区：成员/RBAC、Git Repo、云端环境模板、共�
 
 仓库采用 `pnpm` 统一管理客户端、共享协议与 TypeScript 运行时；后续企业控制面（`services/platform-java`）与基础设施（`infra/`）在同一仓库内按清晰边界并列演进，未来也可按需无缝拆仓。
 
+本节只到包一级；各包内部的模块结构见 [Agent Runtime 设计 §2](agent-runtime/agent-runtime-design.md#2-模块结构与分层) 与 [桌面端设计 §5.1](desktop/desktop-frontend-design.md#51-目录)。
+
 ```text
 Tewio/
 ├── package.json                              # 根目录统一脚本 (dev / dev:runtime / check / test / build:desktop)
@@ -269,35 +271,16 @@ Tewio/
 │       └── desktop-frontend-design.md        # Electron 桌面端前端架构与界面设计
 │
 ├── packages/                                 # 【共享 TypeScript 模块】
-│   ├── protocol/                             # [已落地] @tewio/protocol: RuntimeEvent、Session/Settings/Skill 契约 (Zod v4)
-│   │   └── src/{events.ts,api.ts,index.ts}
+│   ├── protocol/                             # [已落地] @tewio/protocol: AgentEvent、Session/Settings/Skill 与 transcript 契约 (Zod v4)
 │   ├── ui-core/                              # [规划中，Phase 2 抽离] 桌面/Web/H5 复用的 UI 组件（Phase 1 位于 apps/desktop/src/renderer/src/ui）
 │   └── sdk-client/                           # [规划中，Phase 2 抽离] 统一客户端通信 SDK（Phase 1 位于 apps/desktop/src/renderer/src/sdk）
 │
 ├── apps/                                     # 【客户端应用】
-│   ├── desktop/                              # [已落地] @tewio/desktop: Electron 44 + React 19 + Tailwind v4
-│   │   └── src/
-│   │       ├── shared/                       # 三进程共享纯类型 IPC 契约
-│   │       ├── main/                         # 主进程：窗口管理、Node Sidecar 守护、本地 Git Diff / 文件预览 / 外部 IDE
-│   │       ├── preload/                      # 白名单安全 IPC 桥接 (window.tewioDesktop)
-│   │       └── renderer/src/                 # 沙箱渲染进程：app/ + shell/ + features/ + stores/ + sdk/ + ui/
+│   ├── desktop/                              # [已落地] @tewio/desktop: Electron 44 + React 19 + Tailwind v4（main / preload / renderer 三进程）
 │   └── mobile-web/                           # [规划中] Web 工作台 & 移动端 H5（兼作 IM 卡片详情页）
 │
 ├── services/
 │   ├── agent-runtime/                        # [已落地] @tewio/agent-runtime: TS + Node.js 22+ + Hono + Pi Agent + SQLite 同构运行时
-│   │   ├── package.json                      # pnpm 依赖管理 + esbuild 打包脚本 (dist/main.js)
-│   │   ├── src/                              # 依赖方向：http → services → engine / storage / extensions / clients → shared
-│   │   │   ├── main.ts                       # 进程入口：读取配置、启动运行时与 HTTP 服务、优雅退出
-│   │   │   ├── config.ts                     # MODE=local|cloud、HOST/PORT、RUNTIME_AUTH_TOKEN、TEWIO_HOME、CORS
-│   │   │   ├── runtime.ts                    # 组装根 createRuntime()：初始化 TewioSqliteDb / 存储 / PiHost / 服务
-│   │   │   ├── http/                         # 传输层：Hono 路由、Bearer 鉴权、错误映射、SSE 推送
-│   │   │   ├── services/                     # 用例层：会话 / 供应商 / 设置 / 技能
-│   │   │   ├── clients/                      # 外部服务客户端：远程模型发现与响应归一化
-│   │   │   ├── engine/                       # Pi 适配层：PiHost、PiModels、PiSession、事件和历史投影、交互门、SSE 缓冲
-│   │   │   ├── extensions/                   # 内置 ask_user_question 工具与 Tool / MCP / Skill / ExtensionFactory
-│   │   │   ├── storage/                      # ~/.tewio/tewio.db (SQLite) 与 settings.json / SKILL.md 读写
-│   │   │   └── shared/                       # 领域错误、协议映射、串行锁
-│   │   └── tests/                            # 端到端 HTTP/SSE + Pi Agent + SQLite + Fake OpenAI Server 测试
 │   │
 │   └── platform-java/                        # [规划中] Java 企业控制面与工作区后端（Maven / Gradle 多模块）
 │       ├── pom.xml                           # 父工程依赖管理（或 build.gradle.kts）
@@ -342,7 +325,7 @@ Tewio/
 ### Phase 1：纯 TS 本地底座、插件生态与单人双模闭环（MVP）
 * **本地闭环（已完成）**：
   * 完成纯 TS Monorepo（`pnpm`）、`@tewio/protocol`（Zod v4 事件与 Session/Settings/Skill 契约）。
-  * 完成 `services/agent-runtime`（Hono + 进程内 Pi Agent + `node:sqlite` WAL 持久化 + 归一化点分 `AgentEvent` + 统一 `InteractionGate`（`ask_user_question` 已落地、`permission` 已预留）+ `SKILL.md` 发现 + 本地供应商/模型管理 + 真实 HTTP/SSE 端到端测试），并按 `http → services → engine / storage / extensions / clients → shared` 分层。
+  * 完成 `services/agent-runtime`（Hono + 进程内 Pi Agent + `node:sqlite` WAL 持久化 + 归一化点分 `AgentEvent` + 统一 `InteractionGate`（`ask_user_question` 已落地、`permission` 已预留）+ `SKILL.md` 发现 + 本地供应商/模型管理 + 真实 HTTP/SSE 端到端测试），并按 `http > services > engine > extensions / storage / clients > shared` 分层（只能依赖更低的层，可以跳层）。
   * 完成 `apps/desktop` 桌面工作台全链路闭环（含 `ELECTRON_RUN_AS_NODE=1` 单进程 Node Sidecar、实时流与历史回放同源投影、热插话/排队/中止与 `ask_user_question` 交互卡片）。
 * **插件扩展与云端最小闭环（进行中 / 下一步）**：
   * 在 `services/agent-runtime/src/extensions/`（`mcp/`、`tools/`、`plugins/`）落地内置 MCP、自定义工具、权限审批激活与桌面端 Skill / MCP 可视化配置管理。

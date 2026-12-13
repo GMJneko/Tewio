@@ -1,7 +1,7 @@
 import { ThinkingLevelSchema, type ThinkingLevel } from '@tewio/protocol'
 import { create } from 'zustand'
 import type { ModelRef } from '@renderer/sdk/runtime-types'
-import type { InspectorDetailDescriptor } from '@renderer/shell/contracts'
+import type { InspectorDetailDescriptor } from '@shared/inspector'
 
 const WORKSPACES_STORAGE_KEY = 'tewio.desktop.saved_workspaces'
 const LAST_WORKSPACE_KEY = 'tewio.desktop.selected_workspace'

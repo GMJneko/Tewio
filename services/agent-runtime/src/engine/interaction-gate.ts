@@ -4,10 +4,7 @@ import type {
     InteractionRequest
 } from '@tewio/protocol'
 import { InvalidInputError, NotFoundError } from '../shared/errors.ts'
-
-export type InteractionOutcome =
-    | { status: 'replied'; reply: InteractionReplyRequest }
-    | { status: 'cancelled'; reason?: string }
+import type { InteractionOutcome, InteractionRequester } from '../shared/interaction.ts'
 
 export interface InteractionGateListener {
     onRequested(request: InteractionRequest): void
@@ -25,7 +22,7 @@ interface PendingEntry {
  * 统一 HITL 交互门（支持 AskUserQuestion 与预留的 permission 审批）：
  * 工具或钩子调用 `request()` 挂起等待；外部 HTTP 路由调用 `reply()` / `cancel()` 或会话中止时立即唤醒。
  */
-export class InteractionGate {
+export class InteractionGate implements InteractionRequester {
     private readonly pending = new Map<string, PendingEntry>()
     private readonly listeners = new Set<InteractionGateListener>()
 

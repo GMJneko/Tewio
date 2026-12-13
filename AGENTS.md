@@ -12,6 +12,8 @@ Tewio (The Enterprise Workspace for Intelligent Organizations) supports local an
 
 The design docs are written in Chinese: `docs/architecture.md`, `docs/agent-runtime/agent-runtime-design.md` and `docs/desktop/desktop-frontend-design.md`. Read the runtime design doc before changing session or stream consistency (snapshot, `run_id`, `Last-Event-ID` replay).
 
+The directory trees live in the design docs only: the package level in `architecture.md` §5, and the module level in the runtime design doc §2 and the desktop design doc §5.1. They stop at directories; describe a single file's responsibility in its own doc comment. When a change adds, removes, renames or moves a module directory, or changes a layer's responsibility or dependency direction, update the matching tree (and the dependency rules below) in the same change.
+
 ## Commands (run from the repo root)
 
 ```bash
@@ -49,17 +51,40 @@ The Electron main process (`src/main/sidecar/`) spawns the runtime as a sidecar 
 3. `dist/main.js`, if it is newer than the runtime and protocol sources
 4. `src/main.ts` via `tsx`
 
-The renderer talks to the runtime over HTTP/SSE through `src/renderer/src/sdk/`: `runtime-client`, `sse-parser`, and `event-projection`, which projects `AgentEvent`s into UI state. Main and renderer share IPC contracts in `src/shared/ipc-contracts.ts`. The renderer is organized into `shell/` (workbench layout plus registries), `features/*` and `stores/` (Zustand).
+The renderer talks to the runtime over HTTP/SSE through `src/renderer/src/sdk/`: `runtime-client`, `sse-parser`, and `event-projection`, which projects `AgentEvent`s into UI state. Main and renderer share IPC contracts in `src/shared/ipc-contracts.ts`.
 
-### Runtime layering (`services/agent-runtime/src`)
+### Desktop layering (`apps/desktop/src`)
 
-`main.ts` starts the HTTP server. `runtime.ts` assembles the services and their dependencies.
+The renderer (`renderer/src/`) is split into `app/` (composition root), `shell/` (workbench layout and registries), `features/*` (business modules), `stores/` (Zustand), `sdk/` (runtime communication) and `ui/` (business-free components). The full rules are in `docs/desktop/desktop-frontend-design.md` §4 and §5.
 
 #### Dependency rules
 
-- Outside `http/`, only composition roots may import the HTTP layer. Keep business logic independent of HTTP transport details.
+These are enforced by `no-restricted-imports` in `eslint.config.mjs`; `app/` is exempt.
+
+- `shell/` must not import `features/*`.
+- `features/<x>/` may import `shell/contracts`, `stores`, `sdk`, `ui` and `shared`, but not other features or shell implementation files. Move logic shared between features down into `ui/` (pure UI) or `stores/`/`sdk/` (data).
+- `stores/` may import `sdk` and `shared`, but not React, `ui`, `shell` (including `shell/contracts`) or `features`. Types that both `shell` and `stores` need (e.g. `InspectorDetailDescriptor`) live in `src/shared/`.
+- `sdk/` may import `@tewio/protocol` and `shared`, but not React, `stores` or any layer above.
+- `ui/` must not import `stores`, `sdk`, `shell` or `features`.
+- `main/` must not import `renderer/` or `preload/`.
+- `app/bootstrap.ts` is the only place that registers contributions. A new page or inspector widget is a new feature directory plus one `register` call there; `shell/` does not change.
+
+#### Styling
+
+- Design tokens live in `app/styles/tokens.css`. Use semantic font sizes (`text-caption/ui/body/code/heading/display`) and semantic colors.
+- Lint rejects hard-coded hex colors in `className`, arbitrary pixel font sizes (`text-[11px]`) and Tailwind's default font sizes (`text-xs`…`text-xl`).
+
+### Runtime layering (`services/agent-runtime/src`)
+
+`main.ts` starts the HTTP server. `runtime.ts` is the composition root: it creates the stores, `PiHost` and the services, and wires them together.
+
+#### Dependency rules
+
+- Layers from high to low: `http` > `services` > `engine` > `extensions` / `storage` / `clients` > `shared`. A layer may depend only on lower layers, and may skip layers (e.g. `http` → `shared`); it must never depend on its own level's siblings or on a higher layer. Only the composition roots (`main.ts`, `runtime.ts`) may import across all layers; nothing else imports `http/`.
+- `services/` is the use-case layer (`SessionService`, `ProviderService`, `SettingsService`, `SkillService`). It orchestrates the lower layers and is exposed to HTTP as `RuntimeServices`. Business logic goes here, not in routes, and stays independent of HTTP transport details.
+- `engine/` may use `extensions/`, and may use `storage/` only through type-only imports of its contracts (`SessionStore`, `ProviderCatalog`). The concrete stores are injected by `runtime.ts`. `storage/`, `extensions/` and `clients/` do not import each other or anything above them. When a lower layer needs a contract implemented higher up (e.g. tools need `InteractionGate`), define the interface in `shared/` (`shared/interaction.ts`) and inject the implementation.
 - Define domain errors in `shared/errors.ts` without HTTP status codes. Map them to status codes in `http/middleware.ts`.
-- Keep `shared/` independent of higher-level runtime modules. Keep `engine/`, `storage/` and `extensions/` loosely coupled.
+- Keep `shared/` independent of all other runtime modules.
 
 #### Current implementation
 
@@ -84,7 +109,9 @@ The renderer talks to the runtime over HTTP/SSE through `src/renderer/src/sdk/`:
 
 Tools, Pi `ExtensionFactory` plugins, MCP configs and builtin skills live in `services/agent-runtime/src/extensions/`. `custom-*` files are examples only and are disabled. See `src/extensions/README.md` for how to add each kind. A new builtin skill must be added to `BUILTIN_SKILL_NAMES`, otherwise it is not copied into `dist/skills/`.
 
-## Project rules (from `.agents/rules/rules.md`)
+## Project rules
+
+This is a summary. The full text is in `.agents/rules/rules.md`, which is authoritative if the two disagree.
 
 - **Fail fast, no silent fallbacks.**
   - No empty `catch`, and no log-and-continue.
@@ -92,13 +119,15 @@ Tools, Pi `ExtensionFactory` plugins, MCP configs and builtin skills live in `se
   - Only catch to do a designed recovery, wrap with `cause`, add context and rethrow, or clean up.
   - Adding a fallback is a product decision. Ask the user first, and test any fallback that is added.
 - Fix root causes. Refactors, multi-module edits and interface changes needed to fix a root cause are in scope. If the user's design looks wrong, raise it and propose an alternative before implementing.
-- Validate external input at system boundaries. Keep local services bound to localhost. Never use `eval` or string-built shell commands. Keep secrets in env vars or gitignored files.
+- Validate external input at system boundaries. Keep local services bound to localhost. Never use `eval`, string-built shell commands or string-built SQL. Keep secrets in env vars or gitignored files.
 - Follow existing conventions, and do not add parallel tooling. Do not leave commented-out code.
 - **Comments:** Explain non-obvious decisions, constraints, invariants and edge cases. Do not restate the code.
   - For bug fixes, explain the root cause when it is not apparent from the code.
   - Add doc comments when the contract of a public API or exported declaration is not clear from its name and signature.
   - Match the language and style of nearby comments. Update or remove stale comments as part of the change.
-- Commits use Conventional Commits, `type(scope): description` with a lowercase description. Scopes in use include `agent-runtime`, `runtime`, `desktop` and `protocol`.
+- Commits use Conventional Commits, `type(scope)!: description` with a lowercase description.
+  - Scopes: `agent-runtime`, `desktop`, `protocol`, and `agents` for `AGENTS.md`/`.agents/`. Separate multiple scopes with commas. Older history uses `runtime`; use `agent-runtime` instead.
+  - Use `!` only for breaking changes, and describe the impact in a `BREAKING CHANGE:` footer.
 - Project skills in `.agents/skills/`:
   - `e2e-first-testing`: prefer E2E scenarios through the production path, with test doubles only at external boundaries.
   - `minimal-design-gate`

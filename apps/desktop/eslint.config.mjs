@@ -14,7 +14,8 @@ function restrict(patterns) {
 
 const noFeatures = { group: [`${R}/features/*`, `${R}/features/**`], message: 'features 只能由 app/bootstrap 引用（§5.2）' }
 const noShell = { group: [`${R}/shell/*`, `!${R}/shell/contracts`], message: '只能依赖 shell/contracts（§5.2）' }
-const noStores = { group: [`${R}/stores/*`], message: '该层不能依赖 stores（§5.2）' }
+const noShellAll = { group: [`${R}/shell/*`, `${R}/shell/**`], message: '该层不能依赖 shell（§5.2）' }
+const noStores ={ group: [`${R}/stores/*`], message: '该层不能依赖 stores（§5.2）' }
 const noSdk = { group: [`${R}/sdk/*`], message: '该层不能依赖 sdk（§5.2）' }
 const noUi = { group: [`${R}/ui/*`, `${R}/ui/**`], message: '该层不能依赖 ui（§5.2）' }
 const noReact = { group: ['react', 'react-dom', 'react/*'], message: 'sdk/stores 不能依赖 React（§5.2）' }
@@ -60,7 +61,7 @@ export default defineConfig(
   // ---- 分层边界 ----
   { files: ['src/renderer/src/shell/**'], rules: { 'no-restricted-imports': restrict([noFeatures]) } },
   { files: ['src/renderer/src/features/**'], rules: { 'no-restricted-imports': restrict([noFeatures, noShell]) } },
-  { files: ['src/renderer/src/stores/**'], rules: { 'no-restricted-imports': restrict([noFeatures, noShell, noUi, noReact]) } },
+  { files: ['src/renderer/src/stores/**'], rules: { 'no-restricted-imports': restrict([noFeatures, noShellAll, noUi, noReact]) } },
   { files: ['src/renderer/src/sdk/**'], rules: { 'no-restricted-imports': restrict([noFeatures, noShell, noUi, noStores, noReact]) } },
   { files: ['src/renderer/src/ui/**'], rules: { 'no-restricted-imports': restrict([noFeatures, noShell, noStores, noSdk]) } },
   { files: ['src/main/**'], rules: { 'no-restricted-imports': restrict([noRenderer]) } },

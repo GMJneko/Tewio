@@ -28,65 +28,28 @@
 ```text
 main / runtime（组装根）
         │
-       http ──→ services ──→ engine / storage / extensions ──→ shared
+       http ──→ services ──→ engine ──→ extensions / storage / clients ──→ shared
 ```
+
+只能依赖更低的层，可以跳层（如 `http → shared`），禁止同级互相依赖和反向依赖。`engine → storage` 仅允许 `import type` 契约。下层需要上层实现的能力时，在 `shared/` 定义接口并由组装根注入，例如 extensions 中的工具只依赖 `shared/interaction.ts` 的 `InteractionRequester`，由 `engine/interaction-gate.ts` 实现。
+
+目录树只到模块（目录）一级；单个文件的职责写在该文件主导出的文档注释里。
 
 ```text
 services/agent-runtime/
-├── package.json
-├── scripts/build.ts                     # esbuild 单文件打包 dist/main.js，并复制已注册的内置 Skill 到 dist/skills/
+├── scripts/build.ts         # esbuild 单文件打包 dist/main.js，并复制已注册的内置 Skill 到 dist/skills/
 ├── src/
-│   ├── main.ts                          # 进程入口：loadConfig → createRuntime().start() → @hono/node-server、优雅退出
-│   ├── config.ts                        # 进程配置：MODE=local|cloud、HOST/PORT、RUNTIME_AUTH_TOKEN、TEWIO_HOME、CORS
-│   ├── runtime.ts                       # 组装根 createRuntime()：初始化 TewioSqliteDb、存储、PiHost、服务并完成接线
-│   │
-│   ├── http/                            # 传输层：CORS、Bearer 鉴权、请求解析与错误映射
-│   │   ├── app.ts                       # createHttpApp()；/settings、/providers 仅本地模式挂载
-│   │   ├── middleware.ts                # Bearer 鉴权、CORS、领域错误 → 400/404/409、Zod → 422
-│   │   ├── request.ts                   # JSON body / 查询参数解析
-│   │   └── routes/                      # sessions / providers / settings / skills
-│   │
-│   ├── services/                        # 用例层：编排 engine + storage + extensions + clients
-│   │   ├── index.ts                     # 应用服务集合 RuntimeServices
-│   │   ├── session-service.ts           # 会话查询/删除、启动运行（并发占坑）、SSE 订阅、steer / follow-up / abort、统一交互回复
-│   │   ├── provider-service.ts          # 供应商目录、凭据、自定义模型配置、内置模型覆盖与模型发现参数选择
-│   │   ├── settings-service.ts          # ~/.tewio/settings.json（默认模型、技能路径）
-│   │   └── skill-service.ts             # 技能发现：workspace > global > configured > builtin，会话注入与 GET /skills 共用
-│   │
-│   ├── clients/                         # 外部服务客户端
-│   │   └── model-discovery.ts           # 兼容服务 /models 出站请求与响应归一化
-│   │
-│   ├── engine/                          # Pi 适配层：创建 AgentSessionRuntime 与 ModelRuntime
-│   │   ├── pi-host.ts                # 创建会话并发布准备完成的模型目录
-│   │   ├── pi-models.ts              # Pi 模型、认证与目录转换
-│   │   ├── pi-session.ts             # 消息身份、草稿退回、运行和持久化进度
-│   │   ├── pi-message-mapper.ts      # 历史消息与实时事件共用数据转换
-│   │   ├── pi-event-mapper.ts           # PiEventMapper：Pi AgentSessionEvent → 归一化点分 AgentEvent
-│   │   ├── interaction-gate.ts          # InteractionGate：统一 HITL 挂起/唤醒门（支持 abort 自动取消）
-│   │   └── session-stream.ts            # SessionStreamHub：有界实时事件缓冲、多订阅 SSE 扇出、Last-Event-ID 重放
-│   │
-│   ├── extensions/                      # 进程内扩展（扩展写法见 src/extensions/README.md）
-│   │   ├── index.ts                     # 汇总内置 ToolDefinition 与 ExtensionFactory
-│   │   ├── tools/
-│   │   │   ├── index.ts                 # 会话工具工厂与静态工具注册表
-│   │   │   └── ask-user-question.ts     # 内置 HITL 工具 ask_user_question
-│   │   └── mcp/ skills/ plugins/        # 各类内置扩展注册表与示例
-│   │
-│   ├── storage/                         # SQLite（tewio.db）与本地 JSON / SKILL.md 存储
-│   │   ├── sqlite-db.ts                 # TewioSqliteDb：node:sqlite WAL 连接与表结构初始化
-│   │   ├── session-store.ts             # 异步 SessionStore 数据契约
-│   │   ├── sqlite-session-store.ts      批量追加原生 JSON 条目及关联的 Tewio 消息 ID
-│   │   ├── models-store.ts              # 模型与认证文件读写、手动编辑冲突检测
-│   │   ├── paths.ts                     # TewioPaths：一次解析后注入各存储
-│   │   ├── json-file.ts                 # JSON 读取与原子写入（POSIX 0600）
-│   │   └── settings-store.ts            # ~/.tewio/settings.json 结构校验与读写
-│   │
-│   └── shared/                          # 无依赖底层
-│       ├── errors.ts                    # 领域错误（invalid_input / not_found / state_conflict）
-│       ├── provider-protocol.ts         # 供应商配置类型、鉴权头、模态与推理等级归一化
-│       └── async.ts                     # SerialLock
-└── tests/
-    └── e2e/runtime.e2e.test.ts          # 真实 HTTP/SSE + Pi Agent + SQLite tewio.db + Fake OpenAI Server 测试
+│   ├── main.ts              # 进程入口：loadConfig → createRuntime().start() → @hono/node-server、优雅退出
+│   ├── config.ts            # 进程配置：MODE=local|cloud、HOST/PORT、RUNTIME_AUTH_TOKEN、TEWIO_HOME、CORS
+│   ├── runtime.ts           # 组装根 createRuntime()：创建存储、PiHost 与服务并完成接线
+│   ├── http/                # 传输层：CORS、Bearer 鉴权、请求解析、领域错误 → HTTP 状态码；/settings、/providers 仅本地模式挂载
+│   ├── services/            # 用例层：会话、供应商、设置、技能四个服务，以 RuntimeServices 暴露给 http
+│   ├── clients/             # 外部服务客户端：兼容服务 /models 模型发现
+│   ├── engine/              # Pi 适配层：会话与模型运行时、事件归一化、HITL 交互门、SSE 缓冲与重放
+│   ├── extensions/          # 进程内扩展：内置 Tool / MCP / Skill / ExtensionFactory（写法见 src/extensions/README.md）
+│   ├── storage/             # SQLite（tewio.db）与 ~/.tewio 下 JSON 文件存储；SessionStore 等契约供 engine 类型引用
+│   └── shared/              # 无依赖底层：领域错误、供应商协议归一化、串行锁、跨层接口契约（如 HITL 交互门）
+└── tests/e2e/               # 真实 HTTP/SSE + Pi Agent + SQLite + Fake OpenAI Server 端到端测试
 ```
 
 ### 本地数据目录

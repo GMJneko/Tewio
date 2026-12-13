@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { arr, bool, obj, oneOf, opt, str, type Static } from '@earendil-works/pi-schema'
 import type { AskUserQuestionItem, QuestionInteractionRequest } from '@tewio/protocol'
-import type { InteractionGate } from '../../engine/interaction-gate.ts'
+import type { InteractionRequester } from '../../shared/interaction.ts'
 
 const AskUserQuestionOptionParamSchema = obj({
     value: opt(str({ description: 'Machine-readable option value (defaults to label)' })),
@@ -69,7 +69,7 @@ function normalizeQuestions(raw: AskUserQuestionParams['questions']): AskUserQue
  * 等待用户提交答案或取消后将结果返回给模型继续推理。
  */
 export function createAskUserQuestionTool(
-    gate: InteractionGate,
+    gate: InteractionRequester,
     sessionId: string
 ): ToolDefinition<any> {
     return {

@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
-import type { InteractionGate } from '../../engine/interaction-gate.ts'
+import type { InteractionRequester } from '../../shared/interaction.ts'
 import { createAskUserQuestionTool } from './ask-user-question.ts'
 // import { customWorkspaceInfoTool } from './custom-tool.ts'
 
@@ -19,6 +19,6 @@ const BUILTIN_TOOLS: readonly BuiltinTool[] = [
     // customWorkspaceInfoTool,
 ]
 
-export function createSessionBuiltinTools(gate: InteractionGate, sessionId: string): BuiltinTool[] {
+export function createSessionBuiltinTools(gate: InteractionRequester, sessionId: string): BuiltinTool[] {
     return [createAskUserQuestionTool(gate, sessionId), ...BUILTIN_TOOLS]
 }

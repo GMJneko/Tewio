@@ -1,7 +1,8 @@
 import { createContext } from 'react'
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { ProjectedToolCall } from '@renderer/sdk/event-projection'
+import type { InspectorDetailDescriptor } from '@shared/inspector'
 
 export interface WorkbenchContext {
   mode: 'local' | 'enterprise'
@@ -23,16 +24,6 @@ export interface PageContribution {
   when?: (ctx: WorkbenchContext) => boolean
   badge?: () => number | null
   Component: ComponentType
-}
-
-/**
- * Detail view descriptor rendered when any right-drawer widget expands in place.
- */
-export interface InspectorDetailDescriptor {
-  id: string
-  title: string
-  subtitle?: string
-  render: () => ReactNode
 }
 
 export interface InspectorWidgetProps {

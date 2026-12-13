@@ -14,7 +14,7 @@
 
 工程原则：
 
-1. **分层单向依赖**：`app → shell / features → stores → sdk → @tewio/protocol`，`ui` 是谁都能用的叶子层；禁止反向依赖（见 §5.2）。
+1. **分层单向依赖**：`app > shell / features > stores > sdk > @tewio/protocol`，只能依赖更低的层，可以跳层；`ui` 与 `shared` 是谁都能用的叶子层；禁止反向依赖（见 §5.2）。
 2. **派生优先**：会话状态、思考时长、工具聚合计数等全部由运行时事件推导，不维护可推导的冗余布尔标志。
 3. **静态注册式扩展**：页面、抽屉 Widget、工具卡片通过编译期注册表扩展；不引入微前端、远程 JS 加载或全局事件总线。
 4. **Renderer 零特权**：Renderer 不接触 Node / 文件系统 / 子进程，本地能力一律经 Preload 白名单桥接。
@@ -167,52 +167,25 @@ Token 统一定义在 `app/styles/tokens.css`，**业务代码禁止写死色值
 
 ### 5.1 目录
 
+目录树只列已存在的目录，尚未落地的拆分见 §11 整改清单；单个文件的职责写在文件内的文档注释里。
+
 ```text
 apps/desktop/src/
-├── shared/                    # 三进程共享：纯类型 + 常量，零运行时依赖
-│   ├── ipc-contracts.ts       # IPC_CHANNELS、TewioDesktopBridge 及入参/返回类型
-│   └── theme.ts               # Main 进程需要的少量主题常量
-├── main/                      # Electron 主进程
-│   ├── index.ts               # 应用生命周期、窗口创建、单实例
-│   ├── window.ts              # BrowserWindow 配置（从 index.ts 拆出）
-│   ├── sidecar/               # agent-runtime 子进程管理
-│   │   ├── sidecar-manager.ts
-│   │   └── runtime-locator.ts
-│   ├── workspace/             # 本地能力，一种能力一个文件
-│   │   ├── git.ts             # 【整改】由 local-tools.ts 拆出
-│   │   ├── files.ts
-│   │   ├── external-open.ts
-│   │   └── path-guard.ts      # 工作区边界校验
-│   └── ipc/
-│       └── register-handlers.ts
-├── preload/
-│   ├── index.ts               # contextBridge 暴露 window.tewioDesktop
-│   └── index.d.ts
+├── shared/              # 三进程共享：纯类型 + 常量，零运行时依赖（IPC 契约、shell 与 stores 共用的类型；可 import type React）
+├── main/                # Electron 主进程：应用生命周期与窗口（index.ts）
+│   ├── sidecar/         # agent-runtime 子进程的定位与守护
+│   ├── workspace/       # 本地能力：Git、文件预览、外部打开
+│   └── ipc/             # IPC handler 注册
+├── preload/             # contextBridge 暴露 window.tewioDesktop
 └── renderer/src/
-    ├── main.tsx
-    ├── app/                   # 组装根：App、bootstrap、全局样式
-    ├── shell/                 # 工作台骨架：布局、Sidebar、TopBar、InspectorDrawer、注册表
-    ├── features/              # 业务模块，互不 import
-    │   ├── chat/
-    │   ├── inspector-widgets/
-    │   │   ├── environment/   # 【整改】由 widgets.tsx 按 Widget 拆目录
-    │   │   ├── artifacts/
-    │   │   └── references/
-    │   ├── settings/
-    │   │   ├── models/        # 【整改】ModelsSection 拆分后的子组件与 hooks
-    │   │   └── ...
-    │   ├── skills/  mcp/  notifications/
-    ├── stores/                # 按领域划分的 Zustand store
-    ├── sdk/                   # 通信与协议层（无 React 依赖）
-    │   ├── runtime-client.ts  # HTTP + SSE 客户端
-    │   ├── sse-parser.ts
-    │   ├── event-projection.ts
-    │   ├── desktop-bridge.ts  # 【新增】window.tewioDesktop 的唯一访问点
-    │   └── runtime-types.ts   # 只做 @tewio/protocol 的再导出与前端补充类型
-    └── ui/                    # 无业务的基础组件
-        ├── primitives/        # Button、IconButton、Dialog、Menu、Tooltip、ScrollArea…
-        ├── markdown/
-        └── cn.ts
+    ├── app/             # 组装根：App、bootstrap（唯一注册点）、全局样式与 Token
+    ├── shell/           # 工作台骨架：布局、Sidebar、TopBar、InspectorDrawer、注册表与契约
+    ├── features/        # 业务模块，一个 feature 一个目录，互不 import
+    ├── stores/          # 按领域划分的 Zustand store
+    ├── sdk/             # 通信与协议层（无 React 依赖）：HTTP + SSE 客户端、SSE 解析、事件投影
+    └── ui/              # 无业务的基础组件
+        ├── primitives/  # 基于 Radix 的交互原语
+        └── markdown/    # Markdown / KaTeX 渲染与流式文本
 ```
 
 ### 5.2 依赖规则
@@ -222,7 +195,7 @@ apps/desktop/src/
 | `app/` | 全部 | — |
 | `shell/` | `stores`、`sdk`、`ui`、`shared` | `features/*` |
 | `features/<x>/` | `shell/contracts`、`stores`、`sdk`、`ui`、`shared` | 其他 `features/*`、`shell` 的实现文件 |
-| `stores/` | `sdk`、`shared`、其他 store 暴露的 action | `features`、`shell`、`ui`、React 组件 |
+| `stores/` | `sdk`、`shared`、其他 store 暴露的 action | `features`、`shell`（含 `shell/contracts`）、`ui`、React 组件 |
 | `sdk/` | `@tewio/protocol`、`shared` | React、`stores` 以及以上各层 |
 | `ui/` | 第三方 UI 库、`ui` 内部 | 任何业务层（`stores`、`sdk`、`features`） |
 | `main/` | `shared`、Node / Electron | `renderer`、`preload` |
@@ -232,6 +205,7 @@ apps/desktop/src/
 - **【整改】** `App.tsx` 现在直接 import `features/settings/SettingsDialog` 和 `features/notifications/NotificationsDialog`。弹窗类功能要新增 `OverlayContribution` 注册表，由 `bootstrap.ts` 注册，`App` 只渲染注册表内容。
 - **【整改】** `shell/contracts.ts` 依赖了 `sdk/event-projection` 的 `ProjectedToolCall`。允许这种依赖（shell → sdk 合法），但契约文件只能 `import type`。
 - **【整改】** `bootstrap.ts` 里的 `installAutoHideScrollbars` 是 UI 行为，要移到 `ui/scrollbar.ts`，由 bootstrap 调用；bootstrap 只做装配。
+- `shell` 与 `stores` 都要用的类型（如 `InspectorDetailDescriptor`）放在 `src/shared/`，不放进 `shell/contracts`。
 - 跨 feature 共享的逻辑如果是纯 UI，下沉到 `ui/`；如果是数据，下沉到 `stores/` 或 `sdk/`。不允许复制粘贴。
 
 ### 5.3 扩展点（注册表）
@@ -516,13 +490,13 @@ upsertCustomProvider: (id, input) =>
 | # | 事项 | 涉及 |
 | :---: | :--- | :--- |
 | 1 | 增加 ESLint 边界规则与样式禁用规则，接入 CI | `eslint.config.mjs` |
-| 2 | 颜色映射为 Tailwind 主题色，批量替换 `[var(--…)]` 和硬编码色值 / 字号 | `tokens.css`、各组件、`main/index.ts` |
+| 2 | 颜色映射为 Tailwind 主题色，批量替换 `[var(--…)]` 和硬编码色值 / 字号；Main 进程色值收敛到 `shared/theme.ts` | `tokens.css`、各组件、`main/index.ts` |
 | 3 | 拆分 `workbench-store` / `runtime-store`，persist 统一，去掉伪造兜底数据 | `stores/` |
 | 4 | 新增 `sdk/desktop-bridge.ts` 与数据 hook，组件不直接访问桥接 | `features/inspector-widgets`、`features/settings` |
 | 5 | IPC 入参校验、`openExternal` 协议校验、CSP | `main/`、`renderer/index.html` |
-| 6 | 拆分超大文件（ModelsSection、CustomProviderEditors、InteractionBanner、event-projection） | `features/settings`、`features/chat`、`sdk/` |
+| 6 | 拆分超大文件：ModelsSection 拆到 `settings/models/`，`widgets.tsx` 按 Widget 拆成 `environment/`、`artifacts/`、`references/`，`BrowserWindow` 配置从 `main/index.ts` 拆到 `main/window.ts`；另有 CustomProviderEditors、InteractionBanner、event-projection | `features/settings`、`features/inspector-widgets`、`features/chat`、`sdk/`、`main/` |
 | 7 | `overlayRegistry` 替代 App 直接 import 弹窗；滚动条逻辑移出 bootstrap | `app/`、`shell/` |
-| 8 | `local-tools.ts` 按能力拆分，并补充 `path-guard` 符号链接校验 | `main/workspace/` |
+| 8 | `local-tools.ts` 按能力拆分（`git.ts`、`files.ts`、`external-open.ts`、`path-guard.ts`），并补充 `path-guard` 符号链接校验 | `main/workspace/` |
 
 ---
 
