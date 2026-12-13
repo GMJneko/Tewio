@@ -17,10 +17,10 @@ export function NotificationsDialog(): React.JSX.Element {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay className="tewio-overlay fixed inset-0 z-50 bg-black/15" />
+        <Dialog.Overlay className="tewio-overlay" />
         <Dialog.Content
           onCloseAutoFocus={preventPointerCloseAutoFocus}
-          className="tewio-dialog fixed left-1/2 top-1/2 z-50 w-[460px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-card bg-surface shadow-floating focus:outline-none"
+          className="tewio-dialog h-fit w-[460px] overflow-hidden bg-surface"
         >
           <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
             <Dialog.Title className="inline-flex items-center gap-2 text-heading font-semibold text-fg">

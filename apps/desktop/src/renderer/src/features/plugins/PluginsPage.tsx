@@ -256,15 +256,14 @@ export function PluginsPage(): React.JSX.Element {
               ))}
             </div>
           </section>
-          {adding && (
-            <AddPluginDialog
-              close={() => setAdding(false)}
-              install={async (input) => {
-                await client.installPlugin(input)
-                refresh()
-              }}
-            />
-          )}
+          <AddPluginDialog
+            open={adding}
+            close={() => setAdding(false)}
+            install={async (input) => {
+              await client.installPlugin(input)
+              refresh()
+            }}
+          />
         </>
       )}
     </ScrollArea>

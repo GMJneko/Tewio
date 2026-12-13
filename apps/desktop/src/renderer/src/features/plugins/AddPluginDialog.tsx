@@ -3,14 +3,16 @@ import { Dialog } from 'radix-ui'
 import { FileCode2, FolderOpen, LoaderCircle, X } from 'lucide-react'
 import type { PluginInstall } from '@renderer/sdk/runtime-types'
 import { cn } from '@renderer/ui/cn'
+import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 
 interface AddPluginDialogProps {
+  open: boolean
   install: (input: PluginInstall) => Promise<void>
   close: () => void
 }
 
 /** 收集 Plugin 的 npm 来源或本地路径，展示代码执行权限提示，用户确认后提交安装请求。 */
-export function AddPluginDialog({ install, close }: AddPluginDialogProps): React.JSX.Element {
+export function AddPluginDialog({ open, install, close }: AddPluginDialogProps): React.JSX.Element {
   const [kind, setKind] = useState<PluginInstall['kind']>('npm')
   const [source, setSource] = useState('')
   const [pending, setPending] = useState(false)
@@ -39,10 +41,20 @@ export function AddPluginDialog({ install, close }: AddPluginDialogProps): React
   }
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && !pending && close()}>
+    <Dialog.Root open={open} onOpenChange={(next) => !next && !pending && close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="tewio-overlay fixed inset-0 z-50 bg-black/20" />
-        <Dialog.Content className="tewio-dialog fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[490px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-card bg-surface p-5 text-ui text-fg shadow-dialog focus:outline-none">
+        <Dialog.Overlay className="tewio-overlay" />
+        <Dialog.Content
+          className="tewio-dialog h-fit max-h-[90vh] w-[490px] overflow-y-auto bg-surface p-5 text-ui text-fg"
+          onCloseAutoFocus={(event) => {
+            preventPointerCloseAutoFocus(event)
+            // 等 Radix 退场结束后再清空表单，避免淡出时闪回 npm 页签。
+            setKind('npm')
+            setSource('')
+            setError('')
+            setPending(false)
+          }}
+        >
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-heading font-semibold">添加插件</Dialog.Title>
             <Dialog.Close

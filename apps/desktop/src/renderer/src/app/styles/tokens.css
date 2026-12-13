@@ -28,7 +28,6 @@
   --shadow-composer-focus:
     0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(15, 23, 42, 0.055),
     0 8px 24px -2px rgba(15, 23, 42, 0.1);
-  --shadow-dialog: 0 24px 64px rgba(15, 23, 42, 0.16), 0 4px 16px rgba(15, 23, 42, 0.06);
   --shadow-tab: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
@@ -415,18 +414,20 @@ body,
 @keyframes tewio-dialog-in {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: scale(0.96);
+  }
+  60% {
+    opacity: 1;
   }
   to {
-    opacity: 1;
-    transform: scale(1);
+    transform: none;
   }
 }
 
 @keyframes tewio-dialog-out {
   from {
     opacity: 1;
-    transform: scale(1);
+    transform: none;
   }
   to {
     opacity: 0;
@@ -517,20 +518,29 @@ body,
   animation: tewio-scale-out-left 140ms var(--tewio-ease-in) both;
 }
 
-.tewio-overlay[data-state='open'] {
-  animation: tewio-fade-in 180ms var(--tewio-ease) backwards;
+.tewio-overlay {
+  @apply fixed inset-0 z-50 bg-black/20 backdrop-blur-[10px];
 }
 
-.tewio-overlay[data-state='closed'] {
-  animation: tewio-fade-out 150ms var(--tewio-ease-in) both;
+.tewio-dialog {
+  @apply fixed inset-0 z-50 m-auto max-w-[92vw] rounded-2xl focus:outline-none;
+}
+
+.tewio-overlay[data-state='open'] {
+  animation: tewio-fade-in 240ms cubic-bezier(0.25, 0.1, 0.25, 1) backwards;
 }
 
 .tewio-dialog[data-state='open'] {
-  animation: tewio-dialog-in 200ms var(--tewio-ease-popover) backwards;
+  animation: tewio-dialog-in 280ms cubic-bezier(0.22, 0.65, 0.25, 1) backwards;
+}
+
+.tewio-overlay[data-state='closed'],
+.tewio-dialog[data-state='closed'] {
+  animation: tewio-fade-out 180ms cubic-bezier(0.4, 0, 0.6, 1) both;
 }
 
 .tewio-dialog[data-state='closed'] {
-  animation: tewio-dialog-out 150ms var(--tewio-ease-in) both;
+  animation-name: tewio-dialog-out;
 }
 
 .tewio-collapsible {

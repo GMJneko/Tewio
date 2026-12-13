@@ -61,10 +61,10 @@ export function SettingsDialog(): React.JSX.Element {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay className="tewio-overlay fixed inset-0 z-50 bg-black/22 backdrop-blur-[10px]" />
+        <Dialog.Overlay className="tewio-overlay" />
         <Dialog.Content
           onCloseAutoFocus={preventPointerCloseAutoFocus}
-          className="tewio-dialog fixed left-1/2 top-1/2 z-50 flex h-[min(85vh,700px)] w-[min(92vw,960px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-card bg-canvas shadow-dialog focus:outline-none"
+          className="tewio-dialog flex h-[min(85vh,700px)] w-[960px] flex-col overflow-hidden bg-canvas"
         >
           <Dialog.Description className="sr-only">
             配置工作台偏好、模型 Profile、技能扫描目录与本地运行时诊断信息。
@@ -100,25 +100,19 @@ export function SettingsDialog(): React.JSX.Element {
                       type="button"
                       onClick={() => setTab(item.id)}
                       className={cn(
-                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-ui transition-all',
+                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-ui text-fg transition-all',
                         active
-                          ? 'bg-surface font-medium text-fg shadow-tab ring-1 ring-hairline'
-                          : 'text-fg-secondary hover:bg-hover hover:text-fg'
+                          ? 'bg-surface font-medium shadow-tab ring-1 ring-hairline'
+                          : 'hover:bg-hover'
                       )}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
-                        <Icon
-                          className={cn(
-                            'h-4 w-4 shrink-0',
-                            active ? 'text-fg' : 'text-fg-secondary'
-                          )}
-                          strokeWidth={1.75}
-                        />
+                        <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
                         <span className="truncate">{item.label}</span>
                       </span>
 
                       {item.id === 'models' && connectedSourceCount > 0 && (
-                        <span className="shrink-0 rounded-full bg-subtle px-1.5 text-caption text-fg-muted">
+                        <span className="shrink-0 rounded-full bg-subtle px-1.5 text-caption">
                           {connectedSourceCount}
                         </span>
                       )}
