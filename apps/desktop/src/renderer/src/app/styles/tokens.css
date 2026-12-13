@@ -4,6 +4,8 @@
   /* Tewio Desktop semantic typography scale (floor = 12px) */
   --text-caption: 12px;
   --text-caption--line-height: 16px;
+  --text-label: 12.5px;
+  --text-label--line-height: 18px;
   --text-ui: 13.5px;
   --text-ui--line-height: 20px;
   --text-nav: 14px;

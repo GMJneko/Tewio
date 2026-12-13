@@ -254,14 +254,15 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
           <>
             {/* Projects section */}
             <div className="flex items-center justify-between px-2 pb-1 pt-0.5">
-              <span className="text-caption font-medium text-fg-muted">项目</span>
+              <span className="text-label font-medium text-fg-muted">项目</span>
               <button
                 type="button"
                 onClick={() => void handlePickProject()}
                 title="添加本地项目目录"
-                className="rounded-chip p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+                aria-label="添加本地项目目录"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-hover hover:text-fg"
               >
-                <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.7} />
+                <FolderPlus size={14} strokeWidth={1.7} />
               </button>
             </div>
 
@@ -338,7 +339,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
             {/* Recent tasks section */}
             {filteredSessions.length > 0 && (
               <div className="mt-5">
-                <div className="px-2 pb-1 text-caption font-medium text-fg-muted">最近任务</div>
+                <div className="px-2 pb-1 text-label font-medium text-fg-muted">最近任务</div>
                 <div className="space-y-0.5">
                   {filteredSessions.slice(0, 6).map((s) => (
                     <SessionRow
