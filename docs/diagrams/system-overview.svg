@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="734" viewBox="0 0 1000 734" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">Tewio 组织控制面、执行面与工作入口</title>
+  <desc id="desc">桌面可直连本机 Sidecar。桌面与 Web 通过组织 API、钉钉通过消息和卡片访问 Go 控制面。控制面管理组织数据、任务派发与会话快照流转，本机 Runtime 通过授权工具访问平台，不连接业务数据库。云端隔离执行为后期能力。</desc>
+  <defs>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; fill: #172c44; font-size: 17px }
+      .title { font-size: 22px; font-weight: 650 }
+      .label { font-size: 19px; font-weight: 600 }
+      .detail { fill: #475d73 }
+      .blue { fill: #244fa5 }
+      .teal { fill: #07695f }
+      .center { text-anchor: middle }
+      .box { fill: #fff; stroke: #cbd7e4; stroke-width: 1.5 }
+      .line { fill: none; stroke-width: 2.3; stroke-linejoin: round; stroke-linecap: round }
+      .api { stroke: #3767bd; marker-end: url(#blue) }
+      .runtime { stroke: #087e71; marker-end: url(#green) }
+    </style>
+    <marker id="blue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#3767bd"/>
+    </marker>
+    <marker id="green" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#087e71"/>
+    </marker>
+    <marker id="slate" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#51677e"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="734" rx="16" fill="#fafcfe"/>
+  <g class="center">
+    <rect class="box" x="90" y="22" width="280" height="100" rx="12"/>
+    <text class="title" x="230" y="64">Electron 桌面端</text>
+    <text class="detail" x="230" y="94">个人会话 · 组织工作台</text>
+    <rect class="box" x="394" y="22" width="280" height="100" rx="12"/>
+    <text class="title" x="534" y="64">Web / H5</text>
+    <text class="detail" x="534" y="94">任务详情 · 指派与进度</text>
+    <rect class="box" x="698" y="22" width="280" height="100" rx="12"/>
+    <text class="title" x="838" y="64">钉钉群 @Tewio</text>
+    <text class="detail" x="838" y="94">建单 · 派人 · 接收通知</text>
+  </g>
+  <g class="line api">
+    <path d="M230 123V201"/>
+    <path d="M534 123V201"/>
+    <path d="M838 124V201" marker-start="url(#blue)"/>
+  </g>
+  <text x="244" y="169" class="blue">组织 API</text>
+  <text x="548" y="169" class="blue">组织 API</text>
+  <text x="852" y="169" class="blue">消息与卡片</text>
+  <rect x="90" y="203" width="888" height="226" rx="14" fill="#edf3ff" stroke="#94b4eb" stroke-width="1.6"/>
+  <text class="title blue" x="112" y="244">组织控制面</text>
+  <text class="blue" x="954" y="243" text-anchor="end">Go · 模块化单体</text>
+  <g class="center">
+    <rect x="108" y="264" width="272" height="146" rx="9" fill="#fff"/>
+    <text class="label" x="244" y="298">身份与协作</text>
+    <text class="detail" x="244" y="330">成员、团队与 leader 角色</text>
+    <text class="detail" x="244" y="358">工作区与资源授权</text>
+    <text class="detail" x="244" y="386">会话关联与快照流转</text>
+    <rect x="398" y="264" width="272" height="146" rx="9" fill="#fff"/>
+    <text class="label" x="534" y="298">任务与执行</text>
+    <text class="detail" x="534" y="330">指派、转交与任务状态</text>
+    <text class="detail" x="534" y="358">外部记录链接 · Agent 目录（后期）</text>
+    <text class="detail" x="534" y="386">会话快照与 Team 会话区</text>
+    <rect x="688" y="264" width="272" height="146" rx="9" fill="#fff"/>
+    <text class="label" x="824" y="298">渠道与通知</text>
+    <text class="detail" x="824" y="330">钉钉适配与身份映射</text>
+    <text class="detail" x="824" y="358">消息去重与指令确认</text>
+    <text class="detail" x="824" y="386">进度通知与卡片回执</text>
+  </g>
+  <path class="line runtime" d="M230 516V431"/>
+  <text x="244" y="480" class="teal">任务工具</text>
+  <path class="line api" d="M411 430V515" stroke-dasharray="6 5"/>
+  <text x="424" y="480" class="blue">启动与控制（后期）</text>
+  <path class="line runtime" d="M546 516V431"/>
+  <text x="559" y="480" class="teal">工具与交付</text>
+  <path class="line" d="M838 431V515" stroke="#51677e" marker-start="url(#slate)" marker-end="url(#slate)"/>
+  <text x="852" y="480" class="detail">受控读写</text>
+  <rect x="90" y="517" width="584" height="195" rx="14" fill="#e6f6f1" stroke="#85c5b5" stroke-width="1.6"/>
+  <text class="title teal" x="112" y="558">执行面</text>
+  <text class="teal" x="653" y="557" text-anchor="end">TypeScript · Hono · Pi Agent</text>
+  <g class="center">
+    <rect x="108" y="578" width="266" height="116" rx="9" fill="#fff"/>
+    <text class="label" x="241" y="611">本机 Sidecar</text>
+    <text class="detail" x="241" y="641">本地文件与工具</text>
+    <text class="detail" x="241" y="670">SQLite 会话历史</text>
+    <rect x="390" y="578" width="266" height="116" rx="9" fill="#fff" stroke="#85c5b5" stroke-width="1.5" stroke-dasharray="6 5"/>
+    <text class="label" x="523" y="611">受控执行节点（后期）</text>
+    <text class="detail" x="523" y="641">团队自管 Runner / 云端沙箱</text>
+    <text class="detail" x="523" y="670">承载组织 Agent 运行实例</text>
+  </g>
+  <path class="line runtime" d="M88 72H53Q40 72 40 85V623Q40 636 53 636H106" marker-start="url(#green)"/>
+  <g transform="translate(40 354) rotate(-90)">
+    <rect x="-130" y="-18" width="260" height="36" fill="#fafcfe"/>
+    <text class="teal center label" y="6">本机直连 · HTTP / SSE</text>
+  </g>
+  <rect x="698" y="517" width="280" height="195" rx="14" fill="#f0f4f8" stroke="#c2cfdd" stroke-width="1.6"/>
+  <text class="title" x="720" y="558">组织数据与资源</text>
+  <text class="label" x="720" y="598">PostgreSQL</text>
+  <text class="detail" x="720" y="625">业务记录、事件与审计</text>
+  <text class="label" x="720" y="662">文档 / 对象存储 / Git</text>
+  <text class="detail" x="720" y="689">任务输入与会话分享快照</text>
+</svg>

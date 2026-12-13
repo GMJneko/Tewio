@@ -33,7 +33,7 @@
 | 图标 | lucide-react | 统一 `size={16} strokeWidth={1.6}`，特殊尺寸走 `ui/Icon` 封装 |
 | 状态 | Zustand 5 | 按领域拆 store（§6） |
 | Markdown | react-markdown + remark-gfm + remark-math + rehype-katex + rehype-highlight | 只在 `ui/markdown` 内使用 |
-| 协议类型 | `@tewio/protocol`（workspace 包） | 前后端共用的 TS 类型与常量，**不再走 JSON Schema/OpenAPI 代码生成** |
+| Runtime 协议类型 | `@tewio/protocol`（workspace 包） | 桌面与 TypeScript Runtime 直接共享类型与常量，不走代码生成 |
 | 测试 | Vitest；E2E 使用 Playwright（Electron） | 见 §10 |
 
 新增依赖前先确认现有依赖能不能解决；重型库（Monaco、Ant Design、MUI 等）不予引入。
@@ -43,6 +43,8 @@
 ## 3. 界面设计规范
 
 ### 3.1 布局
+
+以下是当前本地工作台的布局。「新建任务」实际打开空白会话，不创建组织任务。接入组织协作时，按[总体架构 §4.1](../architecture.md#41-从新建会话选择任务)区分「新建会话」和「创建任务」，前者可选关联已有任务。
 
 ```text
 ┌──────────────┬──────────────────────────────────┬──────────────┐
@@ -321,7 +323,7 @@ upsertCustomProvider: (id, input) =>
 
 ### 7.1 RuntimeClient
 
-- 所有 HTTP 调用都经过 `RuntimeClient.request()`：统一拼 baseUrl、带 Bearer、解析 JSON、把错误转成 `RuntimeApiError(status, code, message)`。组件和 store 里不能直接调 `fetch`。
+- 所有 Runtime HTTP 调用都经过 `RuntimeClient.request()`：统一拼 baseUrl、带 Bearer、解析 JSON、把错误转成 `RuntimeApiError(status, code, message)`。组件和 store 里不能直接调 `fetch`。
 - 路径参数一律 `encodeURIComponent`；query 用 `URLSearchParams` 构造。
 - 方法名 = 动词 + 资源，和后端路由一一对应：
 
@@ -356,7 +358,8 @@ upsertCustomProvider: (id, input) =>
 
 ### 7.4 类型
 
-- 协议类型只有一个来源：`@tewio/protocol`。`sdk/runtime-types.ts` 只做再导出，以及补充前端专用的派生类型，**不能重新声明后端已有的结构**。
+- Runtime 协议类型只有一个来源：`@tewio/protocol`。`sdk/runtime-types.ts` 只做再导出，以及补充前端专用的派生类型，**不能重新声明后端已有的结构**。
+- 规划中的 Go 组织 API 按[总体架构 §6.1](../architecture.md#61-通信边界)从平台 OpenAPI 生成客户端类型，接入 `sdk/`。组织请求独立管理地址与身份，不复用本机 Runtime 的 Bearer。
 - 后端返回值在 `RuntimeClient` 边界按协议类型断言；关键接口（settings、providers）可以用 protocol 包里的 zod schema 做运行时校验。
 
 ### 7.5 桌面桥接
@@ -502,7 +505,7 @@ upsertCustomProvider: (id, input) =>
 
 ## 12. 已确认决策
 
-1. 侧栏一级入口固定为 **新建任务 / Skill / MCP**；通知放在顶行铃铛，设置放在左下角空间卡；以后的新页面通过 `pageRegistry` 扩展。
+1. 当前本地工作台的侧栏一级入口为 **新建任务 / Skill / MCP**；通知放在顶行铃铛，设置放在左下角空间卡；以后的新页面通过 `pageRegistry` 扩展。
 2. 右侧抽屉的详情视图在原地拉宽（`panel` 模式），通过 `← 返回概览` 回到悬浮卡，不遮挡对话。
 3. 暂不拆分 `packages/sdk-client` / `packages/ui-core`；`sdk/` 和 `ui/` 保持零业务依赖，等出现第二个消费端时再平移出去。
-4. 前后端协议只通过 `@tewio/protocol` 共享，不走代码生成。
+4. 桌面与 TypeScript Runtime 的协议只通过 `@tewio/protocol` 共享，不走代码生成。

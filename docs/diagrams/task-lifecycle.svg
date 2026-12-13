@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="306" viewBox="0 0 1000 306" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">Tewio 中的任务协作状态</title>
+  <desc id="desc">任务创建后待开始，执行人开始工作后进入进行中，可更新进度并标记完成。待开始和进行中的任务可取消。成果评审与业务验收在外部效能平台或 Jira 进行。</desc>
+  <defs>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; text-anchor: middle; font-size: 17px; fill: #41576e }
+      .title { font-size: 22px; font-weight: 650; fill: #172c44 }
+      .flow { stroke: #3767bd; fill: none; stroke-width: 2.5; marker-end: url(#forward) }
+      .action { fill: #244fa5; font-weight: 550 }
+    </style>
+    <marker id="forward" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#3767bd"/>
+    </marker>
+    <marker id="stop" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#637990"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="306" rx="16" fill="#fafcfe"/>
+  <rect x="24" y="85" width="160" height="94" rx="12" fill="#fff" stroke="#bfcede" stroke-width="1.6"/>
+  <text class="title" x="104" y="124">待开始</text>
+  <text x="104" y="154">任务已创建或已指派</text>
+  <rect x="288" y="85" width="160" height="94" rx="12" fill="#edf3ff" stroke="#94b4eb" stroke-width="1.6"/>
+  <text class="title" x="368" y="124" style="fill:#244fa5">进行中</text>
+  <text x="368" y="154">执行人更新进度</text>
+  <rect x="552" y="85" width="160" height="94" rx="12" fill="#e6f6f1" stroke="#85c5b5" stroke-width="1.6"/>
+  <text class="title" x="632" y="124" style="fill:#07695f">已完成</text>
+  <text x="632" y="154">执行人标记完成</text>
+  <path class="flow" d="M185 132H286"/>
+  <path class="flow" d="M449 132H550"/>
+  <text class="action" x="236" y="118">开始工作</text>
+  <text class="action" x="500" y="118">更新为完成</text>
+  <path d="M104 180V198Q104 211 117 211H500V215" fill="none" stroke="#637990" stroke-width="2" marker-end="url(#stop)"/>
+  <path d="M368 180V211" stroke="#637990" stroke-width="2"/>
+  <circle cx="368" cy="211" r="4" fill="#637990"/>
+  <text x="245" y="203">取消任务</text>
+  <rect x="420" y="217" width="160" height="64" rx="12" fill="#f0f4f8" stroke="#bfcede" stroke-width="1.6"/>
+  <text class="title" x="500" y="257">已取消</text>
+  <text x="838" y="252" style="font-size:15px">评审与验收在外部系统完成</text>
+</svg>

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="860" viewBox="0 0 1000 860" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">任务关联会话的首轮授权、启动和按需读取</title>
+  <desc id="desc">用户选择任务并发送消息后，桌面向 Go 控制面获取短期授权，带授权启动本机 Runtime。Runtime 向平台核验绑定并注入任务上下文。启动成功后桌面确认关联，订阅会话流；工具按需读取获准的指定版本输入。</desc>
+  <defs>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; text-anchor: middle; font-size: 18px; fill: #243c54 }
+      .party { font-size: 21px; font-weight: 650 }
+      .step { text-anchor: start; font-weight: 600; fill: #334e69 }
+      .lane { stroke: #b7c7d8; stroke-width: 1.6; stroke-dasharray: 5 5 }
+      .platform { stroke: #3767bd; stroke-width: 2.2; marker-end: url(#blue) }
+      .runtime { stroke: #087e71; stroke-width: 2.2; marker-end: url(#green) }
+      .reply { stroke-dasharray: 7 5 }
+      .cross { paint-order: stroke; stroke: #fff; stroke-width: 9; stroke-linejoin: round }
+    </style>
+    <marker id="blue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#3767bd"/>
+    </marker>
+    <marker id="green" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#087e71"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="860" rx="16" fill="#fff"/>
+  <rect x="22" y="18" width="190" height="54" rx="11" fill="#f0f4f8" stroke="#c2cfdd"/>
+  <text class="party" x="117" y="53">桌面工作台</text>
+  <rect x="405" y="18" width="190" height="54" rx="11" fill="#e6f6f1" stroke="#85c5b5"/>
+  <text class="party" x="500" y="53" style="fill:#07695f">本地 Runtime</text>
+  <rect x="788" y="18" width="190" height="54" rx="11" fill="#edf3ff" stroke="#94b4eb"/>
+  <text class="party" x="883" y="53" style="fill:#244fa5">Go 控制面</text>
+  <path class="lane" d="M117 72V837M500 72V837M883 72V837"/>
+  <rect x="22" y="94" width="956" height="42" rx="7" fill="#f0f4f8"/>
+  <text class="step" x="40" y="121">01　用户选中 T-42 并发送首条消息，桌面申请本轮授权</text>
+  <text class="cross" x="500" y="169">携带任务 ID 与会话 ID 请求授权</text>
+  <path class="platform" d="M117 182H881"/>
+  <rect x="578" y="196" width="376" height="38" rx="7" fill="#edf3ff"/>
+  <text x="766" y="221" style="fill:#244fa5">核验成员、任务与获准资源范围</text>
+  <text class="cross" x="500" y="260">返回受限的短期授权</text>
+  <path class="platform reply" d="M883 273H119"/>
+  <rect x="22" y="299" width="956" height="42" rx="7" fill="#f0f4f8"/>
+  <text class="step" x="40" y="326">02　Runtime 获取任务上下文，初始化会话</text>
+  <text x="309" y="374">POST /sessions/:id/start（携带授权）</text>
+  <path class="runtime" d="M117 387H498"/>
+  <text x="692" y="419">校验绑定，请求任务摘要与可用输入</text>
+  <path class="platform" d="M500 432H881"/>
+  <text x="692" y="464">返回目标、进度、输入版本与工具范围</text>
+  <path class="platform reply" d="M883 477H502"/>
+  <rect x="334" y="494" width="332" height="38" rx="7" fill="#e6f6f1"/>
+  <text x="500" y="519" style="fill:#07695f">注入本轮任务摘要与获准工具</text>
+  <text x="309" y="558">启动成功：202 + runId</text>
+  <path class="runtime reply" d="M500 571H119"/>
+  <rect x="22" y="597" width="956" height="42" rx="7" fill="#f0f4f8"/>
+  <text class="step" x="40" y="624">03　桌面确认关联并展示执行，Agent 按需读取材料</text>
+  <text class="cross" x="500" y="671">确认任务与会话的关联</text>
+  <path class="platform" d="M117 684H881"/>
+  <text x="309" y="716">读取 snapshot，订阅 SSE</text>
+  <path class="runtime" d="M117 729H498"/>
+  <text x="692" y="761">工具请求读取获权输入</text>
+  <path class="platform" d="M500 774H881"/>
+  <text x="692" y="806">返回指定版本的内容</text>
+  <path class="platform reply" d="M883 819H502"/>
+</svg>

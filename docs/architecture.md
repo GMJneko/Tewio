@@ -1,364 +1,337 @@
-# Tewio 企业级双模 AI Agent 协同系统 — 总体架构设计文档
+# Tewio 智能组织工作台 — 总体架构设计
 
-> **文档状态**：v2.2（Architecture Blueprint — `agent-runtime` 已迁移为纯 TypeScript + Hono + Pi Agent `@earendil-works/pi-coding-agent` 进程内宿主 + `node:sqlite` WAL 持久化架构，本地闭环已落地）
-> **适用范围**：产品、前端（Electron / Web / H5）、Agent 运行时（TypeScript / Node.js / Hono / Pi Agent）、后端（Java）、运维团队
-> **关联文档**：[Agent Runtime 详细设计](./agent-runtime/agent-runtime-design.md) · [桌面端前端架构设计](./desktop/desktop-frontend-design.md)
+> **版本**：v3.0 · 2026-12-13 · 目标架构
+>
+> **实现边界**：§1.2 列出当前仓库已具备的能力；组织协作、Go 控制面、钉钉和云端托管均为后续建设内容。
+>
+> **配套设计**：[Agent Runtime](./agent-runtime/agent-runtime-design.md) · [桌面端](./desktop/desktop-frontend-design.md)
 
----
+**Tewio 让人和 Agent 在同一组织中承接、交接和推进工作。** 组织通过任务追踪责任和进度，执行者通过会话获取上下文、调用工具。一个人可以不使用 AI 就推进任务，也可以不创建任务就与 AI 讨论。
 
-## 1. 项目目标与定位
+## 1. 产品定位与现状
 
-### 1.1 整体目标
+### 1.1 从一项工作看系统边界
 
-构建一套面向企业内部使用的 **双模 AI Agent 协同工作台（Tewio）**，将个人级 Vibe Coding 工具的高效体验扩展为 **团队可协作、任务可拆解流转、执行可异步托管、过程可审批审计、底层能力可扩展** 的企业级 AI 基础设施。
+运营 leader 需要一份退款原因分析，在钉钉群中发起：
 
-系统核心解决两大类诉求：
+> @Tewio 新建任务：整理上周退款原因，按渠道输出一份报告，派给数据组小李。
 
-1. **本地高效创作 + 企业内网协同（本地模式 + 云端服务）**
-   * 基础体验对标 Codex / Claude Code 等 Vibe Coding 工具，依托 Electron 桌面端在员工本机运行，零延迟访问本地代码与文件。
-   * 打破个人单机孤岛：支持 **同任务会话跨人流转与请假接管**、**任务拆解与 DAG 依赖流转**、**团队工作台看板** 以及 **组内共享工作区（代码、版本化产物、规范模板与结构化协同资产）**。
-   * 场景举例：PM 借助 AI 将需求拆解为带依赖关系的子任务 DAG，审阅确认后一键派发至对应研发的待办任务中（前置完成自动解锁下游并挂载前置产物）；研发在工作中可随时将当前会话与现场流转给同事接力，员工突发请假时也可在团队看板一键将任务连同会话与阶段产物交接给替补人员继续和 AI 协同开发。
+1. Tewio 确认组织、协作空间和发起人，展示任务目标与执行人。发起人确认后生成任务 `T-42`，进入小李的个人待办。
+2. 小李在本机选择工作目录，新建会话并关联 `T-42`，用 AI 辅助按需读取任务输入。会话原文只保存在小李本机。
+3. 小李在 Tewio 更新任务进度并标记完成；报告和后续审核仍在团队现有的效能平台或 Jira 中处理，Tewio 可记录对应链接。
+4. 小李预览并确认要分享的会话历史，将快照流转给有权访问该任务和相关输入的团队成员。组员可在「Team 会话」区只读查看历史；需要接着做时，添加到自己的本地工作目录并另开会话。
+5. 产品团队需要据此改善退款流程时，另建任务 `T-43`，关联原任务或外部效能平台中的相关记录，不接管整段分析会话。
 
-2. **云端双向异步托管 + 多入口事件驱动管控（云端模式）**
-   * 员工下班前在桌面端发起任务（或将本地做到一半的会话一键托管至云端），Agent 在带预算与风控护栏的云端隔离沙箱中持续运行；次日上班可一键将云端代码改动、新增会话与产物拉回本机继续微调（Local ↔ Cloud 双向闭环）。
-   * 支持 **IM 群聊 `@Tewio` 直接派活**（自动读取群聊话题上下文拉起云端会话并回帖进度/PR 卡片）与 **事件触发器（Event-Driven Triggers）**（由监控告警、Git PR 事件、工单或定时任务自动拉起无头云端 Agent 完成排查/审查）。
-   * 员工下班后可通过移动端（App / H5 / 飞书 / 企微 / 钉钉交互卡片）实时查看执行进度、发送纠偏/追加指令、审批高危或关键节点操作。
+工作台应当能直接回答：**谁负责、进展如何、当前在谁手上、任务状态是什么、下一步交给谁**。这些答案来自业务记录，不依赖模型事后总结聊天历史。成果评审和验收仍以团队现有的效能平台或 Jira 为准。
 
-### 1.2 核心非功能与演进目标
+### 1.2 已实现的能力
 
-| 维度 | 设计目标 |
+| 组件 | 当前实现 | 尚未具备 |
+| :--- | :--- | :--- |
+| `apps/desktop` | Electron + React 工作台；主进程拉起本机 Sidecar；Renderer 支持会话、流式消息、模型、技能和交互卡片 | 现有「新建任务」实际打开空白会话；没有组织任务和指派记录 |
+| `services/agent-runtime` | TypeScript、Hono、Pi Agent、SQLite WAL；支持 `local` / `cloud` 模式、会话快照、HTTP/SSE、工具扩展和 `ask_user_question` | `cloud` 只提供运行模式，不包含持久调度、隔离环境管理或组织授权；`permission` 仅预留契约 |
+| `packages/protocol` | 桌面与 Runtime 直接共享的 TypeScript 类型、Zod 校验和消息投影 | 当前启动请求没有任务绑定；也没有组织业务 API |
+
+v3 新增的后端是 **Go 组织控制面**。现有 Pi 宿主、模型适配、会话持久化和桌面通信保留在 TypeScript 侧，不用 Go 重写。
+
+### 1.3 设计取舍
+
+- **控制面以任务为中心，Runtime 以会话为中心。** 只给会话加 `task_id` 无法表达还没有会话的派单、任务状态和转派历史。
+- **分开决定谁做、在哪里做、共享什么。** 把工作交给 Agent、把本机执行迁往云端、把一段会话分享给同事，是三个不同动作。
+- **先做独立任务，再做计划。** 不要求用户先建项目、配置工作流或绘制依赖图。多阶段交付出现后，再增加计划和依赖关系。
+- **同一业务只有一套规则。** 用户选择任务目标和执行者；身份、当前指派、访问范围和可用操作由系统确定。桌面、钉钉和自动化入口复用同一套用例。
+- **组织能力叠加在本机能力之上，按协作空间开启。** 不登录、不关联组织协作空间时，Tewio 就是一个完整的本机 Vibe Coding 工具。任务和会话流转只在获权的协作空间中出现，不会全局打开，见 §3.1。
+
+## 2. 系统架构
+
+### 2.1 总览
+
+![桌面、Web 和钉钉共用 Go 控制面；桌面还可直连本机 Runtime。组织数据只通过控制面读写。](./diagrams/system-overview.svg)
+
+### 2.2 本地与组织能力如何组合
+
+| 场景 | 业务责任 | 执行位置 | 组织侧保存什么 |
+| :--- | :--- | :--- | :--- |
+| 个人自由会话 | 个人，无组织任务 | 本机 | 不要求登录，不自动上传会话和文件 |
+| 人接任务，用 AI 辅助 | 当前指派的人（自行认领或由 leader 派发） | 本机 | 任务状态、绑定关系、业务操作和外部工作记录链接；不默认共享聊天内容 |
+| 会话流转给团队或成员 | 不改变任务责任 | 接收人本机 | 发送人确认发布的不可变消息历史快照及其流转记录 |
+| 人把工作现场托管到云端 | 仍是原执行人 | 隔离沙箱 | **后期**：托管作业、获准同步的检查点、进度和成果 |
+| 组织 Agent 接单 | Agent 执行，获权成员负责跟进任务状态 | 可配置的执行节点 | **后期**：随托管执行一起建设；首期任务只派给人 |
+
+例如研发任务「修复登录接口超时」：leader 在桌面或钉钉建单，派给一名后端成员。成员在本机将代码仓库目录关联到相应协作空间，新建会话并关联任务，用 AI 辅助定位问题、修改代码、运行测试。成员在 Tewio 更新进度、标记任务完成，并可登记 Jira 或 PR 链接；代码审查、测试结果和最终验收仍由团队现有工具负责。成员也可预览并确认分享排查过程的会话历史，供获权同事参考。组织侧保存任务、指派、状态、外部链接和成员主动流转的快照，不保存未分享的聊天内容。
+
+个人会话不依赖 Go 服务。组织任务的授权、转派和状态更新必须在线完成。平台不可用时，明确标记无法执行的组织操作，不把已绑定的请求悄悄改成个人会话，也不把未送达的变更显示为成功。
+
+### 2.3 控制面职责
+
+Go 控制面先作为一个应用部署，HTTP 入口、钉钉连接和后台 worker 共享业务用例。下表是职责边界，不是微服务清单。
+
+| 领域 | 唯一负责的事实与规则 |
 | :--- | :--- |
-| **进程内底座与原生扩展** | 基于 `@earendil-works/pi-coding-agent`（Pi Agent）作为进程内单 Agent 宿主底座，支持自定义 `ToolDefinition` / `ExtensionFactory`、独立运行时凭据快照、统一 HITL 交互门（`ask_user_question` 已落地、`permission` 已预留）与 SQLite 会话树持久化；同时通过引擎无关的 `@tewio/protocol` 归一化点分 `AgentEvent` 契约保持与上层应用及控制面的解耦。 |
-| **极简 `Session` 模型与多 Agent 演进** | 主动移除重型 Workflow / LangGraph 编排层与冗余 `Run` 顶层资源，回归以 **`Session`（单 Agent 上下文会话）** 为唯一顶层资源的极简模型。微观层 Subagent / Agent Team 协作通过多个关联 `Session` 并行协作建模；宏观层跨角色交付流由控制面 `platform-task` 的任务 DAG 与版本化 Artifact 承接。 |
-| **本地/云端同构** | 全栈 TypeScript Monorepo 统一管理前端、共享协议（`@tewio/protocol`）与 `services/agent-runtime`；本地复用 Electron 内置 Node（`ELECTRON_RUN_AS_NODE=1`）拉起单进程 Sidecar，云端直接以精简 `node:22-slim` 容器运行，复用**同一套代码与协议**。 |
-| **企业级安全治理** | 模型密钥不出服务端（本地走纯内存注入不落盘，云端统一走 AI Gateway）、云端任务强沙箱隔离、工作区资产与结构化数据具备细粒度 RBAC 权限及完整操作审计。 |
+| 组织与访问 | 企业身份映射、成员、团队、工作区成员关系、角色和资源授权 |
+| Agent 目录（后期） | 组织 Agent 的身份、维护团队、能力描述、配置版本、允许的工具和预算上限；身份与运行它的执行节点分离 |
+| 任务与协作 | 任务目标、指派历史、转派、状态、进度、外部工作记录链接、依赖关系 |
+| 工作区与资源 | 共享文档、版本化文件、仓库、团队规范、Skills 和环境模板的访问范围 |
+| 会话协作 | 任务关联、会话快照发布、流转给团队或成员、Team 会话区的可见范围 |
+| 执行与审批（后期） | 托管作业的领取与取消、运行环境、执行预算、受限操作审批和结果核对 |
+| 渠道与通知 | 外部消息去重、身份与会话路由、确认卡片、通知投递状态；不直接改变任务状态 |
 
----
+业务状态只能通过所属领域的用例修改。工作台的「我的待办」「我委派的」和团队看板是这些事实的不同查询，不各自维护一份状态。后台 worker 也不能绕过业务规则直接改任务表。成果评审、审批和最终验收由团队现有的效能平台或 Jira 负责，Tewio 不复制其流程或状态。
 
-## 2. 总体架构设计
+### 2.4 执行面职责
 
-### 2.1 核心原则：控制面与执行面彻底解耦
+`SessionService` 管理单会话运行、队列和快照；`PiHost` 为每轮创建 Pi 会话，注入模型、工具和扩展；`InteractionGate` 承接运行中的交互。沿用 [Runtime 的分层和一致性约束](./agent-runtime/agent-runtime-design.md#4-会话一致性)。
 
-系统采用 **Control Plane（控制面）与 Execution Plane（执行面）分离** 架构，并确立一条清晰的系统边界铁律：
+Runtime 通过受权 API 获取工作上下文，**不连接控制面业务数据库**。Go 可以发起、观察和停止托管执行，但不解释 Pi 原生会话条目来判断任务是否完成，也不在业务进程中执行模型生成的脚本。
 
-> **Java 管“人、权限、协同与业务数据”，TypeScript `agent-runtime`（进程内集成 `@earendil-works/pi-coding-agent`）管“AI 会话运行时与单 Agent 原子执行”。控制面与执行面仅通过标准契约（`@tewio/protocol` / 导出 JSON Schema + HTTP/SSE/WSS + MCP）交互，`agent-runtime` 严禁直连 Java 业务数据库。**
+### 2.5 桌面主进程：本机的组织代理
 
-### 2.2 系统架构总览图
+Go 部署在服务端，无法主动连接只监听回环地址的本机 Sidecar。桌面主进程因此承担本机与控制面之间的全部组织交互，Runtime 保持无组织状态：
 
-```text
-┌────────────────────────────────────────────────────────────────────────────────┐
-│                          客户端与触发入口层 (Clients & Triggers)               │
-│  Electron 桌面端     Web 工作台      IM(@Tewio)/H5     外部事件(Git/监控/工单)  │
-│        │       │       │                   │                    │              │
-│        │ (本地)└───────┴───────────────────┼────────────────────┘              │
-│        │                                   │ (云端 / 协作 / 审批 / Webhook)    │
-└────────┼───────────────────────────────────┼───────────────────────────────────┘
-         │ 127.0.0.1:<随机端口> (Bearer Token)│ HTTPS / WSS / SSE / Webhook
-         ▼                                   ▼
-┌────────────────────────────────────┐   ┌───────────────────────────────────────────────────┐
-│  本地执行面 (Electron Node Sidecar) │   │        Java 企业控制面 & 工作区后端 (Spring Boot)   │
-│  ELECTRON_RUN_AS_NODE=1            │   │                                                   │
-│  TS agent-runtime (MODE=local,Hono)│◄─►│  • 组织认证与 RBAC       • 团队工作区 & Git 映射    │
-│  ├─ SessionService (占坑/SSE 扇出) │同步│  • 版本化产物库 (OSS)    • 任务 DAG / 看板 / 触发器 │
-│  ├─ PiHost (进程内 Pi Agent SDK)  │   │  • 会话流转 & 租约快照   • 审批流与 IM(@Tewio) 网关  │
-│  │   ├─ PiEventMapper 点分事件归一化  │  • 云端沙箱调度器        • 企业 MCP Server 网关     │
-│  │   ├─ InteractionGate 统一交互门    │  • 统一 AI Gateway (LLM 代理/配额/预算/脱敏/审计)   │
-│  │   └─ ToolDefinition / Extension  │   └─────────────────────────┬─────────────────────────┘
-│  └─ SQLite (tewio.db) + settings.json│                             │ 沙箱调度 / 任务下发 / 事件回传
-│                                    │                             ▼
-│  宿主机：用户本机目录 & 终端          │   ┌───────────────────────────────────────────────────┐
-└────────────────────────────────────┘   │      云端执行面 (Docker / K8s + gVisor 隔离沙箱)   │
-                                         │                                                   │
-                                         │  TS agent-runtime (MODE=cloud,同构 node:22-slim)   │
-                                         │  ├─ SessionService (会话编排 / SessionStreamHub)   │
-                                         │  ├─ PiHost (进程内 Pi Agent + 内存凭据隔离)        │
-                                         │  │   └─ InteractionGate / 内置扩展钩子             │
-                                         │  └─ 沙箱 SQLite + session_entries 快照同步         │
-                                         │                                                   │
-                                         │  隔离环境：Git Worktree + 挂载共享产物 + 出网白名单  │
-                                         └───────────────────────────────────────────────────┘
-```
+- **凭据**：用户登录 Go 得到的长期 token 只保存在主进程中，经 `safeStorage` 加密落盘；Renderer 和 Runtime 均不可见。每次带任务的运行前，主进程向 Go 换取绑定任务、指派、会话和权限范围的短期任务令牌，随启动请求交给 Sidecar，只存在内存中，不写入 `~/.tewio`。
+- **业务事件订阅**：主进程维持一条到 Go 的带游标业务事件流（SSE），接收转派、取消、权限撤销和流转通知，并据此中止对应的本地运行、刷新 Renderer。断线重连时携带上次游标补发；游标过期则重新拉取任务状态。离线期间由令牌过期和 Go 的逐次校验兜底，迟到的写入会被拒绝。
+- **待补交队列**：「关联待确认」等需要重试的确认请求持久化在主进程中，重启后继续核对。
 
-### 2.3 核心边界与职责定位
+## 3. 组织与工作模型
 
-| 模块 / 技术栈 | 角色定位 | 核心职责与严守边界 |
+### 3.1 组织、团队、工作区和 Agent
+
+- **Organization（组织）** 是租户边界。一次业务操作只能作用于已验证的组织，不能凭客户端传入的编号切换租户。
+- **Team（团队）** 表示成员关系和分工。团队可管理 Agent（后期），也可接收待认领的工作；团队本身不是执行进程。
+- **Workspace（协作空间）** 是任务和资源的授权范围，可邀请多个团队参与。它不等同于桌面 `workspace_dir`，也不要求关联 Git 仓库。
+- **Human / Agent（执行主体，Agent 为后期）** 使用统一的指派语义。人通过企业身份登录；组织 Agent 是可独立接单、可停用、可追溯配置的服务身份。Agent 身份与执行节点分离：一个 Agent 可被调度到满足策略的团队自管节点或平台托管节点，节点本身不是业务身份。
+
+（后期）例如「经营分析助手」属于数据团队，有权读取指定报表，不能因此读取团队全部资料。它可以更换模型，也可以暂时没有运行实例。模型、技能、Runtime 进程和一次推理中临时创建的子 Agent 都不是可独立派单的组织身份。
+
+平台记录任务发起人、当前执行者和状态变更者。组织 Agent 接单时，仍须有具名成员负责跟进任务状态；Agent 的维护人不能被默认为当前执行者（后期）。任务成果审查及验收由外部效能平台或 Jira 负责。
+
+#### 本地工作目录与组织协作空间
+
+桌面端添加的是**本地工作目录**（Local Working Directory），即本机文件系统中的目录；它不是组织资源，也不因关联协作空间而成为共享目录。组织侧的 **Workspace（协作空间）** 是任务和资源的授权范围，可邀请多个团队参与。一个本地目录可在本机映射到用户有权访问的协作空间，该映射不上传本机绝对路径。
+
+| | 未关联协作空间的本地目录 | 关联协作空间的本地目录 |
+|---|---|---|
+| 归属 | 仅本机 | 目录仍归本机；组织权限来自映射的 Workspace |
+| 使用方式 | 普通 Vibe Coding：选目录、开会话、改代码 | 同样的会话体验，外加该 Workspace 中获权的任务能力 |
+| 关联任务 | 不显示组织任务选择 | 新建会话时可关联有权访问的任务 |
+| 任务工具 | 不注入 | 注入（读取任务输入、更新任务状态） |
+| 快照流转 | 不默认开放组织流转 | 可按快照分享权限流转给获权团队或成员 |
+| 登录要求 | 无，未登录也能用 | 需要组织身份和 Workspace 授权 |
+| 组织数据同步 | 不向组织控制面自动上传会话和文件 | 只同步明确的任务操作、外部链接和用户确认分享的会话快照 |
+
+- **未登录**：用户可添加本地工作目录并使用普通 Vibe Coding 能力。
+- **关联协作空间**：登录后，用户可将本地目录映射到自己有权访问的 Workspace。之后新建的会话可以关联该空间中的任务；本地目录和会话不会因此自动上传。
+- **任务输入**：按需读取的任务输入默认落在所选项目目录下 `.tewio/inputs/<task>/`。团队可在共享 `.gitignore` 中排除 `.tewio/inputs/`；运行时也不隐式提交这些文件。
+- **事后流转**：用户显式选择会话历史和接收对象，预览后确认发布。任务关联会话只有在接收对象同时获准访问任务及其引用资源时才能流转；分享不会扩张任务或资源权限。
+
+### 3.2 一项工作的记录
+
+| 对象 | 回答的问题 | 关系与约束 |
 | :--- | :--- | :--- |
-| **`packages/protocol`**（TypeScript + Zod v4） | 唯一协议真相源 | 定义 `RuntimeEvent`、Session / Turn / Interaction / Settings / Skill 等全部契约与校验规则；零运行时副作用，`apps/desktop` 与 `services/agent-runtime` 直接共享，后续对接企业后端时按需单向导出 JSON Schema。 |
-| **`apps/desktop` & `apps/mobile-web`**（TypeScript / Electron / React） | 终端交互与工作台壳层 | Electron 桌面壳（拉起/守护本地 Node Sidecar、Preload 白名单 IPC、本地 Git Diff / 文件预览 / 外部 IDE 唤起）、壳层（`shell/`）与业务功能（`features/`）通过三大声明式注册表彻底解耦；Renderer 严禁直接触碰 Node/FS；后续与 Web/H5 共享工作台 UI（含团队看板与 DAG 视图）。 |
-| **`services/agent-runtime`**（TypeScript / Node.js 22+ / Hono / Pi Agent） | 无 UI 依赖的同构 AI 运行时 | 轻量事件驱动封装：进程内 Pi Agent 宿主编排、单 `Session` 并发占坑与 SSE 扇出、归一化点分事件映射、统一 `InteractionGate`（`ask_user_question` + 预留 `permission`）以及 `node:sqlite` WAL 持久化；本地复用 Electron 内置 Node，云端直接以 `node:22-slim` 容器运行。 |
-| **`services/platform-java`**（Java 21 / Spring Boot 4.x） | 企业控制面 & 工作区后端 | 企业侧唯一真相源（Single Source of Truth）：认证鉴权、工作区与多类共享资产、轻量任务 DAG 与事件触发器、会话流转与租约、团队看板聚合、审批流与 IM 双向消息网关、企业 MCP Server、云端沙箱调度与 AI Gateway。 |
+| `Task` 任务 | 目标是什么，当前由谁负责，进展如何？ | 属于一个协作空间，可独立存在；可附外部工作记录链接；计划和依赖均非必填 |
+| `Assignment` 指派 | 当前谁执行，过去交给过谁？ | 一个任务保留多次指派历史，同时最多一条有效指派；团队队列中的未认领任务可以没有执行者 |
+| `Session` 会话 | 在哪里讨论和操作？ | 一项任务可关联零到多个会话；首期一个会话最多绑定一项任务，允许无任务会话 |
+| `Job` 托管作业（后期） | 受托执行是否在运行？ | 一项任务可有多次作业，排队时可以没有会话；一次作业可经历多轮 Runtime `runId`。本机普通对话不创建 Job |
 
----
+以 `T-42` 为例：leader 派给张三，张三在本机开会话用 AI 辅助并在 Tewio 更新状态。需要评审的报告仍在外部效能平台中；转派给李四时，Tewio 记录新的指派历史，李四可继续处理而不必接管张三的本地会话。
 
-## 3. 核心模块详细设计
+### 3.3 任务与作业各自推进
 
-### 3.1 TypeScript AI 运行时：单一 `Session` 模型 × 进程内 Pi Agent 架构
+![任务从待开始进入进行中，执行人更新进度并标记完成；未完成的任务可取消。成果评审和验收在外部效能平台或 Jira 进行。](./diagrams/task-lifecycle.svg)
 
-`services/agent-runtime` 基于 `@earendil-works/pi-coding-agent` 进程内宿主提供轻量封装（完整模块与接口细节见 [agent-runtime-design.md](./agent-runtime/agent-runtime-design.md)）：
+- **指派不等于开始。** 可以先派给人，等待对方开始；也可以先派给 Agent，等待资源。转派不清空已有进度。
+- **任务状态与外部评审分离。** 首期由当前执行者开始、更新进度并标记任务完成；Tewio 不管理提交版本、评审意见或验收状态。需要评审的交付通过外部效能平台或 Jira 跟踪。
+- **作业有自己的状态**（后期，随托管执行引入）：排队、运行、等待输入、成功、失败、取消。执行失败显示在任务详情中，由获权者决定重试或改派。不能因 SSE 断开、模型停止输出或作业成功而自动把任务标记完成。
+- **依赖就绪是计算结果。** 后续支持任务依赖时，未满足的前置任务阻止启动下游工作。`Blocked / Ready` 由依赖推导，不另设可手工编辑的状态。
 
-1. **极简单一顶层模型（`Session`）与多 Agent 演进路径**
-   * **唯一顶层资源 `Session`**：以 `Session` 为唯一顶层资源，从 `GET /sessions/:id/snapshot` 获取完整消息、队列、待回复交互及游标。每次运行有独立的 `runId` 与递增的 `seq`。
-   * **多 Agent 协作分层演进**：微观层 Subagent 可通过独立子会话协作建模；宏观层跨角色交付流由控制面 `platform-task` 的任务 DAG 与版本化 Artifact 承接。
+### 3.4 任务转派、会话移交与上下游协作
 
-2. **进程内 Pi Agent 集成与核心组件**
-   * **进程内单宿主（`PiHost`）**：单 Node 进程内维护 `ModelRuntime`（内置供应商 + SQLite 凭据与自定义兼容服务），每次运行按会话创建独立 `AgentSession`；
-   * **事件归一化与实时流扇出（`PiEventMapper` + `SessionService` + `SessionStreamHub`）**：将 Pi `AgentSessionEvent` 实时归一化为点分 `AgentEvent`（`session.*`），运行中干预映射至 `agentSession.steer()`、`followUp()` 与 `abort()`；
-   * **Cloud 独立运行时凭据快照**：云端模式或显式传 `endpoint` 运行时使用独立的内存 `ModelRuntime` + `InMemoryCredentialStore`，**零临时密钥写入 SQLite**；
-   * **统一 HITL 交互门（`InteractionGate`）**：统一使用 `interaction.requested` / `interaction.replied` / `interaction.cancelled` 与 `/sessions/:id/interactions/:interactionId/reply|cancel`，当前端到端接入内置 `ask_user_question` 工具（`kind: 'question'`），并预留 `kind: 'permission'` 审批契约。
-
-3. **本地数据目录与持久化**
-   * 本地数据统一收口在 `~/.tewio/`（支持 `TEWIO_HOME` 覆盖）：
-     ```text
-     ~/.tewio/
-     ├── tewio.db              # SQLite WAL 数据库（node:sqlite）：sessions、session_entries
-     ├── models.json          # Pi 模型配置，可手动编辑后重新加载
-     ├── auth.json            # Pi 凭据，独立于模型配置写入
-     ├── settings.json        # Tewio 专属偏好：默认模型与自定义 Skills 路径（POSIX 0600 原子写入）
-     └── skills/              # 用户全局个人 SKILL.md 目录
-     ```
-   * **本地 ↔ 云端快照同步**：云端沙箱使用容器内临时 SQLite，通过 `SessionStore` 的 `session_entries` 树结构与 Java 控制面同步无密钥 Checkpoint 快照，严守“执行面不直连业务 DB”边界。
-
----
-
-### 3.2 Java 控制面与工作区后端设计
-
-前期采用 **模块化单体（Modular Monolith）** 架构：在代码层面按领域拆分为清晰子模块，部署层面打入 `platform-bootstrap` 单体运行，避免初期陷入分布式事务和微服务运维泥潭；后续按负载需要将 `platform-scheduler` 和 `platform-ai-gateway` 独立拆分。
-
-核心领域职责：
-* **工作区与产物管理（`platform-workspace`）**：团队空间、成员角色、Git 仓库与云端沙箱环境模板关联、不可变版本化产物存储（S3/MinIO + 元数据索引）、团队共享 `AGENTS.md` / Skills 下发，以及结构化协同资产的注册与治理（默认通过企业 MCP 挂载已有系统，必要时可按需扩展内置子模块）。
-* **轻量任务 DAG、看板与事件触发器（`platform-task`）**：聚焦 AI 可执行交付流（避免重造重型 Jira），管理需求拆解后的 `Plan / Task` 依赖 DAG、草稿审阅与发布、基于依赖边确定性推导的 `Blocked/Ready` 状态机、前置产物版本漂移检测（Stale Dependency）、团队工作台看板聚合、请假任务转交、外部 Jira/飞书项目关联，以及 **Webhook / Cron 事件触发器**（事件路由、幂等去重与防风暴限流）。
-* **会话与运行记录（`platform-session`）**：Phase 1 先持久化会话与云端运行的关联、运行状态、Event Log 和事件实时分发；后续扩展为会话可见性（`Private`/`Team`）、Transfer/Fork 派生树、单写者租约锁（Single-Writer Lease）与强制抢占（Force Takeover）、跨端/跨人快照流转及交接简报（Handover Brief）。与 `platform-task` 的“任务依赖 DAG”职责严格分离。
-* **审批流与 IM 双向消息网关（`platform-hitl`）**：统一审批单状态机、移动端 WebSocket/SSE 推流、飞书/企微/钉钉交互式卡片推送与回调处理，以及 **IM 群聊 `@Tewio` 机器人事件接入**（权限校验、话题上下文拉取、进度/结果卡片回帖）。
-* **企业 MCP Server（`platform-mcp-server`）**：以标准 Streamable HTTP MCP 协议将工作区产物、任务上下文、结构化业务数据（如在线表格/台账，支持细粒度权限与变更草稿提案态）及内部研发/业务工具安全暴露给本地和云端所有 Agent，所有调用均校验并透传当前执行人身份。
-* **云端沙箱调度器（`platform-scheduler`）**：对接 Docker Engine / Kubernetes 管理沙箱 Pod 生命周期、环境模板、资源/预算配额、Warm Pool 预热与长等休眠回收。
-* **统一 AI Gateway（`platform-ai-gateway`）**：代理全部 LLM 请求，集中管控上游 API Key、模型路由、团队配额与无人值守预算计量、敏感词/密钥脱敏与调用审计。
-
----
-
-### 3.3 企业协同核心领域模型与三大场景方案
-
-#### 协作核心领域模型与边界原则
-
-为避免把“项目管理任务依赖”与“单次 AI 对话续聊”混为一谈，系统在控制面确立五层精简协作模型：
-
-```text
-Workspace（团队工作区：成员/RBAC、Git Repo、云端环境模板、共享 Skills、版本化 Artifact 与结构化协同资产）
-  └── Plan / ExecutionGraph（需求拆解形成的任务 DAG，可关联外部 Jira / 飞书需求单号）
-        └── Task（协作交付节点：目标、验收标准、depends_on 依赖边、Assignee、预期输入/输出 Artifact）
-              ├── status：Blocked / Ready 由依赖边与上游状态确定性推导，不靠人工维护
-              └── Session（1 个主执行会话 + 可选 Fork 探索会话；绑定可见性、单写者租约与 Local/Cloud 宿主）
-                    └── Artifacts（不可变版本化产物 v1, v2...） + Git Branch / WIP Patch
-```
-
-> **核心流转切分铁律**：
-> * **同任务换人（请假/求助）或换端（本地 ↔ 云端）→ 走 `Session Transfer`**（无缝继承原会话上下文与代码现场继续聊）。
-> * **DAG 跨角色上下游交接（如 PM → 前端/后端 → 测试）→ 走产物契约交接**（为下游创建干净新 Session 并挂载前置 Artifact 摘要与 Git 基准分支，避免冗长废弃对话污染上下文、打断 Prompt Cache 或引发 1 对多/多对 1 拓扑冲突；同时支持下游只读查看或按需 Fork 上游会话）。
-
-#### 场景一：会话流转（同任务接力 / 请假接管 / 跨端迁移）
-* **解决痛点**：避免只转聊天文本而丢失本机未提交代码、环境路径、产物引用与权限边界。
-* **三种协同原语**：
-  * **Transfer（移交）**：源 Runtime 打包完整执行态快照并释放写锁 -> Java 变更会话 Owner / 执行宿主 -> 接收人（或云端沙箱）还原现场继续对话。
-  * **Fork（分支派生）**：任意成员可从某一历史节点 Fork 出独立子分支并行探索，互不干扰。
-  * **Observe（实时协同围观）**：通过单写者租约保证同一分支同一时刻只有一个活跃 Runner 写入，同组成员可实时订阅事件流查看进度、评论或代审批。
-* **跨人 / 跨端流转的四大关键保障**：
-  1. **四件套现场打包与路径相对化**：`SessionCheckpoint` 统一承载对话状态（`canonical_history` + 同底座 `PiSessionHistoryStore` 原生会话树 entries；跨引擎时自动降级为 `canonical_history + Handover Brief + Artifact 引用` 重建）、未提交代码（自动打包为隐藏 WIP Git Ref `refs/tewio/handoff/<session_id>` 或 Patch Bundle 存 OSS，接收端在独立 Worktree 还原）、Artifact 引用，以及源 `workspace_root`（恢复端完成逻辑路径映射，消除 `/Users/alice/...` 等本机绝对路径污染）。
-  2. **在线交接 vs 离线强制接管（Force Takeover）**：原负责人在线主动交接时，先触发全量快照再移交；突发请假且设备离线时，管理员/PM 可触发 **Force Takeover** 撤销旧租约并写入审计日志，基于本地 Sidecar 平日后台增量同步的最近一次云端快照恢复（UI 显式提示潜在未同步范围）。原设备恢复联网检测到租约已转移后自动切为只读态，严禁覆盖新进度。
-  3. **自动交接简报（Handover Brief）**：每次发起流转或云端停机时，自动生成结构化交接简报（已完成事项、当前卡点、代码变更清单、产物链接与待确认风险），作为接收人打开会话的第一眼视图，无需翻阅数百轮历史消息。
-  4. **隐私边界与执行身份强制切换**：
-     * **可见性分级**：个人日常试错会话默认 `Private`（仅本人可见），仅绑定到团队 Task 或主动分享/流转的会话升级为 `Team`，避免引发员工“被全程监控”抵触；
-     * **历史脱敏与身份切换**：跨人流转前由控制面执行凭据脱敏；接收人接手续聊时，AI Gateway 与企业 MCP **强制切换为接收人自身的 RBAC 身份与短期 Token**（依托无密钥 Checkpoint + `ModelRuntime` 内存凭据重注机制），绝不沿用前任权限。
-
-#### 场景二：任务拆分与 DAG 依赖流转 + 团队工作台看板
-* **克制边界**：Tewio 不重造包含工时、迭代、故事点的重型 Jira，聚焦做 **AI 可执行交付流（Execution Graph）**，与企业已有项目管理工具（Jira / 飞书项目 / Tapd）通过关联单号及 MCP/Webhook 轻耦合对接。
-* **AI 拆解 → 草稿审阅 → 一键发布**：PM 或负责人与 AI 协同将需求拆解为多个子任务及依赖边（DAG）后，先进入 **Draft（草稿态）** 供人工在 DAG 视图中微调粒度、依赖关系、负责人与每个子任务的**预期产出物（Expected Artifacts）**；确认发布（Publish）后才批量推送到对应成员的待办任务列表，防止 AI 误拆造成垃圾任务轰炸。
-* **确定性状态推进与前置上下文挂载**：
-  * 每个子任务的 `Blocked` / `Ready` 状态由控制面根据前置依赖完成情况自动推导；
-  * 当所有前置任务交付完毕，下游自动转为 `Ready`；成员点开待办即创建干净的绑定 Session，自动挂载任务目标、验收标准、前置 Artifact 摘要及 Git 基准分支，并可随时查看上游依赖图与前置产物详情。
-* **前置产物版本漂移感知（Stale Dependency）**：每个下游 Task 记录其消费的前置 Artifact 版本号；若上游任务返工并产出新版本（如 PRD v1 → v2），看板与待办自动对受影响下游标黄告警 **“前置产物已更新”**，支持一键触发下游 Agent 对比差异并同步调整实现。
-* **团队工作台看板与请假一键接管**：工作台看板按工作区/计划维度聚合展示团队内所有 `Team` 可见任务的进度状态（`Blocked / Ready / InProgress / InReview / Done`）、关联产物与最新会话摘要；成员请假时，负责人可在看板直接对该 Task 发起**一键转交**，将该任务连同主 Session 现场、阶段产物与 Handover Brief 一并流转给替补成员继续与 AI 协同推进。
-
-#### 场景三：组内共享工作区与四类资产分治
-拒绝多端直接挂载共享网盘（NFS/SMB）导致的并发冲突与构建污染，改为**按共享资产的并发与权限特性四层治理**：
-* **代码资产（Git 驱动）**：团队共享 Repo 配置，各 Agent 会话在独立 **Git Worktree / Feature Branch** 内工作，通过 Commit / WIP Patch / PR 协同合入，避免多任务并发修改冲突。
-* **非代码交付产物（对象存储驱动）**：PRD、设计稿、分析报告、SQL/图表等作为**不可变版本化 Artifact（v1, v2...）**存入 S3/MinIO，支撑跨人共享与任务 DAG 依赖版本追溯，通过 Workspace MCP Tool 统一读写。
-* **团队共享规范与环境模板（配置中心驱动）**：团队级提示词、编码规范、Skills、审批策略以及云端沙箱环境模板（DevContainer / 镜像配置）统一托管于 Java 控制面，会话初始化时自动同步到执行环境。
-* **结构化实时协同资产（结构化数据 / 企业 MCP 驱动）**：对于多人 + 多 Agent 高频并发编辑同一份数据的场景（如在线表格、业务台账、多人分节协同文档），**严禁把 `.xlsx/.csv` 等当本地文件让多个 Agent 并发修改**；统一经由结构化数据层或企业 MCP（优先对接企业已有飞书/钉钉多维表或内部系统，必要时可内置轻量扩展模块）暴露细粒度读写工具，服务端强制校验**行/列/区块级 RBAC 权限**与乐观锁/CRDT 并发控制，AI 写入默认进入 **“待确认草稿态（Pending Suggestion）”**，人工 Diff 审阅后一键原子落库并记录人 + AI 双重审计日志。
-
----
-
-### 3.4 本地模式、云端模式与移动端闭环
-
-#### 1. 本地模式（Electron Sidecar 打包与安全）
-* **零额外运行时打包（复用 Electron 内置 Node）**：
-  * `services/agent-runtime` 采用纯 TypeScript + Node.js 22+ + Hono + 进程内 Pi Agent（`node:sqlite` WAL 持久化），经 `esbuild` 构建为单入口产物（生产打包态置于 `resources/runtime/main.js`）。
-  * Electron 主进程（`SidecarManager`）通过 `ELECTRON_RUN_AS_NODE=1` 直接复用 Electron 内置 Node 运行时拉起单进程 Sidecar，**零外部 Python / Node / CLI 安装依赖、零 C++ 原生模块编译依赖**，显著降低安装包体积与跨平台适配成本。
-* **本地安全通信**：Electron 主进程拉起本地 Sidecar 时生成一次性随机 `RUNTIME_AUTH_TOKEN` 并通过子进程环境变量注入，Sidecar 仅监听 `127.0.0.1` 随机空闲端口，除 `/healthz` 外全部接口强制校验 `Authorization: Bearer <token>`，防止本机其他进程越权调用。
-* **Local-first + Cloud Sync**：桌面端直连本地 Sidecar 保障极致响应；后续对接 Java 控制面后，Sidecar 在后台将持久化 `RuntimeEvent`、版本化产物与轻量 Checkpoint 快照异步增量同步至 Java 后端，使本地会话随时可分享、流转或在员工突发离线请假时基于最近同步点接管。
-
-#### 2. “本地 ↔ 云端”双向托管闭环（下班托管 + 次日回流）
-1. **下班前转入云端（Local → Cloud）**：
-   * **Pre-flight 检查与护栏配置**：确认工作区绑定的云端沙箱环境模板（镜像/依赖/内网访问白名单）可用，并配置**无人值守护栏**——最大步数（Max Steps）、最大 Token/费用预算、最长运行时间与风险分级审批策略（低风险读/跑单测自动放行，高危写入/外网请求挂起审批）。
-   * **现场上传与接管**：本地 Sidecar 将未提交代码打包为隐藏 WIP Git Ref / Patch，导出无密钥 `SessionCheckpoint`（含脱敏 `RuntimeEvent` / `canonical_history`、Pi 会话树快照与源 `workspace_root` 路径变量）上传 Java 控制面并移交单写者租约；
-   * **云端异步执行**：Java 调度器拉起云端沙箱，还原代码 Patch、挂载共享产物与 `SessionCheckpoint` 继续执行；员工合上电脑后由手机端接管监控与审批；若触发预算上限或严重错误，自动 `suspend` 留现场并通知用户，防止夜间死循环烧额度。
-2. **次日拉回本地（Cloud → Local Handback）**：
-   * 云端任务完成、挂起或由用户手动停机时，自动生成 **Handover Brief（夜间进展简报）** 汇总改动、测试结果与未决问题；
-   * 员工次日打开桌面端点击 **“拉回本地继续”**，本地 Sidecar 从云端收回单写者租约，自动拉取云端产出的 Commit / WIP Patch、增量会话快照与产物回填本机 Worktree（如期间主干分支有他人合入，引导在本地处理 rebase/合并冲突），无缝继续开发。
-
-#### 3. 异步任务扩展入口：IM 群聊 `@Tewio` 与事件触发器（Event-Driven Triggers）
-除在桌面端或工作台主动发起外，系统复用同一套云端沙箱、预算护栏与 IM 卡片闭环，提供两类低门槛自动化触发入口：
-1. **IM 群聊 `@Tewio` 入口（Chat-to-Agent）**：
-   * 员工在飞书 / 企微 / 钉钉群聊或话题串（Thread）中直接 `@Tewio` 派发任务（如排查报错、修改小功能、生成分析报告）；
-   * `platform-hitl` 接收机器人事件，校验触发人在目标工作区的 RBAC 权限，自动拉取当前话题串历史上下文（做长度截断与凭据脱敏）并路由到绑定工作区拉起云端会话；
-   * 执行期间在原群聊话题内通过交互卡片实时同步进度、承接高危审批，完成后回帖 **Handover Brief + PR / 产物链接**；成员可在话题内继续回复追问，或一键转入桌面/Web 工作台深度接续。
-2. **事件触发器（Event-Driven Triggers / Automations）**：
-   * 由 `platform-task` 统一托管触发规则（Webhook / Cron），按企业事件自动拉起无头云端会话，典型场景包括：
-     * **监控与告警触发（Sentry / 监控 Webhook）**：线上异常自动拉起排查 Agent，结合日志、最近 Commit 与源码定位根因，将分析报告与候选修复 Draft PR 推送至值班群；
-     * **代码仓事件触发（Git PR 创建 / 更新 / 合入）**：自动执行只读 PR 审查（逻辑缺陷、权限漏洞、安全风险）与一键修复补丁建议，或在合入主干后自动发起文档 / Changelog 同步 PR；
-     * **工单与定时巡检（Jira / 飞书项目 / Cron）**：自动分诊新工单、定期巡检依赖安全漏洞或技术债。
-   * **防失控安全护栏**：
-     * **幂等去重与防风暴限流**：基于事件源 ID / 告警指纹做去重与冷却窗口（Cooldown），防止故障告警风暴瞬间打爆云端沙箱与 LLM 额度；
-     * **最小权限服务身份 + 只产草稿/PR**：事件触发任务以受限的**工作区服务账号**运行，强制绑定严格预算上限（Max Steps / Max Token）与分支隔离，**默认仅产出分析报告或 Draft PR，禁止自动合入主干或直接变更生产环境**。
-
-#### 4. 云端安全、弱网续传与算力回收
-* **强隔离沙箱**：AI 生成的代码和 `bash` 命令绝不在业务后端宿主机运行。每个云端任务运行于独立容器/沙箱（初期 Docker 非 root + CPU/内存/磁盘配额 + 出网白名单；生产演进至 K8s + gVisor / Kata / Firecracker）。
-* **断网续传**：本地通过 `SessionStreamHub` + `after_seq` / `Last-Event-ID` 断点续传；云端由 Java 后端为每个会话维护只追加 Event Log（Redis Streams 实时推送 + DB 持久化），移动端重连时携带 `last_seq` 补齐缺失事件，不丢进度与审批请求。
-* **长等休眠唤醒（Suspend/Resume）**：移动端审批可能延迟数小时。若审批挂起超过阈值（如 30 分钟），调度器依托云端 `SessionStore`（`session_entries` 已实时落库）固化工作区快照并销毁计算容器释放算力；用户点击审批后再秒级拉起沙箱恢复执行。
-* **移动端最快落地形态**：初期优先对接企业已有 IM（飞书 / 企微 / 钉钉）的交互式卡片 + 轻量 H5 详情页，实现审批、进度查看与消息下发。
-
----
-
-## 4. 跨语言契约与接口分工
-
-### 4.1 服务接口分工
-
-| 能力域 | 归属方 | 协议与交互方式 |
+| 业务意图 | 应改变的对象 | 不隐含的操作 |
 | :--- | :--- | :--- |
-| 组织鉴权、工作区、版本化产物库与结构化协同资产 | **Java** | 对客户端提供 REST/WS；对本地/云端 Agent 提供 **Streamable HTTP MCP Server** |
-| 轻量任务 DAG、待办派发、版本漂移检测、事件触发器与团队看板 | **Java** | 客户端走 REST + WSS；接收外部 Git / 监控 / 工单 Webhook 与 Cron 触发；按需通过 MCP/Webhook 关联外部 Jira / 飞书项目 |
-| 会话元数据、可见性、Transfer/Fork、租约锁与强制抢占、Event Log 分发 | **Java** | 客户端走 REST + WSS；TypeScript `agent-runtime` 上报带 `runId` 和运行内单调 `seq` 的 `RuntimeEvent` 写入 Redis Streams + DB |
-| 单 Agent 会话执行 & 内置扩展（HITL / MCP / 工具） | **TypeScript (`agent-runtime`)** | 暴露统一 Runtime HTTP + SSE API：`/sessions`、`/sessions/:id/messages`、`/sessions/:id/snapshot`、`/sessions/:id/stream`、`/sessions/:id/start`、`/steer`、`/follow-up`、`/abort`、`/interactions/:interactionId/reply|cancel`，以及 `/skills`，本地模式另有 `/settings`、`/providers` |
-| 统一 HITL 交互闭环 & IM 群聊 `@Tewio` 触发 | **TypeScript + Java** | `agent-runtime` 推送 `interaction.requested`（`question` / 预留 `permission`）-> Java 推 IM/移动端卡片回调并调 `/interactions/:interactionId/reply|cancel` 唤醒；IM 机器人 `@Tewio` 事件经 `platform-hitl` 拉取话题上下文并路由拉起云端会话 |
+| 让 AI 帮自己完成任务 | 新增关联会话 | 不更换任务执行者，不取得组织 Agent 身份 |
+| 同一目标交给另一人或 Agent | 结束原指派，建立新指派 | 不自动移交聊天记录、本地文件或账号权限 |
+| 让同事查看或接续一段会话 | 发布会话快照并流转给团队或成员，接收人在本机另开会话 | 不自动转派任务；无任务的会话也可独立流转 |
+| 把本机工作交给云端继续（后期） | 变更执行宿主，建立托管作业 | 不改变原业务责任人 |
+| 下游承担新的工作目标 | 新建关联任务，可附外部记录链接 | 不覆盖上游任务和指派历史，不复制全部聊天 |
 
-### 4.2 契约单一真相源与跨语言同步策略
+跨团队交接先覆盖同一组织、共同获权的协作空间。发起人选择接收团队、交接说明和允许共享的输入；接收人确认时再次检查访问权限和任务版本。确认前原指派保持有效，拒收或缺少必要权限时明确告知发起人。跨空间协作需要单独授权选定资源，不能通过转派授予整个源空间的访问权。
 
-重构为全栈 TypeScript Monorepo 后，客户端与运行时彻底消除跨语言 Codegen，仅在与后续 Java 企业控制面交互的边界保留极简导出：
+## 4. 关键工作流程
 
-1. **TypeScript 内部零 Codegen 直享（`@tewio/protocol`）**：
-   * `packages/protocol`（Zod v4 Schema + TS 类型）是客户端（`apps/desktop`、后续 `apps/mobile-web`）与运行时（`services/agent-runtime`）的**唯一协议真相源**，包含 `RuntimeEvent` 信封及全部 Payload、Session / Turn / Interaction / Settings / Skill 的 HTTP 契约。
-   * 零运行时副作用，前端与运行时直接 `workspace:*` 引用，编译期与运行期校验天然一致。
-2. **面向 Java 控制面的按需导出（Phase 2/3）**：
-   * 仅将三端共同消费的核心结构（`RuntimeEvent`、未来跨人/跨端迁移的 `SessionCheckpoint` —— 含脱敏 `canonical_history`、Pi 会话树 entries、源 `workspace_root`、Handover Brief、版本化 Artifact 与 WIP Git Ref/Patch 引用，**严禁包含任何明文密钥**）从 `@tewio/protocol` 的 Zod Schema 单向导出为标准 JSON Schema，供 `services/platform-java` 生成 DTO（如 `jsonschema2pojo`）或轻量对齐；
-   * Java 企业业务 REST 接口采用 Code-first（`springdoc-openapi`）自动导出 `openapi.json`，单向通过 `openapi-typescript` 生成前端控制面客户端类型，避免手写维护双份契约。
+### 4.1 从新建会话选择任务
 
----
+桌面区分「新建会话」和「创建任务」。前者可选「关联任务」，支持从待办、参与的工作和获权的协作空间任务中选择；从任务详情打开时自动带入。后者可只派给人，不调用模型。选择任务时预览目标、当前进度、输入版本和分享范围。任务的评审与验收状态留在团队现有工具中。
+
+下面是**目标流程**。保留首条消息才启动 Runtime 的行为，浏览任务或取消草稿不创建空会话。
+
+![首轮时序：桌面请求任务授权，本地 Runtime 读取摘要并注入工具，启动成功后桌面确认关联，工具按需读取指定版本的输入。](./diagrams/task-session-binding.svg)
+
+1. **选择与启动分离**：预览不授予执行权。授权是 Runtime 使用的受限凭据，不拼到用户消息或系统提示词中。控制面仅登记必要的关联元数据，不默认获得会话标题、原文和本机路径。
+2. **确认可重复，启动不能盲重放**：授权后启动失败不显示活跃会话。启动已成功、平台确认失败时显示「关联待确认」，按原会话 ID 核对并补交关联，不重发首条消息。无确认的临时授权到期失效。
+3. **绑定与授权分离**：本地会话持久化非敏感绑定引用，续聊按原绑定重新授权。任务不可读、权限撤销或上下文加载失败时停止本次启动并显示原因；不允许移除请求字段来绕过绑定。处理另一项任务时新开会话。
+4. **上下文有版本**：首轮提供简短摘要，长文档按需读取。任务目标或输入版本发生变化时提示差异。任务内容和附件是业务数据，不是可覆盖平台策略的指令。
+
+开启任务会话与个人会话一样，必须先由用户选择本地工作目录，不要求是 Git 仓库。模型选择沿用个人模式，组织侧不做模型或下载限制。`read_task_input` 按需读取；必须落盘的输入写入所选目录下的 `.tewio/inputs/<task>/`。权限撤销或转派后 Go 只阻止后续读取，已下载到本机的副本不会自动删除。
+
+### 4.2 Agent 如何使用任务工具
+
+首期由 Runtime 内置工具访问 Go API，只提供任务上下文和获准输入的只读工具。任务状态由执行人在工作台更新；成果提交、评审及验收由外部效能平台或 Jira 处理。
+
+| 工具示意 | 作用 | 授权约束 |
+| :--- | :--- | :--- |
+| `get_current_task()` | 获取目标、当前进度、交接摘要和可用输入 | 从本轮绑定确定任务，不让模型填写组织、身份或任务编号 |
+| `read_task_input(ref)` | 读取获准的文档、附件、数据或前置任务引用资料 | 只解析当前任务的资源引用；每次读取校验资源权限 |
+
+复用 `PiHost.createSessionForRun()` 和 `createSessionBuiltinTools()` 按轮注入。平台客户端由 `runtime.ts` 组装，工具依赖 `shared/` 定义的窄接口，不让 `extensions/` 直接依赖 `clients/` 或 `services/`。模型能看到哪些工具是交互设计，**最终授权始终由 Go 控制面逐次校验**。
+
+将来有其他 Agent 客户端需要接入时，才通过 MCP 暴露相同的业务用例。MCP 不另设权限、任务状态机或审批流程。
+
+### 4.3 派发任务
+
+首期任务只派给人，有两种来源：成员从协作空间任务队列**自行认领**，或 leader **直接派发**给成员。转派可由 leader 或当前执行人发起，具体权限由角色决定。
+
+| 步骤 | 行为 |
+| :--- | :--- |
+| 接单 | 进入个人待办（leader 派发），或从协作空间队列认领 |
+| 开始 | 执行人开始工作；可自行决定是否开会话用 AI 辅助 |
+| 更新 | 执行人记录进度、补充说明、请求协作、流转会话或发起转派 |
+| 完成 | 执行人更新任务状态；实现、评审与验收结果仍记录在外部效能平台或 Jira |
+
+人使用 AI 辅助时，任务工具的权限来自该人的 Workspace 权限与本次任务范围的交集，派单不能扩大访问范围。派给组织 Agent 推到后期；Agent 的组织身份与实际执行节点分开建模，可运行在受策略约束的团队自管节点或平台托管节点。
+
+### 4.4 钉钉 `@Tewio`
+
+企业内部应用机器人优先使用[钉钉 Go Stream SDK](https://github.com/open-dingtalk/dingtalk-stream-sdk-go)。一个群可以讨论多个任务，**群映射协作空间，不映射唯一的 Agent 会话**。
+
+| 群内请求 | 控制面行为 |
+| :--- | :--- |
+| `@Tewio T-42 进展如何` | 查权限后返回允许在群内展示的进度，不创建 Job |
+| `@Tewio 请小李接手 T-42` | 明确接收人和移交范围，发起转派；有同名成员时要求选择 |
+| `@Tewio 让经营分析助手整理上周退款原因` | （后期）形成可确认的派单草稿，展示执行者与范围；确认后建单并派发 |
+| `@Tewio 更新 T-42 进度` | 校验操作者和当前指派，更新 Tewio 中的任务状态；外部评审状态不在 Tewio 中修改 |
+
+**接收**：验证渠道来源，按企业与应用识别组织、按群定位工作区、按企业成员身份定位操作者。对[收到的消息](https://open.dingtalk.com/document/dingstart/robot-receive-message)按企业、机器人和消息标识去重，可靠入库后及时确认接收。确认收到消息不等于业务成功。
+
+**处理**：只使用本次收到的内容、明确引用且获准读取的材料。未绑定群、未知成员、目标不明或权限不足时要求补充信息或明确拒绝。追问通过任务号或卡片关联定位，不猜测群内「最近一次会话」。自然语言理解可以提出操作建议，不能代替授权和确认。
+
+**通知**：投递任务受理、指派、状态变化、待跟进和失败等关键变化，不转发逐字模型输出。长任务不能依赖会过期的 `sessionWebhook`，需要开通[机器人主动发送群消息](https://open.dingtalk.com/document/development/the-robot-sends-a-group-message)能力。群内只展示允许公开的摘要和需登录的链接；私有附件、会话原文和受限操作留在获权页面。
+
+### 4.5 会话流转
+
+会话原文保存在各人本机，首期共享**只流转消息历史**：发送人选定接收对象和要分享的消息历史，预览后确认发布为不可变快照。快照存入对象存储，元数据和访问范围归控制面；不复制 Pi SQLite 会话树、Runtime 状态或本机工作目录。
+
+| 流转目标 | 谁能看到 | 谁能继续 |
+| :--- | :--- | :--- |
+| 团队 | 团队当前全部成员 | 任一成员都可添加到自己的本地工作目录 |
+| 团队中的某个人 | 仅接收人，标为「指定给我」 | 仅接收人 |
+
+- **Team 会话区**：流转来的会话出现在接收人工作台的独立「Team 会话」区，以特殊颜色或角标区分「流转给团队」与「指定给我」，并显示来源人、来源团队和流转时间。点开即可只读查看历史，不需要选择目录，也不启动 Runtime。
+- **继续会话**：接收人将快照添加到自己的本地工作目录后，系统以消息历史新建本地会话；不传输或同步工作目录、文件和 Runtime 执行状态。快照保持不可变，可被多人或同一人多次添加，每次生成独立会话。
+- **授权**：只能流转给自己所在或有权访问的团队及其成员。发布前明确显示接收对象和内容预览，并由发送人确认。授权记录 `SessionShare(snapshot_id, from, target_type = team | member, target_id, team_id, created_at)`；Team 会话区按接收对象和当前成员关系过滤，离开团队后不再可见，但已添加到本机的会话副本不会收回。
+- **敏感内容**：快照仅导出用户可见的消息历史，不包含 Runtime 内部条目或原始上游错误；导出时脱敏可识别的凭据和本机绝对路径，发布预览允许发送人检查分享内容。首期不实现通用 DLP 或自动敏感信息分类。
+- **与任务的关系**：流转不转派任务。发布关联任务的快照前，接收对象必须获准访问该任务及其引用资源；团队目标只对仍满足这些权限的成员可见，其他成员不能查看快照。接收人续聊时仍按自己的权限重新授权，分享不授予任务工具权限。
+- **工作目录**：快照添加到本机目录不等于同步工作现场；Git 仓库、文件和未分享的聊天仍由接收人自行获取。
+
+实时查看、保留原会话身份的移交，以及本地与云端之间的迁移，推到后期与云端执行一起设计。
 
 ## 5. 整体项目目录划分（Monorepo）
 
-仓库采用 `pnpm` 统一管理客户端、共享协议与 TypeScript 运行时；后续企业控制面（`services/platform-java`）与基础设施（`infra/`）在同一仓库内按清晰边界并列演进，未来也可按需无缝拆仓。
-
-本节只到包一级；各包内部的模块结构见 [Agent Runtime 设计 §2](agent-runtime/agent-runtime-design.md#2-模块结构与分层) 与 [桌面端设计 §5.1](desktop/desktop-frontend-design.md#51-目录)。
+本节只列到包一级。现有模块结构见 [Runtime 设计 §2](./agent-runtime/agent-runtime-design.md#2-模块结构与分层) 和 [桌面端设计 §5.1](./desktop/desktop-frontend-design.md#51-目录)。规划项不代表已创建目录或已引入依赖。
 
 ```text
 Tewio/
-├── package.json                              # 根目录统一脚本 (dev / dev:runtime / check / test / build:desktop)
-├── pnpm-workspace.yaml                       # apps/*, packages/*, services/*
-│
-├── docs/                                     # 架构设计、ADR 决策记录、接口与运维文档
-│   ├── architecture.md                       # 总体架构设计（本文档）
-│   ├── agent-runtime/
-│   │   └── agent-runtime-design.md           # TS agent-runtime 与 Pi Agent + SQLite 详细设计
-│   └── desktop/
-│       └── desktop-frontend-design.md        # Electron 桌面端前端架构与界面设计
-│
-├── packages/                                 # 【共享 TypeScript 模块】
-│   ├── protocol/                             # [已落地] @tewio/protocol: AgentEvent、Session/Settings/Skill 与 transcript 契约 (Zod v4)
-│   ├── ui-core/                              # [规划中，Phase 2 抽离] 桌面/Web/H5 复用的 UI 组件（Phase 1 位于 apps/desktop/src/renderer/src/ui）
-│   └── sdk-client/                           # [规划中，Phase 2 抽离] 统一客户端通信 SDK（Phase 1 位于 apps/desktop/src/renderer/src/sdk）
-│
-├── apps/                                     # 【客户端应用】
-│   ├── desktop/                              # [已落地] @tewio/desktop: Electron 44 + React 19 + Tailwind v4（main / preload / renderer 三进程）
-│   └── mobile-web/                           # [规划中] Web 工作台 & 移动端 H5（兼作 IM 卡片详情页）
-│
+├── apps/
+│   ├── desktop/          # 已有：Electron 工作台
+│   └── mobile-web/       # 规划：Web / H5 详情与决策入口
+├── packages/
+│   └── protocol/         # 已有：桌面与 Runtime 共享的会话、事件及消息契约
 ├── services/
-│   ├── agent-runtime/                        # [已落地] @tewio/agent-runtime: TS + Node.js 22+ + Hono + Pi Agent + SQLite 同构运行时
-│   │
-│   └── platform-java/                        # [规划中] Java 企业控制面与工作区后端（Maven / Gradle 多模块）
-│       ├── pom.xml                           # 父工程依赖管理（或 build.gradle.kts）
-│       ├── platform-common/                  # 契约 DTO、统一异常、安全上下文、审计注解
-│       ├── platform-auth/                    # 企业 SSO（OIDC/飞书/企微）、组织架构、RBAC
-│       ├── platform-workspace/               # 团队工作区、Git 映射、环境模板、版本化产物库、团队 Skills（按需扩展结构化资产）
-│       ├── platform-task/                    # 轻量任务 DAG、草稿审阅发布、依赖状态推导、版本漂移、看板与事件触发器
-│       ├── platform-session/                 # 会话可见性、Transfer/Fork 派生树、单写者租约与强制抢占、Event Log
-│       ├── platform-hitl/                    # 审批状态机、IM 交互卡片推送与回调、IM 群聊 @Tewio 接入、移动端推流
-│       ├── platform-scheduler/               # 云端沙箱调度（Docker/K8s、Warm Pool、休眠唤醒）
-│       ├── platform-mcp-server/              # 企业 MCP Server（暴露工作区/任务/产物/结构化业务数据，含草稿提案与审计）
-│       ├── platform-ai-gateway/              # 统一 LLM 代理网关（模型路由、配额、脱敏、审计）
-│       └── platform-bootstrap/               # 应用启动聚合模块（初期模块化单体部署）
-│
-└── infra/                                    # [规划中] 基础设施与本地联调
-    ├── docker/
-    │   ├── Dockerfile.sandbox                # 云端同构沙箱镜像（node:22-slim + agent-runtime + Git）
-    │   └── Dockerfile.platform               # Java 控制面镜像
-    ├── k8s/                                  # 沙箱 Pod 模板、出网 NetworkPolicy、资源配额配置
-    └── docker-compose.dev.yml                # 本地开发环境（PostgreSQL + Redis + MinIO + Java + 模拟沙箱）
+│   ├── agent-runtime/    # 已有：本地与云端复用的 TypeScript 执行面
+│   └── platform/         # 规划：独立 Go module，组织控制面与后台作业
+├── docs/                 # 总体架构与各组件详细设计
+└── infra/                # 规划：部署、隔离环境与本地联调
 ```
 
----
+`pnpm` 管理 TypeScript 工作区，Go 后端用 Go Modules 独立管理依赖和构建。桌面侧沿用 `app/bootstrap.ts` 注册业务入口；任务页与聊天页通过 `stores/` 和 `sdk/` 共享数据，不跨 `features/` 导入，也不让 `shell/` 实现任务逻辑。出现第二个实际消费端后再抽取共享 UI 或 SDK。
 
-## 6. 推荐技术栈清单
+## 6. 服务契约与数据归属
 
-| 层级 | 推荐选型 | 说明 |
+### 6.1 通信边界
+
+| 调用关系 | 契约来源与通信方式 |
+| :--- | :--- |
+| 桌面 → 本机 Runtime | 沿用 `@tewio/protocol`，TypeScript 直接引用，HTTP + SSE；不为这条链路生成第二份类型 |
+| 桌面 / Web → Go | 组织业务 REST API 以 OpenAPI 为源，生成 Go 接口和 TS 客户端类型；桌面主进程订阅带游标的业务事件流（SSE），见 §2.5 |
+| Runtime → Go | 同一套平台契约中的受限任务工具；凭主进程下发的短期任务令牌调用，仅开放当前授权可用的能力 |
+| Go → 本机 | 不存在。Go 不主动连接桌面或 Sidecar，所有反向通知经业务事件流送达 |
+| Go → 云端 Runtime（后期） | 随云端执行设计；只对接实际消费的 Runtime 契约子集 |
+| 钉钉 → Go | 使用渠道 SDK 接收事件，转换成业务指令；外部消息结构不进入任务模型 |
+
+每个跨语言结构只有一个定义来源。Runtime 已有 Zod 校验的部分可单向导出 JSON Schema；仅有 TS 类型的事件不能假定已有可导出 Schema，接入前需明确线上的数据形状，用真实 HTTP/SSE 样例验证 Go 消费端。平台业务类型不反向塞进 `@tewio/protocol`。
+
+### 6.2 三种记录不能混用
+
+| 记录 | 谁负责 | 恢复方式 |
 | :--- | :--- | :--- |
-| **桌面端 & 前端** | Electron 44 + React 19 + TypeScript 5.9 + Vite + Tailwind CSS v4 + Zustand | 桌面端已落地 `shell/` + `features/` 三大声明式注册表，后续与 Web/H5 共享 `ui-core` 和 `sdk-client` |
-| **共享协议层** | TypeScript + Zod v4（`@tewio/protocol`） | 前端与运行时直接共享单一真相源；后续接入 Java 控制面时按需单向导出 JSON Schema |
-| **单 Agent 底座** | `@earendil-works/pi-coding-agent`（Pi Agent） | 进程内直调 `createAgentSession()` 与 `ModelRuntime`，原生支持自定义工具、扩展钩子、多模型推理档位与内存凭据隔离 |
-| **同构 AI 运行时** | Node.js 22+ + TypeScript + Hono + Pi Agent + `esbuild` | 本地复用 Electron 内置 Node（`ELECTRON_RUN_AS_NODE=1`），云端以精简 `node:22-slim` 容器运行 |
-| **控制面与工作区后端** | Java 21 + Spring Boot 4.x | 模块化单体起步，便于对接企业现有 Java 体系 |
-| **数据与存储** | 运行时 SQLite + JSON / 控制面 MySQL + PostgreSQL + Redis + S3/MinIO + Git | 本地 SQLite 只存会话，`models.json`、`auth.json`、`settings.json` 分别保存模型、凭据和偏好；云端沙箱使用临时 SQLite + `session_entries` 与 Java 控制面同步快照 |
-| **工具集成协议** | MCP（stdio / Streamable HTTP） | 通过 `agent-runtime` 内置 MCP 扩展桥接，形成企业能力与具体 Agent 解耦的标准边界 |
-| **云端沙箱** | Docker（MVP）→ Kubernetes + gVisor / Kata（生产） | 强制隔离 AI 执行环境与业务宿主机 |
+| 实时会话流 | Runtime `SessionStreamHub` | `snapshot` 后携带 `run_id` 与 `after_seq` 或 `Last-Event-ID` 订阅；`seq` 只在本轮内单调递增，失效后重新取快照 |
+| 组织业务时间线 | Go + PostgreSQL | 独立记录创建、指派、任务状态、外部记录链接与授权决策；客户端按业务记录重新查询，不从模型文本推断 |
+| 执行检查点（后期） | 执行宿主导出，控制面管理获准同步的版本与访问权 | 通过已验证的历史与工作目录变更恢复；不是一次 UI 快照或 SSE 事件集合 |
 
----
+当前 `SessionStreamHub` 是有界内存缓冲，`InteractionGate` 的等待也在进程内。丢失连接不等于作业结束，重放事件不能恢复执行栈。长时等待需先将待决事项和可恢复边界持久化；在此之前不能销毁正在等待交互的 Runtime 再承诺恢复。
 
-## 7. 分期演进路线（Roadmap）
+### 6.3 技术选型与存储
 
-### Phase 1：纯 TS 本地底座、插件生态与单人双模闭环（MVP）
-* **本地闭环（已完成）**：
-  * 完成纯 TS Monorepo（`pnpm`）、`@tewio/protocol`（Zod v4 事件与 Session/Settings/Skill 契约）。
-  * 完成 `services/agent-runtime`（Hono + 进程内 Pi Agent + `node:sqlite` WAL 持久化 + 归一化点分 `AgentEvent` + 统一 `InteractionGate`（`ask_user_question` 已落地、`permission` 已预留）+ `SKILL.md` 发现 + 本地供应商/模型管理 + 真实 HTTP/SSE 端到端测试），并按 `http > services > engine > extensions / storage / clients > shared` 分层（只能依赖更低的层，可以跳层）。
-  * 完成 `apps/desktop` 桌面工作台全链路闭环（含 `ELECTRON_RUN_AS_NODE=1` 单进程 Node Sidecar、实时流与历史回放同源投影、热插话/排队/中止与 `ask_user_question` 交互卡片）。
-* **插件扩展与云端最小闭环（进行中 / 下一步）**：
-  * 在 `services/agent-runtime/src/extensions/`（`mcp/`、`tools/`、`plugins/`）落地内置 MCP、自定义工具、权限审批激活与桌面端 Skill / MCP 可视化配置管理。
-  * 完成 Java `platform-ai-gateway` + `platform-auth` 与最小运行闭环：`platform-session` 保存会话与云端运行的关联、运行状态、关键进度事件和审批引用；`platform-hitl` 将进度与审批展示到 H5 / IM 卡片。
-  * 完成 Java 单机 Docker 沙箱调度（运行同构 `node:22-slim` + `agent-runtime` 镜像），跑通“桌面提交云端任务 → 关闭桌面端 → 手机查看进度并完成审批 → 任务返回结果”。
+| 层面 | 选型与边界 |
+| :--- | :--- |
+| 桌面端 | Electron、React、TypeScript、Zustand、Tailwind。主进程管理 Sidecar 和本机能力，Renderer 通过受控 IPC 与 SDK 工作 |
+| 执行面 | Node.js、Hono、Pi Agent、`node:sqlite` WAL。本机 `~/.tewio` 的会话、模型、凭据和偏好不作为组织数据库 |
+| 控制面 | Go `net/http`、PostgreSQL、`pgx`。先在一个事务库内管理组织、任务、指派、作业、审计及待投递消息 |
+| 会话流转 | 首期存储显式分享的消息历史快照；不存储或同步接收人的工作目录和执行现场 |
+| 外部工作记录 | Tewio 保存可选的 Jira、PR 或其他效能平台链接；评审、交付版本及验收状态由外部系统管理 |
+| 结构化业务数据 | 通过原业务系统的受权接口读取和提交变更，不把多人编辑的台账当作可随意覆盖的本地附件 |
 
-Phase 1 的会话能力以单个会话和单次云端运行的关联为中心，支持运行状态查询、关键事件记录和审批展示，为 Phase 2 的双向云端托管与跨人会话流转提供基础数据。
+Tewio 中「任务完成」只表示当前执行者已在协作层面标记完成，不代表外部评审通过或业务事项已结单。外部系统链接仅作定位，不复制成 Tewio 的评审状态；两边状态不做双向同步。业务变更与 `domain_events` 在同一事务内写入（outbox），业务时间线、桌面事件流和钉钉通知都从这里派生。单实例时直接从 outbox 推送；Go 多实例后再引入 Redis（Pub/Sub 或 Streams）做实例间分发，Redis 只是内部实现，丢失的消息可从 outbox 补回，桌面不直连 Redis 或 MQ。首期不额外部署第二套关系库或通用工作流引擎。
 
-### Phase 2：双向云端托管、团队工作区与跨人会话流转
-* 实现云端 `MysqlSessionStore` / `PostgresSessionStore`（直接实现异步 `SessionStore` 接口），并打通 **Local ↔ Cloud 双向托管闭环**：实现 WIP Git Ref/Patch 打包还原、路径变量化、无人值守预算/风控护栏、Handover Brief 生成与次日一键拉回本地。
-* 上线 `platform-workspace`（团队工作区、Git Worktree/分支隔离、云端环境模板、不可变版本化 Artifact Store、团队 Skills 下发）。
-* 扩展 `platform-session`：补齐 `Private/Team` 可见性、**Transfer / Fork 流转**、单写者租约与离线请假强制抢占（Force Takeover）、移交时历史脱敏及执行人 RBAC 身份强制切换。
-* 上线 `platform-mcp-server`，打通工作区产物、结构化协同资产（如对接企业已有在线表格/台账，含细粒度权限与 AI 草稿建议态）及内部工具的受控接入。
-* 在 `platform-hitl` 补齐 **IM 群聊 `@Tewio` 触发入口**，支持在飞书 / 企微 / 钉钉话题串内直接拉取讨论上下文启动云端会话并回帖进度与 PR / 产物卡片。
+## 7. 可靠执行与组织治理
 
-### Phase 3：轻量任务 DAG、团队工作台看板、事件触发器与多 Agent 深度协同
-* 上线 `platform-task` 与团队工作台看板：支持 AI 拆解子任务 DAG（Draft 审阅 → Publish 派发）、`Blocked/Ready` 自动推导、前置产物挂载与版本漂移告警（Stale Dependency）、请假一键转交任务与会话，以及与外部 Jira/飞书项目的轻量关联。
-* 上线 **事件触发器（Event-Driven Triggers）**：支持监控告警自排查、Git PR 自动审查/修复建议、定时巡检等无头云端会话，配套告警去重限流、受限服务账号与仅产 Draft PR 护栏。
-* 基于关联 `Session` 模型在 `agent-runtime` 扩展 Subagent / Agent Team 并行协作能力，并与 `platform-task` DAG 结合沉淀企业多阶段交付模板（如：需求拆分 → 研发实现 → 自动测试/评审 → 人工确认合入）。
-* 按需接入第二个底层 Agent 引擎，验证基于 `canonical_history + Handover Brief` 的跨引擎降级流转。
+### 7.1 并发、重复投递与故障
 
-### Phase 4：生产级高可用与安全加固
-* 云端沙箱升级为 K8s + gVisor/Firecracker、Warm Pool 秒级启动、长等审批自动休眠唤醒。
-* 完善企业级 DLP 敏感数据拦截、成本分摊报表、细粒度策略统一下发。
+| 情况 | 平台必须保证的行为 |
+| :--- | :--- |
+| 两人同时认领、转派与状态更新并发 | 在同一事务中检查任务版本和当前指派，只有一个变更成立；冲突方刷新后重新决定 |
+| 发起 Agent 委托后服务重启 | 有效指派、待执行作业和审计同事务提交；worker 从持久记录领取，不依赖进程内队列 |
+| 消息重投或卡片重复点击 | 渠道消息按来源标识去重，业务指令按操作标识幂等。重复请求返回已有处理结果，不重复建单、派发或更新状态 |
+| 启动请求超时，不知道执行是否已开始 | 按原作业和会话标识核对执行现场；无法判定则标记待核实。不能仅凭超时重放有外部副作用的动作 |
+| 执行中被转派或取消 | 提交变更时让旧指派的执行授权失效，请求停止原作业；迟到的结果不覆盖新进度。已发生的外部操作留痕，不假设取消能回滚 |
+| 业务变更成功，钉钉通知失败 | 保留变更结果与投递失败记录，只重试通知，不重跑作业。工作台可独立查询真实状态 |
 
----
+上述保证针对 Tewio 管理的状态。对外部系统执行写操作时使用对方支持的幂等机制；无法确认结果的写入必须先核对，不能声称跨系统只执行一次。
 
-## 8. 下一阶段待确认事项（Open Questions）
+### 7.2 无人执行的上线条件（后期）
 
-在启动企业控制面与云端基础设施建设前，建议团队优先对齐以下决策：
+1. **身份与数据边界**：校验租户、工作区成员、资源授权、当前委托和实际操作者。审计记录关联任务、指派、作业、会话及决策人，不把私聊全文作为默认审计内容。
+2. **隔离与凭据**：本机 Sidecar 仅监听回环地址，桌面拉起时配置独立 Bearer。云端任务在隔离环境运行，限制文件、网络和资源；经受控模型端点处理企业数据，不挂载员工的 `auth.json`，不把上游密钥写入提示词、日志或检查点。
+3. **预算与决策**：启动前明确时间、费用和工具范围；触达限制时停止新增操作并记录原因。澄清问题和批准某个操作是两种不同决定。操作审批只对指定作业和操作有效，指派变化后重新校验；业务成果评审仍在外部系统完成。
+4. **可观察性**：记录排队时间、执行耗时、失败原因、资源消耗、待决事项和通知状态。使用业务标识关联诊断信息，不要求保存完整模型输入输出。
 
-1. **主要用户画像占比**：研发写代码为主，还是产研运混合（大量非研发文档/表格场景）？这将决定本地环境免配置程度与默认工作区形态。
-2. **移动端首期通道**：企业内部是否已有飞书 / 企微 / 钉钉？首期审批是否直接走 IM 交互卡片 + H5？
-3. **外部项目管理工具对接方式**：团队现有 Jira / 飞书项目 / Tapd 与 Tewio `platform-task` 之间，首期只需轻量关联需求单号，还是需要任务状态双向同步？
-4. **云端部署环境**：云端沙箱部署在自有 K8s 集群还是公有云？内部 Git 平台与对象存储是否已有现成基础设施？
-5. **Java 构建与 ORM 规范**：`platform-java` 优先采用 Maven 还是 Gradle？持久层倾向 MyBatis-Plus 还是 Spring Data JPA / jOOQ？
+开放企业无人执行前，必须解决 [Runtime 设计 §1](./agent-runtime/agent-runtime-design.md#1-设计目标与技术选型) 记录的凭据来源、错误脱敏和工具审批问题。仅传入 `endpoint` 或接通问答卡片不足以满足这些条件。
+
+## 8. 实施顺序与阶段目标
+
+先完善本地 Agent 与桌面端，暂不建设组织服务端；本地工作台达到当前产品的完成标准后，再启动 Go 控制面和组织协作能力。之后每期以用户能完成的一项工作为验证单位，逐步增加入口与托管执行；完整现场迁移不阻塞任务转派。
+
+| 阶段 | 建设范围 | 端到端目标 |
+| :--- | :--- | :--- |
+| 1 · 完善本地 Agent 与桌面端 | 打磨 Agent 交互、会话管理、模型与工具使用，以及桌面工作台的主要本地流程；不建设 Go 服务端或组织数据层 | 用户无需登录或依赖服务端，就能在桌面端完成当前范围内的本地 Agent 工作流；本阶段的具体产品完成清单由桌面与 Runtime 的迭代计划定义 |
+| 2 · 服务端任务协作：人主导，AI 辅助 | Go 身份与空间、任务、待办、认领与 leader 派发、转派、关联会话、主进程凭据与任务令牌、业务事件流、只读任务工具、状态更新与外部记录链接 | 前端组 leader 把「修复登录接口超时」派给后端组成员，成员将本地代码目录关联到协作空间并开两条私有会话；任务状态与 Jira/PR 链接可见，但未分享聊天不可见；转派后原执行人本机的任务工具立即失效。另一项任务完全不用 AI 也能更新状态 |
+| 3 · 会话流转与钉钉接入 | 消息历史快照发布、流转给团队或成员、Team 会话区、添加到本地工作目录；企业与群绑定、建单确认、派人、进度查询、状态通知 | 任务关联快照仅能流转给同时获准访问任务及引用资源的接收者，普通快照按明确目标分享；接收人导入消息历史后得到独立会话，不同步工作目录。同一消息重投只产生一张单；钉钉与桌面看到同一 Tewio 任务状态 |
+| 4 · 计划与依赖 | 多阶段协作时引入计划和依赖 | 上游任务状态变化时能指出受影响的下游工作，不复制外部系统的评审状态 |
+| 后期 · 托管执行与组织 Agent | 持久调度、受控执行节点、组织 Agent 接单、预算与操作审批、实时查看、执行现场迁移 | 从钉钉委托后关闭桌面仍可执行；执行中改派后旧作业不能更新任务；作业成功不会自动将 Tewio 任务标记完成，成果评审仍在外部系统 |
+
+阶段 4 的计划可由 AI 草拟，人工审阅目标、依赖和执行者后再发布。依赖图在发布前检查环路，前置需求变化时标记受影响的下游。外部工单、定时事件和其他 IM 均复用已验证的授权、派发和去重规则。
+
+### 实施前需要确认的业务决定
+
+- **外部记录**：Tewio 只跟踪协作任务与指派；如需关联 Jira 或其他效能平台，只保存链接，不同步评审或结单状态，避免维护两套事实来源。
+- **流转范围**：会话快照是否允许跨团队流转？首期默认只在发送人所在或有权访问的团队内流转。
+- **工作目录映射**：本地目录到 Workspace 的关联保存在本机，不上传绝对路径；快照流转不包含本地文件和工作目录。
