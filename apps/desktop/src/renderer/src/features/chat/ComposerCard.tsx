@@ -1,33 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { DropdownMenu } from 'radix-ui'
-import { ArrowUp, ChevronDown, Settings2, Square } from 'lucide-react'
+import { ArrowUp, Square } from 'lucide-react'
 import type { ProjectedUsage } from '@renderer/sdk/event-projection'
-import type { ModelRef, ThinkingLevel } from '@renderer/sdk/runtime-types'
-import { formatVariantLabel } from '@renderer/sdk/model-format'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
-import {
-  MenuContent,
-  MenuItem,
-  MenuLabel,
-  MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger
-} from '@renderer/ui/Menu'
-
-const DEFAULT_THINKING_OPTIONS: Array<{ value: ThinkingLevel | null; label: string }> = [
-  { value: null, label: '默认推理' },
-  { value: 'off', label: '关闭推理' },
-  { value: 'minimal', label: '极低' },
-  { value: 'low', label: '低' },
-  { value: 'medium', label: '中' },
-  { value: 'high', label: '高' },
-  { value: 'xhigh', label: '极高' },
-  { value: 'max', label: 'Max' }
-]
+import { ModelSelector } from './ModelSelector'
 
 interface ComposerCardProps {
   isRunning?: boolean
@@ -47,15 +24,7 @@ export function ComposerCard({
   const setText = useSessionStore((state) => state.setDraft)
   const queue = useSessionStore((state) => state.queue)
 
-  const settings = useRuntimeStore((s) => s.settings)
-  const providers = useRuntimeStore((s) => s.providers)
   const connection = useRuntimeStore((s) => s.connection)
-
-  const selectedModel = useWorkbenchStore((s) => s.selectedModel)
-  const setSelectedModel = useWorkbenchStore((s) => s.setSelectedModel)
-  const selectedThinkingLevel = useWorkbenchStore((s) => s.selectedThinkingLevel)
-  const setSelectedThinkingLevel = useWorkbenchStore((s) => s.setSelectedThinkingLevel)
-  const openSettings = useWorkbenchStore((s) => s.openSettings)
 
   const submitting = useSessionStore((s) =>
     Boolean(s.activeSessionId && s.submittingSessionIds[s.activeSessionId])
@@ -71,59 +40,6 @@ export function ComposerCard({
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`
   }, [text])
-
-  const connectedBuiltinProviders = providers.filter(
-    (p) => p.source === 'builtin' && p.connected && p.models.length > 0
-  )
-  const customProviders = providers.filter(
-    (p) => p.source === 'custom' && p.connected && p.models.length > 0
-  )
-
-  const findModelDisplayName = (ref: ModelRef | null | undefined): string | null => {
-    if (!ref) return null
-    const provider = providers.find((p) => p.id === ref.provider_id)
-    const model = provider?.models.find((m) => m.id === ref.model_id)
-    return model?.name || ref.model_id
-  }
-
-  const activeModelRef = selectedModel ?? settings?.default_model ?? null
-  const activeModelInfo = activeModelRef
-    ? (providers
-        .find((p) => p.id === activeModelRef.provider_id)
-        ?.models.find((m) => m.id === activeModelRef.model_id) ?? null)
-    : null
-
-  const supportedThinkingOptions: Array<{ value: ThinkingLevel | null; label: string }> =
-    activeModelInfo
-      ? [
-          { value: null, label: '默认推理' },
-          ...activeModelInfo.variants.map((v) => ({
-            value: v,
-            label: v === 'off' ? '关闭推理' : formatVariantLabel(v)
-          }))
-        ]
-      : DEFAULT_THINKING_OPTIONS
-
-  const defaultModelLabel = findModelDisplayName(settings?.default_model)
-  const effectiveModelLabel = selectedModel
-    ? (findModelDisplayName(selectedModel) ?? selectedModel.model_id)
-    : (defaultModelLabel ?? '默认模型')
-
-  const isUsingDefault = selectedModel === null
-
-  const selectedThinkingLabel =
-    selectedThinkingLevel !== null
-      ? selectedThinkingLevel === 'off'
-        ? '关闭推理'
-        : formatVariantLabel(selectedThinkingLevel)
-      : null
-
-  const selectModel = (ref: ModelRef | null, level?: ThinkingLevel | null): void => {
-    setSelectedModel(ref)
-    if (level !== undefined) {
-      setSelectedThinkingLevel(level)
-    }
-  }
 
   const runtimeReady = connection?.status === 'ready' || connection?.status === 'attached'
   const canSubmit = runtimeReady && !submitting
@@ -214,139 +130,7 @@ export function ComposerCard({
             </span>
           )}
 
-          {/* Model Profile selector with per-model thinking intensity submenu */}
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button
-                type="button"
-                className="group inline-flex h-8 max-w-[260px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-ui font-normal text-fg transition-colors hover:bg-hover data-[state=open]:bg-hover"
-              >
-                <span className="truncate">{effectiveModelLabel}</span>
-                {selectedThinkingLabel && (
-                  <span className="shrink-0 text-fg-secondary">· {selectedThinkingLabel}</span>
-                )}
-                <ChevronDown className="tewio-chevron h-3.5 w-3.5 shrink-0 text-fg group-data-[state=open]:rotate-180" />
-              </button>
-            </DropdownMenu.Trigger>
-            <MenuContent align="end" className="min-w-[236px]">
-              <MenuSub>
-                <MenuSubTrigger
-                  label={`使用默认配置${defaultModelLabel ? `（${defaultModelLabel}）` : ''}`}
-                  selected={isUsingDefault}
-                />
-                <MenuSubContent>
-                  <MenuLabel>推理强度</MenuLabel>
-                  {supportedThinkingOptions.map((opt) => (
-                    <MenuItem
-                      key={String(opt.value)}
-                      label={opt.label}
-                      selected={isUsingDefault && selectedThinkingLevel === opt.value}
-                      onSelect={() => selectModel(null, opt.value)}
-                    />
-                  ))}
-                </MenuSubContent>
-              </MenuSub>
-
-              {connectedBuiltinProviders.length > 0 && (
-                <>
-                  <MenuSeparator />
-                  <MenuLabel>内置供应商</MenuLabel>
-                  {connectedBuiltinProviders.map((provider) => {
-                    const isSelectedProvider = selectedModel?.provider_id === provider.id
-                    const visibleModels = provider.models.slice(0, 24)
-                    return (
-                      <MenuSub key={provider.id}>
-                        <MenuSubTrigger
-                          label={provider.name}
-                          description={`${provider.models.length} 个模型`}
-                          selected={isSelectedProvider}
-                        />
-                        <MenuSubContent className="max-h-[320px] min-w-[240px] overflow-y-auto">
-                          {visibleModels.map((model) => {
-                            const selected =
-                              selectedModel?.provider_id === provider.id &&
-                              selectedModel?.model_id === model.id
-                            return (
-                              <MenuItem
-                                key={model.id}
-                                label={model.name}
-                                description={model.id}
-                                selected={selected}
-                                onSelect={() =>
-                                  selectModel({
-                                    provider_id: provider.id,
-                                    model_id: model.id
-                                  })
-                                }
-                              />
-                            )
-                          })}
-                          {provider.models.length > visibleModels.length && (
-                            <>
-                              <MenuSeparator />
-                              <MenuItem
-                                label={`在设置中查看全部 ${provider.models.length} 个模型...`}
-                                muted
-                                onSelect={() => openSettings('models')}
-                              />
-                            </>
-                          )}
-                        </MenuSubContent>
-                      </MenuSub>
-                    )
-                  })}
-                </>
-              )}
-
-              {customProviders.length > 0 && (
-                <>
-                  <MenuSeparator />
-                  <MenuLabel>自定义兼容服务</MenuLabel>
-                  {customProviders.map((provider) => {
-                    const isSelectedProvider = selectedModel?.provider_id === provider.id
-                    return (
-                      <MenuSub key={provider.id}>
-                        <MenuSubTrigger
-                          label={provider.name}
-                          description={`${provider.models.length} 个模型`}
-                          selected={isSelectedProvider}
-                        />
-                        <MenuSubContent className="max-h-[320px] min-w-[240px] overflow-y-auto">
-                          {provider.models.map((model) => {
-                            const selected =
-                              selectedModel?.provider_id === provider.id &&
-                              selectedModel?.model_id === model.id
-                            return (
-                              <MenuItem
-                                key={model.id}
-                                label={model.name || model.id}
-                                description={model.name !== model.id ? model.id : undefined}
-                                selected={selected}
-                                onSelect={() =>
-                                  selectModel({
-                                    provider_id: provider.id,
-                                    model_id: model.id
-                                  })
-                                }
-                              />
-                            )
-                          })}
-                        </MenuSubContent>
-                      </MenuSub>
-                    )
-                  })}
-                </>
-              )}
-
-              <MenuSeparator />
-              <MenuItem
-                icon={<Settings2 className="h-4 w-4" strokeWidth={1.65} />}
-                label="管理模型与供应商..."
-                muted
-                onSelect={() => openSettings('models')}
-              />
-            </MenuContent>
-          </DropdownMenu.Root>
+          <ModelSelector />
 
           {/* Running controls: Steer + Stop OR Idle Send button */}
           {isRunning ? (

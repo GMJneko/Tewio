@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef } from 'react'
+import type { ComponentProps } from 'react'
 import { Popover as RadixPopover } from 'radix-ui'
 import { cn } from '../cn'
 import { preventPointerCloseAutoFocus } from '../focus'
@@ -18,7 +18,7 @@ export function PopoverContent({
   collisionPadding = 8,
   onCloseAutoFocus,
   ...props
-}: ComponentPropsWithoutRef<typeof RadixPopover.Content>): React.JSX.Element {
+}: ComponentProps<typeof RadixPopover.Content>): React.JSX.Element {
   return (
     <RadixPopover.Portal>
       <RadixPopover.Content

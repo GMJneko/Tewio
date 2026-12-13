@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { applyTranscriptEvent } from '@tewio/protocol'
+import { resolveActiveModel } from '@renderer/sdk/model-selection'
 import { RuntimeApiError } from '@renderer/sdk/runtime-client'
 import type { ProjectedTurnItem } from '@renderer/sdk/event-projection'
 import type {
@@ -473,12 +474,24 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       syncBackgroundPolling()
 
       const draft = get().drafts[sessionId]
+      const rt = useRuntimeStore.getState()
+      const resolvedModel = resolveActiveModel(
+        rt.providers,
+        wb.selectedModel,
+        rt.settings?.default_model
+      )
+      const effectiveThinkingLevel = resolvedModel
+        ? wb.selectedThinkingLevel !== null &&
+          resolvedModel.model.variants.includes(wb.selectedThinkingLevel)
+          ? wb.selectedThinkingLevel
+          : null
+        : wb.selectedThinkingLevel
       try {
         await client.startSession(sessionId, {
           prompt: trimmed,
           workspace_dir: workspaceDir,
-          model: wb.selectedModel,
-          thinking_level: wb.selectedThinkingLevel
+          model: resolvedModel?.ref ?? wb.selectedModel,
+          thinking_level: effectiveThinkingLevel
         })
         clearSent(sessionId, draft)
         wb.registerWorkspaces([workspaceDir])
