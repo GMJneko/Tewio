@@ -122,7 +122,10 @@ This is a summary. The full text is in `.agents/rules/rules.md`, which is author
 - Fix root causes. Refactors, multi-module edits and interface changes needed to fix a root cause are in scope. If the user's design looks wrong, raise it and propose an alternative before implementing.
 - Validate external input at system boundaries. Keep local services bound to localhost. Never use `eval`, string-built shell commands or string-built SQL. Keep secrets in env vars or gitignored files.
 - Follow existing conventions, and do not add parallel tooling. Do not leave commented-out code.
-- **Comments:** Explain non-obvious decisions, constraints, invariants and edge cases. Do not restate the code.
+- **Comments:** Lead doc comments with purpose and behavior. Design rationale and caveats supplement that description, never replace it.
+  - **Classes and modules:** Describe their responsibility, what they manage and how callers use them.
+  - **Methods and functions:** Describe the operation, its return value, and any relevant side effects or error conditions.
+  - **Inline comments:** Explain why non-obvious decisions, constraints, invariants or edge cases require special handling. Do not narrate the code line by line.
   - For bug fixes, explain the root cause when it is not apparent from the code.
   - Add doc comments when the contract of a public API or exported declaration is not clear from its name and signature.
   - Match the language and style of nearby comments. Update or remove stale comments as part of the change.
