@@ -1,6 +1,7 @@
 import { TERMINAL_EVENT_TYPES } from '@tewio/protocol'
 import { SseFrameParser } from './sse-parser'
 import type {
+  CommandInfo,
   CustomProviderInput,
   CustomProviderModel,
   DiscoveredModel,
@@ -159,6 +160,17 @@ export class RuntimeClient {
 
   public removePlugin(id: string): Promise<void> {
     return this.request('DELETE', `/plugins/${encodeURIComponent(id)}`)
+  }
+
+  /** 获取 Slash 命令列表。指定运行中的会话时，按会话查询并忽略工作区参数。 */
+  public listCommands(
+    workspaceDir: string | null,
+    runningSessionId: string | null
+  ): Promise<CommandInfo[]> {
+    const params = new URLSearchParams()
+    if (runningSessionId) params.set('session_id', runningSessionId)
+    else if (workspaceDir) params.set('workspace_dir', workspaceDir)
+    return this.request('GET', params.size ? `/commands?${params}` : '/commands')
   }
 
   public listSkills(workspaceDir?: string | null): Promise<SkillInfo[]> {

@@ -29,19 +29,33 @@ services/agent-runtime/src/extensions/
 
 ## 2. 底层工作原理
 
-每次运行启动时，`SessionService` 调用 `PiHost.createSessionForRun()` 获取 `PiSession`。`PiHost` 在创建原生 `AgentSession` 时注入三类扩展：
+每次运行启动时，`SessionService` 调用 `PiHost.createSessionForRun()` 获取 `PiSession`。`PiHost` 在创建原生 `AgentSession` 时注入以下资源：
 
 1. **自定义工具（`customTools`）**：由 `createSessionBuiltinTools(interactionGate, sessionId)` 返回，默认包含内置 HITL 工具 `ask_user_question` 及 `BUILTIN_TOOLS`。
 2. **生命周期扩展（`extensionFactories`）**：由 `createBuiltinExtensions()` 返回，直接传入 Pi `DefaultResourceLoader({ extensionFactories })`，可挂载 `tool_call`、`tool_result`、`context` 等 Pi 生命周期钩子。
 3. **技能（`skills`）**：`SkillService.discover()` 按 `workspace (.agents/skills)` > `global (~/.tewio/skills)` > `configured` > `package` > `builtin (BUILTIN_SKILL_NAMES)` 优先级扫描去重，通过 `DefaultResourceLoader({ skillsOverride })` 注入会话。
+4. **提示词模板**：通过 `additionalPromptTemplatePaths` 依次加载工作区 `.pi/prompts/`、本地 `~/.tewio/prompts/` 和启用的插件模板。同名模板优先使用前面的来源。
+
+### 添加斜杠命令
+
+需要参数替换时，创建 Markdown 模板即可。例如在工作区保存 `.pi/prompts/explain.md`，输入 `/explain "src/main.ts"` 时，Pi 会把 `$1` 替换为第一个参数。
+
+```markdown
+---
+description: 解释文件的职责
+---
+请解释 $1 的职责和主要调用方。
+```
+
+需要执行逻辑时，在 ExtensionFactory 内使用 `pi.registerCommand(name, { description, handler })`。输入框联想会加载已启用的工厂以读取注册表，请把有副作用的操作放到 handler 或会话钩子里。技能可通过 `/skill:名称` 调用。Tewio 保留 `/compact` 用于手动压缩会话。
 
 ### 安装用户插件（仅本地）
 
 在桌面端「插件 → 添加插件」中粘贴 [Pi 市场](https://pi.dev/packages) 的 `pi install npm:包名`、`npm:包名`、裸包名或 `@scope/包名@1.2.3`。本机需有可执行的 npm。也可选择默认导出扩展工厂的 `.ts` / `.js` 文件或 Pi 包目录，本地依赖需事先安装。不会执行粘贴的命令文本。
 
-安装过程和扩展都可执行本机代码，只添加可信来源。插件不是沙箱，Pi 终端专属 UI 不会映射到桌面。不自动导入主题或提示模板。管理接口的写入操作必须启用 Bearer 鉴权，桌面托管的 Runtime 已自动配置。
+安装过程和扩展都可执行本机代码，只添加可信来源。插件不是沙箱，Pi 终端专属 UI 不会映射到桌面。不自动导入主题。管理接口的写入操作必须启用 Bearer 鉴权，桌面托管的 Runtime 已自动配置。
 
-Pi `DefaultPackageManager` 将 npm 包安装到 Tewio 数据目录下的 `npm/`，本地来源仅引用原路径。`plugins.json` 记录来源和停用的相对资源标识。按包安装、移除，包内扩展与技能可分别启停。`noExtensions: true` 禁止默认扫描加载，只把选中的本地扩展入口传给 `additionalExtensionPaths`。变更从下一轮生效。
+Pi `DefaultPackageManager` 将 npm 包安装到 Tewio 数据目录下的 `npm/`，本地来源仅引用原路径。`plugins.json` 记录来源和停用的相对资源标识。按包安装、移除，包内扩展、技能和提示词模板可分别启停。`noExtensions: true` 禁止默认扫描加载，只把选中的本地扩展入口传给 `additionalExtensionPaths`。变更从下一轮生效。
 
 ### 内置 Skill 打包与路径定位
 

@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
+import { ComposerInput } from './ComposerInput'
 import { ModelSelector } from './ModelSelector'
 
 interface ComposerCardProps {
@@ -16,9 +16,7 @@ export function ComposerCard({
   placeholder,
   className
 }: ComposerCardProps): React.JSX.Element {
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const text = useSessionStore((state) => state.drafts[state.activeSessionId ?? ''] ?? '')
-  const setText = useSessionStore((state) => state.setDraft)
   const queue = useSessionStore((state) => state.queue)
 
   const connection = useRuntimeStore((s) => s.connection)
@@ -31,19 +29,12 @@ export function ComposerCard({
   const sendSteer = useSessionStore((s) => s.sendSteer)
   const abortActiveTurn = useSessionStore((s) => s.abortActiveTurn)
 
-  useEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`
-  }, [text])
-
   const runtimeReady = connection?.status === 'ready' || connection?.status === 'attached'
   const canSubmit = runtimeReady && !submitting
 
   const effectivePlaceholder =
     placeholder ??
-    (isRunning ? '执行中：Enter 排队，⌘/Ctrl+Enter 插话' : '描述任务，输入 / 调用技能')
+    (isRunning ? '执行中：Enter 排队，⌘/Ctrl+Enter 插话' : '描述任务，输入 / 使用命令和技能')
 
   const handleSend = async (mode: 'normal' | 'steer' = 'normal'): Promise<void> => {
     const trimmed = text.trim()
@@ -57,19 +48,6 @@ export function ComposerCard({
       return
     }
     await submitPrompt(trimmed)
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (e.nativeEvent.isComposing) return
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault()
-      void handleSend(isRunning ? 'steer' : 'normal')
-      return
-    }
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      void handleSend('normal')
-    }
   }
 
   return (
@@ -96,18 +74,11 @@ export function ComposerCard({
           ))}
         </ul>
       )}
-      <div className="px-4 pb-1.5 pt-3.5">
-        <textarea
-          ref={textareaRef}
-          rows={1}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={!runtimeReady || submitting}
-          placeholder={runtimeReady ? effectivePlaceholder : '正在连接本地 Agent Runtime...'}
-          className="max-h-[180px] min-h-[42px] w-full resize-none bg-transparent text-body text-black [-webkit-font-smoothing:auto] placeholder:text-fg-muted focus:outline-none disabled:opacity-60"
-        />
-      </div>
+      <ComposerInput
+        disabled={!canSubmit}
+        placeholder={runtimeReady ? effectivePlaceholder : '正在连接本地 Agent Runtime...'}
+        onSend={(mode) => void handleSend(mode)}
+      />
 
       {/* Bottom control bar inside floating composer */}
       <div className="concentric-inset-3 flex items-center justify-end gap-2 px-3 pb-3 pt-1">

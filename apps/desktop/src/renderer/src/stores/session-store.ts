@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { applyTranscriptEvent } from '@tewio/protocol'
 import { resolveActiveModel } from '@renderer/sdk/model-selection'
-import { RuntimeApiError } from '@renderer/sdk/runtime-client'
+import { RuntimeApiError, type RuntimeClient } from '@renderer/sdk/runtime-client'
 import type { ProjectedTurnItem } from '@renderer/sdk/event-projection'
 import type {
   InteractionCancelRequest,
@@ -19,6 +19,13 @@ import { useWorkbenchStore } from './workbench-store'
 const BACKGROUND_POLL_INTERVAL_MS = 2000
 
 type FrameHandle = number | ReturnType<typeof setTimeout>
+
+interface SessionReader {
+  client: RuntimeClient
+  current: () => boolean
+  fail: (error: unknown) => void
+  watch: (runId: string, seq: number) => void
+}
 
 interface SessionStoreState {
   sessions: SessionSummary[]
@@ -288,7 +295,11 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     }
   }
 
-  const syncSession = async (sessionId: string, epoch: number): Promise<void> => {
+  /**
+   * 为当前视图创建 SessionReader，用于读取会话快照和订阅 SSE。创建时会取消上一次订阅。
+   * Runtime 尚未连接或视图已切换时返回 undefined。
+   */
+  const sessionReader = (sessionId: string, epoch: number): SessionReader | undefined => {
     const client = useRuntimeStore.getState().client
     if (!client || !isCurrentView(epoch, sessionId)) return
     cancelActiveStream()
@@ -304,27 +315,8 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       })
       void fetchSessions(false)
     }
-    try {
-      const beforeRename = renameSeq
-      const snapshot = await client.snapshot(sessionId)
+    const watch = (runId: string, seq: number): void => {
       if (!current()) return
-      const { session, runId, seq, messages, queue, pendingInteractions, returned } = snapshot
-      restore(sessionId, returned)
-      set((state) => ({
-        messages,
-        queue,
-        pendingInteractions,
-        notice: null,
-        loadingSession: false,
-        isStreaming: !!runId,
-        // 重命名期间返回的旧快照仍可恢复消息和游标，但不能回写旧标题。
-        sessions:
-          beforeRename !== renameSeq && state.sessions.some((item) => item.session_id === sessionId)
-            ? state.sessions
-            : upsertSessionSummary(state.sessions, session)
-      }))
-      syncBackgroundPolling()
-      if (!runId) return
       void client.streamSessionEvents(sessionId, {
         runId,
         afterSeq: seq,
@@ -347,6 +339,35 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           void fetchSessions(false)
         }
       })
+    }
+    return { client, current, fail, watch }
+  }
+
+  const syncSession = async (sessionId: string, epoch: number): Promise<void> => {
+    const reader = sessionReader(sessionId, epoch)
+    if (!reader) return
+    const { client, current, fail, watch } = reader
+    try {
+      const beforeRename = renameSeq
+      const snapshot = await client.snapshot(sessionId)
+      if (!current()) return
+      const { session, runId, seq, messages, queue, pendingInteractions, returned } = snapshot
+      restore(sessionId, returned)
+      set((state) => ({
+        messages,
+        queue,
+        pendingInteractions,
+        notice: null,
+        loadingSession: false,
+        isStreaming: !!runId,
+        // 重命名期间返回的旧快照仍可恢复消息和游标，但不能回写旧标题。
+        sessions:
+          beforeRename !== renameSeq && state.sessions.some((item) => item.session_id === sessionId)
+            ? state.sessions
+            : upsertSessionSummary(state.sessions, session)
+      }))
+      syncBackgroundPolling()
+      if (runId) watch(runId, seq)
     } catch (error) {
       fail(error)
     }
@@ -524,7 +545,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           : null
         : wb.selectedThinkingLevel
       try {
-        await client.startSession(sessionId, {
+        const { runId } = await client.startSession(sessionId, {
           prompt: trimmed,
           workspace_dir: workspaceDir,
           model: resolvedModel?.ref ?? wb.selectedModel,
@@ -536,15 +557,27 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId)
         }))
         if (isCurrentView(epoch, sessionId)) {
-          await syncSession(sessionId, epoch)
+          // Slash 命令可能在首次快照前就已结束，从本轮开头重放 SSE 才能收到失败事件。
+          set({ isStreaming: true })
+          sessionReader(sessionId, epoch)?.watch(runId, 0)
         }
         void fetchSessions(false)
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
-        set((s) => ({
-          submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId),
-          ...(isCurrentView(epoch, sessionId) ? { error: message } : {})
-        }))
+        set((s) => {
+          const submittingSessionIds = omitSessionFlag(s.submittingSessionIds, sessionId)
+          if (!isCurrentView(epoch, sessionId)) return { submittingSessionIds }
+          if (!isNewSession) return { submittingSessionIds, error: message }
+          const drafts: Record<string, string> = { ...s.drafts, '': s.drafts[sessionId] }
+          delete drafts[sessionId]
+          return {
+            submittingSessionIds,
+            error: message,
+            activeSessionId: null,
+            activeWorkspaceDir: null,
+            drafts
+          }
+        })
         syncBackgroundPolling()
       }
     },

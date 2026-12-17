@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { listPiCommands } from './pi-commands.ts'
 import { PiSession } from './pi-session.ts'
 import { decodeSessionEntries } from './pi-message-mapper.ts'
 import type { InteractionGate } from './interaction-gate.ts'
@@ -7,6 +9,8 @@ import {
     createAgentSessionFromServices,
     createAgentSessionRuntime,
     DefaultResourceLoader,
+    ExtensionRunner,
+    ModelRegistry,
     SessionManager,
     SettingsManager,
     type ExtensionFactory,
@@ -19,10 +23,17 @@ import { InvalidInputError } from '../shared/errors.ts'
 
 export interface PiHostOptions {
     agentDir: string
+    promptsDir: string | null
     extensions?: readonly ExtensionFactory[]
 }
 
-export interface CreateSessionRunOptions {
+interface PiResources {
+    skills: LoadSkillsResult
+    extensionPaths: string[]
+    promptPaths: string[]
+}
+
+export interface CreateSessionRunOptions extends PiResources {
     sessionId: string
     workspaceDir: string
     gate: InteractionGate
@@ -31,11 +42,9 @@ export interface CreateSessionRunOptions {
     modelRef: { providerId: string; modelId: string } | null
     endpoint: ModelEndpointInput | null
     thinkingLevel: ThinkingLevel | null
-    skills: LoadSkillsResult
-    extensionPaths: string[]
 }
 
-/** Pi 宿主：创建会话运行时，并发布准备完成的模型目录。 */
+/** 管理 Pi 模型目录，为 SessionService 提供 Slash 命令查询和会话创建能力。 */
 export class PiHost {
     private models!: PiModels
     private native?: Awaited<ReturnType<typeof PiModels.nativeCatalog>>
@@ -61,36 +70,70 @@ export class PiHost {
         await this.models.close()
     }
 
-    public async createSessionForRun(options: CreateSessionRunOptions): Promise<PiSession> {
-        const { modelRuntime, model } = await this.models.resolveSessionModel(
-            options.modelRef,
-            options.endpoint
+    /**
+     * 返回指定工作区的 Slash 命令列表。查询时会执行已启用的 ExtensionFactory 来注册命令，
+     * 但不会启动会话，也不需要模型凭据。
+     */
+    async listCommands(workspaceDir: string | null, resources: PiResources) {
+        const { resourceLoader } = await this.loadResources(workspaceDir, resources)
+        const { extensions, runtime } = resourceLoader.getExtensions()
+        const cwd = workspaceDir ?? this.options.agentDir
+        const runner = new ExtensionRunner(
+            extensions,
+            runtime,
+            cwd,
+            SessionManager.inMemory(cwd),
+            new ModelRegistry(this.native!)
         )
+        return listPiCommands(runner, resourceLoader)
+    }
 
+    /**
+     * 加载 Extension、Skill 和 Prompt Template，返回 Pi 的 SettingsManager 和 ResourceLoader。
+     * Extension 加载失败时抛出 InvalidInputError。
+     */
+    private async loadResources(workspaceDir: string | null, options: PiResources) {
         const settingsManager = SettingsManager.inMemory({
             compaction: { enabled: true },
             retry: { enabled: true, maxRetries: 2, baseDelayMs: 500 }
         })
 
         const resourceLoader = new DefaultResourceLoader({
-            cwd: options.workspaceDir,
+            cwd: workspaceDir ?? this.options.agentDir,
             agentDir: this.options.agentDir,
             settingsManager,
-            // 关闭自动发现，避免工作区代码随会话启动执行。Pi 仍会加载显式指定的 Plugin 入口和内置 ExtensionFactory。
+            // 禁止自动发现 Extension，避免查询命令或启动会话时执行工作区中的未授权代码。
             noExtensions: true,
             additionalExtensionPaths: options.extensionPaths,
             noSkills: true,
+            // 显式指定 Prompt Template 的搜索顺序，优先使用工作区模板，云端跳过用户目录。
             noPromptTemplates: true,
+            additionalPromptTemplatePaths: [
+                ...(workspaceDir ? [join(workspaceDir, '.pi', 'prompts')] : []),
+                ...(this.options.promptsDir ? [this.options.promptsDir] : []),
+                ...options.promptPaths
+            ],
             noThemes: true,
             extensionFactories: [...createBuiltinExtensions(), ...(this.options.extensions ?? [])],
             skillsOverride: () => options.skills
         })
         await resourceLoader.reload()
-        const { errors, extensions } = resourceLoader.getExtensions()
+        const { errors } = resourceLoader.getExtensions()
         if (errors.length) {
             const details = errors.map(({ path, error }) => `${path}: ${error}`).join('; ')
             throw new InvalidInputError(`插件加载失败：${details}`, 'plugin_load_failed')
         }
+        return { settingsManager, resourceLoader }
+    }
+
+    public async createSessionForRun(options: CreateSessionRunOptions): Promise<PiSession> {
+        const { modelRuntime, model } = await this.models.resolveSessionModel(
+            options.modelRef,
+            options.endpoint
+        )
+
+        const { settingsManager, resourceLoader } = await this.loadResources(options.workspaceDir, options)
+        const { extensions } = resourceLoader.getExtensions()
         // 续聊时 Pi 会恢复历史中的工具移除记录，需要显式加回本轮启用且默认可见的 Plugin 工具。
         const toolModifiers = extensions
             .filter(extension => options.extensionPaths.includes(extension.path))

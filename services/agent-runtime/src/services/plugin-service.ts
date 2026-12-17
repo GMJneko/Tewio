@@ -27,7 +27,7 @@ function identify(source: string) {
 }
 
 /**
- * 管理用户在本机安装的 Pi Plugin，负责添加、移除以及包内 Extension 和 Skill 的启停。
+ * 管理本地 Pi Plugin 的安装和移除，支持单独启停包内的 Extension、Skill 和 Prompt Template。
  * 为 PluginsPage 提供完整目录，为 SkillService 和 SessionService 提供已启用的资源路径。
  */
 export class PluginService {
@@ -64,20 +64,22 @@ export class PluginService {
         })
     }
 
-    /** 按安装顺序汇总已启用的 Plugin 入口和 Skill 文件路径。任一 Plugin 解析失败时抛出异常。 */
+    /** 按 Plugin 安装顺序返回已启用的 Extension、Skill 和 Prompt Template 路径。任一 Plugin 解析失败时抛错。 */
     enabledResources(): Promise<PluginResources> {
         return this.lock.run(async () => {
             const extensions: string[] = []
             const skills: string[] = []
+            const prompts: string[] = []
             for (const { source, disabled } of this.store.load()) {
                 const plugin = await this.packages.inspect(identify(source), disabled)
                 for (const item of plugin.resources) {
                     if (!item.enabled) continue
                     if (item.kind === 'extension') extensions.push(item.path)
-                    else skills.push(item.path)
+                    else if (item.kind === 'skill') skills.push(item.path)
+                    else prompts.push(item.path)
                 }
             }
-            return { extensions, skills }
+            return { extensions, skills, prompts }
         })
     }
 

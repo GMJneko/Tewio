@@ -354,11 +354,16 @@ upsertCustomProvider: (id, input) =>
 | `streamSession` | `GET /sessions/{id}/stream`（SSE） |
 | `getSettings` / `updateSettings` | `GET/PUT /settings` |
 | `listProviders` / `connectProvider` / `upsertCustomProvider` / … | `/providers/*` |
+| `listCommands` | `GET /commands?workspace_dir=…`，运行中改用 `session_id`，读取 Pi 当前轮次的命令 |
 | `listSkills` | `GET /skills?workspace_dir=…`，合并去重后的可用技能 |
 | `listPlugins` / `installPlugin` | `GET / POST /plugins`，仅本地 |
 | `updatePlugin` / `removePlugin` | `PUT / DELETE /plugins/:id`，仅本地 |
 
+Composer 仅在光标位于开头的 `/命令名` 内时查询。方向键选择，Tab 或点击补全，Esc 关闭。Enter 补全未输入完整的命令，完整命令沿用普通消息的发送快捷键。参数展开和执行由运行时负责。
+
 ### 7.2 SSE
+
+当前视图启动一轮后，使用 `startSession` 返回的 `runId` 从序号 0 订阅，确保立即结束的命令也能展示失败原因。打开历史会话、重新同步和执行结束时读取快照，有活动轮次时从快照游标继续。
 
 浏览器原生 `EventSource` 不支持自定义 Header，因此统一使用 `fetch + ReadableStream + SseFrameParser`：
 

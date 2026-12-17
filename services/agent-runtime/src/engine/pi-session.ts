@@ -14,6 +14,7 @@ import {
 import { SerialLock } from '../shared/async.ts'
 import { StateConflictError } from '../shared/errors.ts'
 import type { StoredSessionEntry, SessionStore } from '../storage/session-store.ts'
+import { compactRequest, listPiCommands } from './pi-commands.ts'
 import { PiEventMapper } from './pi-event-mapper.ts'
 import {
     type DecodedHistory,
@@ -139,6 +140,12 @@ export class PiSession {
             })
     }
 
+    /** 返回本轮可用的 Slash 命令列表。Pi 手动压缩会中止当前轮次，因此运行中隐藏 /compact。 */
+    get commands() {
+        return listPiCommands(this.agent.extensionRunner, this.agent.resourceLoader)
+            .filter(command => command.source !== 'builtin')
+    }
+
     get queue(): SessionQueue {
         return this.identities
             .slice()
@@ -148,9 +155,24 @@ export class PiSession {
             )
     }
 
+    /**
+     * 向当前轮次提交插话或追加消息，保留已入队消息的原文以便中止时退回。
+     * Extension 命令立即执行。运行已结束、已取消或请求手动压缩时抛出 StateConflictError。
+     */
     enqueue(delivery: QueuedMessage['delivery'], text: string): Promise<void> {
         return this.submissions.run(async () => {
             if (this.finished || this.cancelled) throw new StateConflictError('Run already ended')
+            if (compactRequest(text)) {
+                throw new StateConflictError('请等待当前任务结束后再压缩上下文')
+            }
+            // Pi 的 steer() 和 followUp() 拒绝接收 Extension 命令，须交给 prompt() 立即执行。
+            if (
+                text.startsWith('/') &&
+                this.agent.extensionRunner.getCommand(text.slice(1).split(' ', 1)[0])
+            ) {
+                await this.agent.prompt(text)
+                return
+            }
             const result = delivery === 'steer'
                 ? await this.agent.steer(text)
                 : await this.agent.followUp(text)
@@ -231,22 +253,33 @@ export class PiSession {
         this.emit(event)
     }
 
+    /**
+     * 执行 Prompt 或手动压缩，向调用方推送本轮事件。完成时返回 idle，用户中止时返回 aborted。
+     * 执行或持久化失败时抛错。
+     */
     async run(prompt: string, emit: (event: AgentEvent) => void): Promise<'idle' | 'aborted'> {
         this.emit = emit
         this.unsubscribe = this.agent.subscribe(this.onEvent)
         try {
-            await this.agent.prompt(prompt, {
-                preflightResult: (state) => {
-                    if (state !== 'started' || !this.cancelled) return
-                    // Pi 启动时会重置取消标记。在首条消息追加前记录边界，并在 agent_start 前再次中止。
-                    this.discardedStart = {
-                        count: this.manager.getEntryCount(),
-                        leaf: this.manager.getLeafId()
+            const compact = compactRequest(prompt)
+            if (compact) {
+                await this.agent.compact(compact.instructions)
+            } else {
+                await this.agent.prompt(prompt, {
+                    preflightResult: (state) => {
+                        if (state !== 'started' || !this.cancelled) return
+                        // Pi 启动时会重置取消标记。在首条消息追加前记录边界，并在 agent_start 前再次中止。
+                        this.discardedStart = {
+                            count: this.manager.getEntryCount(),
+                            leaf: this.manager.getLeafId()
+                        }
+                        // abort() 等待本轮空闲，不能在本轮启动回调里等待它完成。
+                        void this.agent.abort().catch(() => undefined)
                     }
-                    // abort() 等待本轮空闲，不能在本轮启动回调里等待它完成。
-                    void this.agent.abort().catch(() => undefined)
-                }
-            })
+                })
+                // Extension 命令可自行触发模型轮次，命令返回后仍需等待 Pi 空闲。
+                await this.agent.waitForIdle()
+            }
         } catch (error) {
             if (!this.cancelled) {
                 throw error

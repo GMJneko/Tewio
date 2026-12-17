@@ -19,7 +19,8 @@ const metadata = z.object({
     pi: z
         .object({
             extensions: z.array(z.string()).optional(),
-            skills: z.array(z.string()).optional()
+            skills: z.array(z.string()).optional(),
+            prompts: z.array(z.string()).optional()
         })
         .optional()
 })
@@ -40,14 +41,15 @@ export function pluginSource({ kind, source }: PluginInstall) {
 
 export type PluginSource = ReturnType<typeof pluginSource>
 
-/** 单次 Skill 查询或会话启动使用的 Plugin 资源快照。 */
+/** 记录已启用的 Plugin 资源路径，供 Skill 查询、Slash 命令查询和会话启动使用。 */
 export interface PluginResources {
     extensions: string[]
     skills: string[]
+    prompts: string[]
 }
 
 /**
- * 通过 Pi SDK 安装和卸载 npm 包，并从 npm 包、本地目录或单文件中发现 Extension 和 Skill。
+ * 通过 Pi SDK 安装和卸载 npm 包，并从 npm 包、本地目录或单文件中发现 Extension、Skill 和 Prompt Template。
  * npm 包安装在 Tewio 的数据目录下，使用内存设置与 Pi CLI 的包配置隔离。
  */
 export class PiPackages {
@@ -102,7 +104,7 @@ export class PiPackages {
     }
 
     /**
-     * 读取单个 Plugin 的元数据，列出 Extension 入口和 Skill 文件，并按停用列表标记各项的启用状态。
+     * 返回单个 Plugin 的元数据及其 Extension、Skill 和 Prompt Template 清单，标明各项的启用状态。
      * 只检查磁盘上的资源，不执行 ExtensionFactory。清单无效或找不到可用资源时抛出异常。
      */
     async inspect(location: PluginSource, disabled: readonly string[]) {
@@ -129,7 +131,11 @@ export class PiPackages {
                 )
             }
             // Pi 会略过不存在的显式入口；不能把部分缺失的包报告为完整安装。
-            for (const entry of [...(info.pi?.extensions ?? []), ...(info.pi?.skills ?? [])]) {
+            for (const entry of [
+                ...(info.pi?.extensions ?? []),
+                ...(info.pi?.skills ?? []),
+                ...(info.pi?.prompts ?? [])
+            ]) {
                 if (/^[!+-]|[?*]/.test(entry)) continue
                 const file = resolve(root, entry)
                 if (!existsSync(file)) throw new InvalidInputError(`找不到插件资源：${file}`)
@@ -137,7 +143,7 @@ export class PiPackages {
         }
         const resolved = await this.manager.resolveExtensionSources([path])
         const resources: (InstalledPlugin['resources'][number] & { path: string })[] = []
-        const add = (kind: 'extension' | 'skill', file: string, label: string) => {
+        const add = (kind: InstalledPlugin['resources'][number]['kind'], file: string, label: string) => {
             // 显示名可能重复或变更，停用配置按资源类型和包内相对路径匹配。
             const id = `${kind}:${relative(root, file).split(sep).join('/')}`
             resources.push({ id, kind, name: label, enabled: !disabled.includes(id), path: file })
@@ -168,7 +174,10 @@ export class PiPackages {
             }
             for (const skill of result.skills) add('skill', skill.filePath, skill.name)
         }
-        if (!resources.length) throw new InvalidInputError(`${path} 未发现 Pi 扩展或技能`)
+        for (const { path } of resolved.prompts) {
+            add('prompt', path, basename(path, '.md'))
+        }
+        if (!resources.length) throw new InvalidInputError(`${path} 未发现 Pi 扩展、技能或提示词模板`)
         return {
             kind,
             source,

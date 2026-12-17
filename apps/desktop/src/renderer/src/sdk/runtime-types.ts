@@ -3,6 +3,7 @@ export type {
   ApiProtocol,
   AskUserQuestionItem,
   AskUserQuestionOption,
+  CommandInfo,
   ConnectProviderRequest,
   CustomProviderInput,
   CustomProviderModel,

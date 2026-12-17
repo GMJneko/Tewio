@@ -194,6 +194,50 @@ describe('useSessionStore async races, session switching, and live stream sync',
     vi.restoreAllMocks()
   })
 
+  it('restores the welcome draft when the runtime rejects a new command', async () => {
+    useWorkbenchStore.getState().setSelectedWorkspace('/workspace/test')
+    useSessionStore.getState().setDraft('/compact ')
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ error: { message: 'No history' } }, 400))
+    await useSessionStore.getState().submitPrompt('/compact')
+    const { activeSessionId, drafts, error } = useSessionStore.getState()
+    expect(activeSessionId).toBeNull()
+    expect(drafts).toEqual({ '': '/compact ' })
+    expect(error).toBe('No history')
+  })
+
+  it('surfaces a command failure even if the run has ended before the first snapshot', async () => {
+    const session = makeSummary('quick', { status: 'failed' })
+    useSessionStore.setState({
+      activeSessionId: 'quick',
+      activeWorkspaceDir: session.workspace_dir
+    })
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/start'))
+        return jsonResponse({ session_id: 'quick', runId: 'run', status: 'running' }, 202)
+      if (url.endsWith('/snapshot')) return jsonResponse(snapshot(session))
+      if (url.includes('/stream?run_id=run')) {
+        const channel = createSseChannel()
+        channel.push(
+          makeEvent(1, {
+            type: 'session.execution.failed',
+            created: BASE_MS,
+            data: { sessionId: 'quick', error: { message: 'Too short' } }
+          })
+        )
+        channel.close()
+        return channel.response
+      }
+      return jsonResponse([session])
+    })
+    await useSessionStore.getState().submitPrompt('/compact')
+    await flushMicrotasks()
+    expect(useSessionStore.getState().error).toBe('Too short')
+    expect(useSessionStore.getState().isStreaming).toBe(false)
+  })
+
   it('switching to session B while session A submitPrompt is in-flight must not hijack B stream, workspace, or error', async () => {
     const promptADeferred = createDeferred<Response>()
     const streamCalls: string[] = []

@@ -134,7 +134,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
                 </div>
               )}
               <Dialog.Description className="rounded-panel bg-subtle p-3 leading-relaxed text-fg-secondary">
-                仅安装可信来源。安装和运行插件可在本机执行代码，访问文件与会话数据。所有扩展和技能默认启用，Pi
+                仅安装可信来源。安装和运行插件可在本机执行代码，访问文件与会话数据。扩展、技能和提示词模板默认启用，Pi
                 终端专属界面不受支持。
               </Dialog.Description>
               {error && (

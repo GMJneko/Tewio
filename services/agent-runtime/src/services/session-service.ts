@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { compactRequest } from '../engine/pi-commands.ts'
 import type { PiSession } from '../engine/pi-session.ts'
 import { decodeSessionEntries, projectSessionEntriesToMessages } from '../engine/pi-message-mapper.ts'
 import type {
@@ -78,7 +79,7 @@ function assertValidSessionId(raw: string): string {
 }
 
 /**
- * 会话用例：会话查询/删除、启动运行、SSE 订阅、运行中控制（steer / follow-up / abort）与统一 HITL 交互回复。
+ * 管理会话与运行状态，提供会话和 Slash 命令查询、运行控制、SSE 订阅及 HITL 交互回复。
  * 会话元数据与 Pi 会话树统一由 `SessionStore`（SQLite）持久化；本服务维护运行中 `PiSession` 与实时流扇出。
  */
 export class SessionService {
@@ -240,6 +241,27 @@ export class SessionService {
         }
     }
 
+    /**
+     * 返回工作区可用的 Slash 命令列表。未指定工作区时，跳过工作区资源。
+     * 传入 sessionId 时，直接读取该会话当前轮次的命令。会话不存在或未运行时抛错。
+     */
+    async listCommands(workspace?: string, sessionId?: string) {
+        if (sessionId) {
+            const active = await this.requireActiveSession(sessionId)
+            return active.agentSession!.commands
+        }
+        const workspaceDir = workspace?.trim() ? resolve(workspace.trim()) : null
+        const configured = this.mode === 'local' ? this.settings.read().skills : []
+        return this.host.listCommands(workspaceDir, await this.resources(workspaceDir, configured))
+    }
+
+    /** 返回 Slash 命令查询和会话启动共用的 Skill 加载结果、Extension 入口和 Prompt Template 路径。 */
+    private async resources(workspaceDir: string | null, configuredSkills: string[]) {
+        const { extensions, skills: packageSkills, prompts } = await this.enabledPlugins()
+        const { result: skills } = this.skills.discover({ workspaceDir, packageSkills, configuredSkills })
+        return { skills, extensionPaths: extensions, promptPaths: prompts }
+    }
+
     public async start(
         sessionIdRaw: string,
         request: ParsedStartSessionRequest
@@ -281,13 +303,9 @@ export class SessionService {
             const title = existing?.title || deriveTitle(request.prompt)
             if (!existing) active.initialTitle = title
 
-            // 同一轮的 Extension 和 Skill 共用一次快照，避免两次读取之间的启停操作只对其中一类生效。
-            const resources = await this.enabledPlugins()
-            const { result: skills } = this.skills.discover({
-                workspaceDir,
-                packageSkills: resources.skills,
-                configuredSkills: config.skills
-            })
+            if (!existing && compactRequest(request.prompt)) {
+                throw new InvalidInputError('新会话没有可压缩的历史消息')
+            }
             createdSession = await this.host.createSessionForRun({
                 sessionId,
                 workspaceDir,
@@ -302,8 +320,7 @@ export class SessionService {
                     : null,
                 endpoint: config.endpoint,
                 thinkingLevel: config.thinkingLevel,
-                extensionPaths: resources.extensions,
-                skills
+                ...(await this.resources(workspaceDir, config.skills))
             })
             this.assertNotShuttingDown()
             await createdSession.initialize(workspaceDir, title, !!existing)

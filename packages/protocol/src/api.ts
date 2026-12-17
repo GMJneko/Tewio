@@ -309,6 +309,14 @@ export const LocalSettingsUpdateSchema = z.object({
 })
 export type LocalSettingsUpdate = z.input<typeof LocalSettingsUpdateSchema>
 
+/** 定义 Slash 命令菜单中的调用名、说明和来源。调用名不含开头的 /。 */
+export const CommandInfoSchema = z.object({
+    name: z.string(),
+    description: z.string().optional(),
+    source: z.enum(['builtin', 'extension', 'prompt', 'skill'])
+})
+export type CommandInfo = z.infer<typeof CommandInfoSchema>
+
 export const SkillInfoSchema = z.object({
     name: z.string(),
     description: z.string(),
@@ -337,7 +345,7 @@ const PluginSummarySchema = z.object({
 })
 
 /**
- * 用户安装的 Plugin 详情，包含来源、版本和包内 Extension 与 Skill 的启停状态。读取失败时由 error 描述原因。
+ * 用户安装的 Plugin 详情，包含来源、版本及各项资源的启停状态。读取失败时由 error 描述原因。
  * enabled 表示用户的启停选择，当前工作区实际可用的 Skill 由 GET /skills 返回。
  */
 export const InstalledPluginSchema = PluginSummarySchema.extend({
@@ -346,7 +354,7 @@ export const InstalledPluginSchema = PluginSummarySchema.extend({
     version: z.string().optional(),
     resources: z.array(z.object({
         id: z.string(),
-        kind: z.enum(['extension', 'skill']),
+        kind: z.enum(['extension', 'skill', 'prompt']),
         name: z.string(),
         enabled: z.boolean()
     })),

@@ -3,6 +3,7 @@ import type { HealthResponse } from '@tewio/protocol'
 import type { RuntimeConfig } from '../config.ts'
 import type { RuntimeServices } from '../services/index.ts'
 import { authMiddleware, corsMiddleware, errorHandler } from './middleware.ts'
+import { commandRoutes } from './routes/commands.ts'
 import { providerRoutes } from './routes/providers.ts'
 import { pluginRoutes } from './routes/plugins.ts'
 import { sessionRoutes } from './routes/sessions.ts'
@@ -38,6 +39,7 @@ export function createHttpApp({ config, services }: HttpAppOptions): Hono {
     app.use('*', authMiddleware(config.authToken))
 
     app.route('/sessions', sessionRoutes(services.sessions, config))
+    app.route('/commands', commandRoutes(services.sessions))
     app.route('/skills', skillRoutes(services.skills))
     if (config.mode === 'local') {
         if (!services.plugins) {

@@ -15,14 +15,15 @@ interface PluginRowProps {
   remove: () => void
 }
 
-/** 展示单个 Plugin 的 Extension 和 Skill，支持逐项启停、整包启停和移除。 */
+/** 展示单个 Plugin 的 Extension、Skill 和 Prompt Template，支持逐项启停、整包启停和移除。 */
 function PluginRow({ plugin, busy, update, remove }: PluginRowProps): React.JSX.Element {
   const { name, version, source, resources, error } = plugin
   // 整包状态由资源推导。单项切换也要提交完整的停用列表，保留其他资源的选择。
   const disabled = resources.filter((item) => !item.enabled).map((item) => item.id)
   const groups = [
     { label: '扩展', items: resources.filter((item) => item.kind === 'extension') },
-    { label: '技能', items: resources.filter((item) => item.kind === 'skill') }
+    { label: '技能', items: resources.filter((item) => item.kind === 'skill') },
+    { label: '提示词模板', items: resources.filter((item) => item.kind === 'prompt') }
   ]
   const status = !disabled.length
     ? '已启用'
@@ -248,7 +249,7 @@ export function PluginsPage(): React.JSX.Element {
                     void change(() => client.updatePlugin(plugin.id, { disabled }))
                   }
                   remove={() => {
-                    if (window.confirm(`确认移除插件「${plugin.name}」及其所有扩展和技能？`)) {
+                    if (window.confirm(`确认移除插件「${plugin.name}」及其全部资源？`)) {
                       void change(() => client.removePlugin(plugin.id))
                     }
                   }}

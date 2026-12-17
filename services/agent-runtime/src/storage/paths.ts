@@ -12,6 +12,8 @@ export interface TewioPaths {
     readonly databaseFile: string
     /** 全局 Skill 目录。 */
     readonly skillsDir: string
+    /** 本地模式下的全局 Prompt Template 目录。 */
+    readonly promptsDir: string
 }
 
 /** 解析 Tewio 数据根目录路径：显式传入时取其绝对路径，否则默认为 `~/.tewio`。 */
@@ -27,6 +29,7 @@ export function tewioPaths(home: string): TewioPaths {
         modelsFile: join(home, 'models.json'),
         authFile: join(home, 'auth.json'),
         databaseFile: join(home, 'tewio.db'),
-        skillsDir: join(home, 'skills')
+        skillsDir: join(home, 'skills'),
+        promptsDir: join(home, 'prompts')
     }
 }

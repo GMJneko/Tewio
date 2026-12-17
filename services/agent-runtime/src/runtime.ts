@@ -45,7 +45,11 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     const sessionStore = new SqliteSessionStore(sqlite)
     const providerConfigStore = new ModelsStore(paths)
 
-    const host = new PiHost({ agentDir: paths.home, extensions: options.extensions })
+    const host = new PiHost({
+        agentDir: paths.home,
+        promptsDir: mode === 'local' ? paths.promptsDir : null,
+        extensions: options.extensions
+    })
     const settings = new SettingsService(mode, new SettingsStore(paths.settingsFile), lock, (ref) =>
         host.providers.some(
             (provider) =>
@@ -54,7 +58,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
                 provider.models.some((model) => model.id === ref.model_id)
         )
     )
-    // 除了不挂载 Plugin Router，云端还要避免在查询 Skill 和启动会话时读取宿主机上的用户 Plugin。
+    // 云端不创建 PluginService，避免查询 Skill 和 Slash 命令或启动会话时加载宿主机的用户 Plugin。
     const plugins: PluginService | null =
         mode === 'local'
             ? new PluginService(
@@ -64,7 +68,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
               )
             : null
     const enabledPlugins = async () =>
-        plugins ? plugins.enabledResources() : { extensions: [], skills: [] }
+        plugins ? plugins.enabledResources() : { extensions: [], skills: [], prompts: [] }
     const skills = new SkillService({
         mode,
         globalSkillsDir: paths.skillsDir,

@@ -43,7 +43,7 @@ services/agent-runtime/
 │   ├── config.ts            # 进程配置：MODE=local|cloud、HOST/PORT、RUNTIME_AUTH_TOKEN、TEWIO_HOME、CORS
 │   ├── runtime.ts           # 组装根 createRuntime()：创建存储、PiHost 与服务并完成接线
 │   ├── http/                # 传输层：CORS、Bearer 鉴权、请求解析、领域错误 → HTTP 状态码；/settings、/providers、/plugins 仅本地模式挂载
-│   ├── services/            # 用例层：会话、供应商、设置、技能、插件，以 RuntimeServices 暴露给 http
+│   ├── services/            # 用例层：会话与命令、供应商、设置、技能、插件，以 RuntimeServices 暴露给 http
 │   ├── clients/             # 外部服务客户端：兼容服务 /models 模型发现
 │   ├── engine/              # Pi 适配层：会话与模型运行时、包管理、事件归一化、HITL 交互门、SSE 缓冲与重放
 │   ├── extensions/          # 进程内扩展：内置 Tool / MCP / Skill / ExtensionFactory（写法见 src/extensions/README.md）
@@ -62,6 +62,7 @@ services/agent-runtime/
 ├── settings.json        # Tewio 专属偏好：default_model、skills（技能路径）
 ├── plugins.json         # 按添加顺序保存的插件来源和停用资源标识
 ├── npm/                 # Pi 包管理器管理的本地 npm 安装根目录
+├── prompts/             # 本地模式的全局 Pi 提示词模板
 └── skills/              # 用户全局 SKILL.md 目录
 ```
 
@@ -87,6 +88,7 @@ services/agent-runtime/
 | `POST /sessions/:sessionId/abort` | 请求中止并取消挂起交互，等待该轮关闭、持久化和终态发布后返回 204 |
 | `POST /sessions/:sessionId/interactions/:interactionId/reply` | 统一 HITL 交互回复（支持 `kind: "question"` 及预留的 `kind: "permission"`） |
 | `POST /sessions/:sessionId/interactions/:interactionId/cancel` | 取消/跳过挂起交互（可选 `reason`） |
+| `GET /commands?workspace_dir=…` | 列出工作区可用的斜杠命令。未选择工作区时只加载非工作区来源。运行中改用 `GET /commands?session_id=…` 获取本轮实际可用命令。 |
 | `GET /skills?workspace_dir=…` | 返回指定工作区所有来源合并、按名称去重的技能；未选工作区时略过工作区来源 |
 | `GET /plugins` | **仅本地**：内置插件与用户包的完整资源清单、启用状态或解析错误 |
 | `POST /plugins` | **仅本地，必须鉴权**：`{kind: 'npm' 或 'local', source}`，安装后默认全部启用，返回 201 和 `{id}` |
@@ -109,7 +111,9 @@ services/agent-runtime/
 - 新会话先用首条输入截取临时标题。首次提交后并行调用当前模型生成标题，独立请求关闭思考，不带工具或历史，不阻塞本轮终态。生成期间会话摘要带 `title_pending: true`，桌面端继续刷新列表。结果只替换 SQLite 中未变更的临时标题，不改变排序或向已关闭的 Pi 会话树追加条目；失败、超时或中止保留原标题，续聊不重试。
 
 - 技能列表与会话注入共用 Pi `loadSkills({ includeDefaults: false, ... })`。Tewio 按工作区、全局、配置路径、已启用的插件包技能（按添加顺序）、内置文件传入来源；请求中的 `skills` 只替换配置路径。Pi 负责递归发现、YAML 解析、去重和诊断。`skillsOverride` 直接传入原生结果。列表按名称排序并返回技能目录和来源；模型使用文件路径，标记 `disable-model-invocation: true` 的技能不进入自动发现提示词，仍可通过 `/skill:name` 展开。
-- 仅本地组装插件服务。每轮开始一次性获取本轮扩展入口与技能路径，管理操作和资源快照串行化。已有运行（含准备中）时拒绝 npm 安装、卸载；启停不改变当前轮。包清单解析和会话启动只解析本地路径，不联网补装。加载失败终止本轮并指出插件入口，异常包仍可在管理页移除。
+- 命令目录使用与会话相同的 Pi ResourceLoader。空闲时加载已启用的 ExtensionFactory 并从 ExtensionRunner 读取注册名，无需配置模型，不创建持久化会话。运行中读取当前实例，沿用本轮设置。提示词模板按工作区 `.pi/prompts/`、本地 `~/.tewio/prompts/`、已启用的插件包顺序加载。Pi 负责解析模板、参数替换及同名扩展调用名的分配。
+- `/compact [摘要要求]` 调用 Pi 的 `AgentSession.compact()`，走现有压缩事件和持久化流程。新会话返回 400，运行中隐藏该命令并拒绝排队（409），避免 Pi 先中止当前轮。Extension 命令由 `prompt()` 立即处理。技能和模板通过 Pi 的 `prompt()`、`steer()` 或 `followUp()` 展开，未匹配的输入保留原文。
+- 仅本地组装插件服务。每轮开始一次性获取本轮扩展入口、技能与模板路径，管理操作和资源快照串行化。已有运行（含准备中）时拒绝 npm 安装、卸载；启停不改变当前轮。包清单解析和会话启动只解析本地路径，不联网补装。加载失败终止本轮并指出插件入口，异常包仍可在管理页移除。
 - `thinking_level` 缺省或为 `null` 时由 Pi 选择新会话默认值或恢复历史等级，并按当前模型能力调整。新会话在创建时传入显式等级；续聊先恢复，再用 `session.setThinkingLevel()` 应用显式选择（包括 `off`），变更沿用原生会话条目持久化。
 - 打开会话时调用 `snapshot`，获得 `session, messages, runId, seq, pendingInteractions, queue, returned`。空闲时 `runId` 为 null。运行中携带 `run_id` 与 `after_seq` 或 `Last-Event-ID` 订阅增量。每轮从 1 编号，最多保留 4000 条，最多缓存 16 条空闲会话流。游标超出范围或运行身份不符返回 HTTP 409 和 `resync_required`。客户端在游标失效、事件跳号或未收到终态就断流时重新获取快照。
 - 消息的 Tewio ID 在生成时确定，与 Pi 原生 entry ID 一起保存。服务端与桌面端共用 `applyTranscriptEvent`，按消息 ID 和内容位置合并增量，工具调用 ID 的作用域是所属助手消息。
