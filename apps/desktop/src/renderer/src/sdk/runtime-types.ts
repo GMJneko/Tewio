@@ -32,6 +32,7 @@ export type {
   PluginSelection,
   ProviderInfo,
   ProviderModelInfo,
+  QueuedMessage,
   QuestionInteractionRequest,
   RenameSessionRequest,
   RuntimeEvent,

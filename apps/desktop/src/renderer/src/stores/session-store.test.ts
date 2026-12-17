@@ -233,7 +233,8 @@ describe('useSessionStore async races, session switching, and live stream sync',
     useSessionStore.setState({ activeSessionId: 'edit', isStreaming: true })
     store.setDraft({ text: '看看这些', images: [png] })
     await store.addAttachments([file])
-    await store.sendFollowUp()
+    await store.queueDraft()
+    expect(request.mock.calls[1][0]).toMatch(/\/queue$/)
     const queued = JSON.parse(request.mock.calls[1][1].body)
     expect(queued.message).toContain(path)
     expect(queued.message).toContain('看看这些')
@@ -440,12 +441,16 @@ describe('useSessionStore async races, session switching, and live stream sync',
   it('resumes partial content after an unexpected EOF and ignores repeated frames', async () => {
     let requests = 0
     const session = makeSummary('resume', { status: 'running' })
+    const item = { id: 'pending', text: 'more', delivery: 'follow_up', state: 'pending' }
     const channels: SseChannel[] = []
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/snapshot')) {
         requests++
-        return jsonResponse(snapshot(session, [makeMessage('reply', 'assistant', 'before')], 7))
+        return jsonResponse({
+          ...snapshot(session, [makeMessage('reply', 'assistant', 'before')], 7),
+          queue: requests === 1 ? [] : [item]
+        })
       }
       if (!url.includes('/stream')) return jsonResponse([session])
       const channel = createSseChannel(init?.signal)
@@ -456,6 +461,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     channels[0].close()
     await flushMicrotasks()
     expect(requests).toBe(2)
+    expect(useSessionStore.getState().queue).toEqual([item])
     const frame = makeEvent(8, {
       created: BASE_MS,
       type: 'session.text.delta',
@@ -463,7 +469,17 @@ describe('useSessionStore async races, session switching, and live stream sync',
     })
     channels[1].push(frame)
     channels[1].push(frame)
+    channels[1].push(
+      makeEvent(9, {
+        created: BASE_MS,
+        type: 'session.queue.updated',
+        data: { sessionId: 'resume', queue: [{ ...item, delivery: 'steer', state: 'queued' }] }
+      })
+    )
     await flushMicrotasks()
+    expect(useSessionStore.getState().queue).toEqual([
+      { ...item, delivery: 'steer', state: 'queued' }
+    ])
     expect(useSessionStore.getState().messages).toMatchObject([
       { content: [{ text: 'before after' }] }
     ])
@@ -510,11 +526,41 @@ describe('useSessionStore async races, session switching, and live stream sync',
       .mockReturnValueOnce(response.promise)
     await useSessionStore.getState().sendSteer()
     expect(useSessionStore.getState().drafts.edit).toEqual({ text: 'original', images: [png] })
-    const sending = useSessionStore.getState().sendFollowUp()
+    const sending = useSessionStore.getState().queueDraft()
     useSessionStore.getState().setDraft({ text: 'next' })
     response.resolve(new Response(null, { status: 204 }))
     await sending
     expect(useSessionStore.getState().drafts.edit).toEqual({ text: 'next', images: [] })
+  })
+
+  it('checks image capacity before withdrawal and restores edits only to the original session', async () => {
+    const original = { id: 'photo', delivery: 'follow_up' as const, text: 'caption' }
+    useSessionStore.setState({
+      activeSessionId: 'edit',
+      isStreaming: true,
+      queue: [{ ...original, state: 'pending', imageCount: 1 }],
+      drafts: { edit: { text: 'existing', images: [png, png, png, png], files: ['file'] } }
+    })
+    const response = createDeferred<Response>()
+    const request = vi.fn().mockReturnValue(response.promise)
+    globalThis.fetch = request
+    const store = useSessionStore.getState()
+    expect(await store.changePending('photo', 'withdraw')).toBe(false)
+    expect(useSessionStore.getState().error).toContain('4 张图片')
+    expect(request).not.toHaveBeenCalled()
+    store.setDraft({ images: [png] })
+    const editing = store.changePending('photo', 'withdraw')
+    expect(await store.changePending('photo', 'delete')).toBe(false)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request.mock.calls[0][0]).toMatch(/\/queue\/photo\/withdraw$/)
+    store.startNewTask()
+    response.resolve(jsonResponse({ ...original, images: [png] }))
+    expect(await editing).toBe(false)
+    expect(useSessionStore.getState().drafts.edit).toEqual({
+      text: 'existing\n\ncaption',
+      images: [png, png],
+      files: ['file']
+    })
   })
 
   it('refreshSessions registers discovered workspaces without hijacking selectedWorkspaceDir', async () => {

@@ -86,7 +86,11 @@ export interface QueuedMessage extends UserInput {
 export type SessionQueue = QueuedMessage[]
 
 /** 排队期间只展示图片数量，避免每次队列变动都重传所有原图。退回草稿时才携带原图。 */
-export type PendingQueue = Array<Omit<QueuedMessage, 'images'> & { imageCount?: number }>
+export type PendingQueue = Array<Omit<QueuedMessage, 'images'> & {
+    /** pending 仍可操作，queued 已交给引擎调度。 */
+    state: 'pending' | 'queued'
+    imageCount?: number
+}>
 
 export interface SessionSnapshot {
     session: SessionSummary

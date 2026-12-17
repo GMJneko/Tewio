@@ -384,6 +384,21 @@ export class SessionService {
         await active.agentSession!.enqueue('follow_up', { text: message, images })
     }
 
+    public async queue(sessionId: string, { message, images }: MessageControlRequest): Promise<void> {
+        const active = await this.requireActiveSession(sessionId)
+        await active.agentSession!.enqueue('pending', { text: message, images })
+    }
+
+    public async steerPending(sessionId: string, messageId: string): Promise<void> {
+        const active = await this.requireActiveSession(sessionId)
+        await active.agentSession!.steerPending(messageId)
+    }
+
+    public async removePending(sessionId: string, messageId: string) {
+        const active = await this.requireActiveSession(sessionId)
+        return active.agentSession!.removePending(messageId)
+    }
+
     public async abort(sessionIdRaw: string): Promise<void> {
         const active = await this.requireActiveSession(sessionIdRaw)
         const sessionId = active.stream!.sessionId

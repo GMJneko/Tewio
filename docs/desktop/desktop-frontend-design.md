@@ -75,7 +75,7 @@
 | 思考 | 默认折叠为 `已思考 Xs`，点击展开。 |
 | 工具调用 | 连续工具调用聚合成一行摘要：`已执行 N 个操作 · 已读取 N 个文件 · 已运行 N 条命令 >`。分类规则：`read/grep/glob/list` → 读取；`bash/shell` → 命令；其余 → 操作。点击原地展开明细。 |
 | 完成态 | 本轮折叠为 `已完成 Xm Ys >`，正文完整渲染 Markdown。 |
-| 运行中输入 | `Enter` = follow-up（排队），`⌘/Ctrl+Enter` = steer（插话），黑色 `■` = abort。占位文案必须提示这两个快捷键。 |
+| 运行中输入 | `Enter` 加入待发区，`⌘/Ctrl+Enter` 直接插话，`Shift+Enter` 换行，黑色 `■` 中止。占位文案提示排队和插话快捷键。 |
 | 审批 / 表单 | 权限请求与表单请求以内联卡片出现在时间线末尾，由事件驱动，不弹模态。 |
 | 免责声明 | Composer 下方显示 `内容由 AI 生成，请注意核实`（`text-caption`、`--text-muted`）。 |
 
@@ -350,6 +350,9 @@ upsertCustomProvider: (id, input) =>
 | `getSessionMessages` | `GET /sessions/{id}/messages` |
 | `startSession` | `POST /sessions/{id}/start` |
 | `followUpSession` / `steerSession` / `abortSession` | `POST /sessions/{id}/follow-up \| steer \| abort` |
+| `queueMessage` | `POST /sessions/{id}/queue` |
+| `steerPending` / `withdrawPending` | `POST /sessions/{id}/queue/{messageId}/steer` 或 `withdraw` |
+| `deletePending` | `DELETE /sessions/{id}/queue/{messageId}` |
 | `replyPermission` / `replyForm` / `cancelForm` | 交互回复接口 |
 | `streamSession` | `GET /sessions/{id}/stream`（SSE） |
 | `getSettings` / `updateSettings` | `GET/PUT /settings` |
@@ -365,6 +368,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 图片以原始字节交给 Pi 处理。点击草稿和消息中的缩略图可预览图片，在适应窗口和原始尺寸间切换。草稿预览使用添加的原图，消息预览使用 Pi 处理并保存的图片。请求被拒绝时保留草稿。
 
+运行中输入框上方展示当前快照和 SSE 提供的待发列表，最多四行，超出后滚动。`pending` 消息可引导、删除或通过「更多」取回编辑。编辑保留已有草稿，将原文和图片追加到原会话，超出图片上限时先提示，不发起取回。用户修改后手动发送。`queued` 消息由 Pi 接管，显示「待引导」或「待发送」，两种状态均可复制文本。实际投递后消息才进入时间线。
 
 ### 7.2 SSE
 

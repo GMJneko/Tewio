@@ -742,6 +742,132 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
         }
     })
 
+    it('manages pending messages by ID and lets Pi consume promoted and automatic messages once', async () => {
+        const tewioHome = makeTempDir('tewio-home-')
+        const inputs: string[] = []
+        let entered!: () => void
+        let release!: () => void
+        const ready = new Promise<void>(resolve => { entered = resolve })
+        const pause = new Promise<void>(resolve => { release = resolve })
+        const rt = await startTestRuntime({
+            tewioHome,
+            extensions: [(pi) => {
+                pi.on('input', async ({ text }) => {
+                    inputs.push(text)
+                    if (text === 'next') {
+                        entered()
+                        await pause
+                    }
+                    return { action: text === 'handled' ? 'handled' : 'continue' }
+                })
+            }]
+        })
+        const fake = await startFakeOpenAiServer([{
+            kind: 'tool_call', callId: 'pause', name: 'ask_user_question',
+            arguments: { questions: [{ id: 'go', question: 'continue?' }] }
+        }])
+        const headers = rt.authHeaders
+        const url = `${rt.baseUrl}/sessions/managed`
+        const post = (route: string, body: object = {}) =>
+            fetch(`${url}/${route}`, { method: 'POST', headers, body: JSON.stringify(body) })
+        const snapshot = async () =>
+            (await (await fetch(`${url}/snapshot`, { headers })).json()) as SessionSnapshot
+        try {
+            expect((await post('start', {
+                prompt: 'start', workspace_dir: tewioHome,
+                endpoint: { model: 'chat', base_url: fake.baseUrl, api_key: 'test', input_modalities: ['text', 'image'] }
+            })).status).toBe(202)
+            let expected: string[] = []
+            const events = await readSseEvents(`${url}/stream`, headers, async ({ event }) => {
+                if (event.type !== 'interaction.requested') return
+                expect((await post('queue', { message: '/compact' })).status).toBe(409)
+                for (const message of ['same', 'same', 'deleted', 'handled', 'next']) {
+                    expect((await post('queue', { message })).status).toBe(204)
+                }
+                expect((await post('queue', { message: '', images: [png] })).status).toBe(204)
+                const { queue } = await snapshot()
+                expect(inputs).toEqual(['start'])
+                expect(queue.map(item => item.state)).toEqual(Array(6).fill('pending'))
+                const [first, second, deleted, , next, photo] = queue
+                expect(photo.imageCount).toBe(1)
+                expect(photo).not.toHaveProperty('images')
+                expect((await post(`queue/${second.id}/steer`)).status).toBe(204)
+                expect((await post(`queue/${second.id}/withdraw`)).status).toBe(409)
+                expect((await fetch(`${url}/queue/${deleted.id}`, { headers, method: 'DELETE' })).status).toBe(204)
+                const withdrawn = await post(`queue/${photo.id}/withdraw`)
+                expect(await withdrawn.json()).toMatchObject({ id: photo.id, text: '', images: [png] })
+                expect((await post('queue', { message: 'edited', images: [png] })).status).toBe(204)
+                const waiting = await snapshot()
+                expect(waiting.queue[0]).toMatchObject({ id: second.id, state: 'queued', delivery: 'steer' })
+                expected = [second.id, first.id, next.id, waiting.queue.at(-1)!.id]
+                await post(`interactions/${event.data.interaction.id}/cancel`)
+                // 自动投递正在运行输入钩子时，取回不能抢走已交给 Pi 的消息。
+                await ready
+                const competing = post(`queue/${next.id}/withdraw`)
+                expect((await snapshot()).queue[0].id).toBe(next.id)
+                release()
+                expect((await competing).status).toBe(409)
+            })
+            const submitted = events.flatMap(({ event }) =>
+                event.type === 'session.user.submitted' ? [event.data] : []
+            ).slice(1)
+            expect(submitted.map(item => item.messageId)).toEqual(expected)
+            expect(submitted.map(item => item.delivery)).toEqual(['steer', 'follow_up', 'follow_up', 'follow_up'])
+            expect(submitted.at(-1)?.images).toEqual([png])
+            expect(inputs).toEqual(['start', 'same', 'same', 'handled', 'next', 'edited'])
+            expect(JSON.stringify(fake.requests)).not.toContain('deleted')
+            const final = await snapshot()
+            expect(final.messages.filter(m => m.type === 'user').slice(1).map(m => m.id)).toEqual(expected)
+            expect(final.returned).toEqual([])
+        } finally {
+            release()
+            await rt.close()
+            await fake.close()
+        }
+    })
+
+    it('returns the failed automatic follow-up and all later drafts without sending them in cloud mode', async () => {
+        const tewioHome = makeTempDir('tewio-home-')
+        const rt = await startTestRuntime({
+            tewioHome,
+            mode: 'cloud',
+            extensions: [pi => {
+                pi.on('input', ({ text }) => {
+                    if (text === 'blocked') throw new Error('automatic delivery failed')
+                })
+            }]
+        })
+        const fake = await startFakeOpenAiServer([{
+            kind: 'tool_call', callId: 'wait', name: 'ask_user_question',
+            arguments: { questions: [{ id: 'go', question: 'continue?' }] }
+        }])
+        const headers = rt.authHeaders
+        const url = `${rt.baseUrl}/sessions/failed-queue`
+        const post = (route: string, body: object) =>
+            fetch(`${url}/${route}`, { method: 'POST', headers, body: JSON.stringify(body) })
+        try {
+            expect((await post('start', {
+                prompt: 'start', workspace_dir: tewioHome,
+                endpoint: { model: 'chat', base_url: fake.baseUrl, api_key: 'test' }
+            })).status).toBe(202)
+            const events = await readSseEvents(`${url}/stream`, headers, async ({ event }) => {
+                if (event.type !== 'interaction.requested') return
+                for (const message of ['blocked', 'later']) {
+                    expect((await post('queue', { message })).status).toBe(204)
+                }
+                await post(`interactions/${event.data.interaction.id}/cancel`, {})
+            })
+            expect(events.at(-1)?.event.type).toBe('session.execution.failed')
+            const final = await (await fetch(`${url}/snapshot`, { headers })).json() as SessionSnapshot
+            expect(final.returned.map(item => item.text)).toEqual(['blocked', 'later'])
+            expect(final.messages.filter(item => item.type === 'user')).toHaveLength(1)
+            expect(fake.requests).toHaveLength(2)
+        } finally {
+            await rt.close()
+            await fake.close()
+        }
+    })
+
     it('keeps original queue identities through concurrent skill expansion, handled input and abort', async () => {
         const tewioHome = makeTempDir('tewio-home-')
         const skill = join(tewioHome, 'skills', 'queued')
@@ -757,6 +883,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                 pi.registerCommand('label', { handler: async (args) => pi.setSessionName(args) })
                 pi.on('input', async ({ text }) => {
                     if (text === 'handled') return { action: 'handled' }
+                    if (text === 'pending') throw new Error('拒绝投递')
                     if (text === 'late') {
                         entered()
                         await pause
@@ -788,7 +915,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                     const names = (await catalog.json() as CommandInfo[]).map(item => item.name)
                     expect(names).toEqual(['label', 'skill:queued'])
                     expect((await post('steer', { message: '/compact' })).status).toBe(409)
-                    expect((await post('follow-up', { message: '/label active' })).status).toBe(204)
+                    expect((await post('queue', { message: '/label active' })).status).toBe(204)
                     const requests = await Promise.all([
                         post('follow-up', { message: 'handled' }),
                         post('follow-up', { message: '/skill:queued draft' }),
@@ -799,6 +926,12 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                     expect(queued.map(({ text }) => text)).toEqual(['/skill:queued now', '/skill:queued draft'])
                     await post(`interactions/${event.data.interaction.id}/cancel`)
                 } else {
+                    expect((await post('queue', { message: 'pending' })).status).toBe(204)
+                    const pending = (await snapshot()).queue.at(-1)!
+                    const rejected = await post(`queue/${pending.id}/steer`)
+                    expect(rejected.status).toBe(400)
+                    expect(await rejected.text()).toContain('拒绝投递')
+                    expect((await snapshot()).queue.at(-1)).toEqual(pending)
                     const late = post('steer', { message: 'late' })
                     await ready
                     const abort = post('abort')
@@ -817,7 +950,9 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             })
             expect((await snapshot()).session.title).toBe('active')
             expect((await snapshot()).returned).toEqual([
-                queued[1], expect.objectContaining({ delivery: 'steer', text: 'late' })
+                { id: queued[1].id, delivery: 'follow_up', text: '/skill:queued draft' },
+                expect.objectContaining({ delivery: 'follow_up', text: 'pending' }),
+                expect.objectContaining({ delivery: 'steer', text: 'late' })
             ])
         } finally {
             release()

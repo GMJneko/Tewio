@@ -12,6 +12,7 @@ const icons = { builtin: Minimize2, extension: Puzzle, prompt: FileText, skill: 
 
 interface ComposerInputProps {
   disabled: boolean
+  readOnly: boolean
   placeholder: string
   onSend: (mode: 'normal' | 'steer') => void
 }
@@ -19,6 +20,7 @@ interface ComposerInputProps {
 /** 编辑会话草稿并提供 Slash 命令补全。选择命令时只替换命令名，保留参数和输入焦点。 */
 export function ComposerInput({
   disabled,
+  readOnly,
   placeholder,
   onSend
 }: ComposerInputProps): React.JSX.Element {
@@ -35,7 +37,7 @@ export function ComposerInput({
   const [caret, setCaret] = useState(0)
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState(false)
-  const match = disabled || dismissed ? null : extractSlashQuery(text, caret)
+  const match = disabled || readOnly || dismissed ? null : extractSlashQuery(text, caret)
   const enabled = !!match
   const request = useMemo(
     () => (enabled && client ? { client, workspace, running } : null),
@@ -170,8 +172,9 @@ export function ComposerInput({
             onPaste={handlePaste}
             onKeyDown={handleKeyDown}
             disabled={disabled}
+            readOnly={readOnly}
             placeholder={placeholder}
-            className="max-h-[180px] min-h-[42px] w-full resize-none bg-transparent text-body text-black [-webkit-font-smoothing:auto] placeholder:text-fg-muted focus:outline-none disabled:opacity-60"
+            className="max-h-[180px] min-h-[42px] w-full resize-none bg-transparent text-body text-fg [-webkit-font-smoothing:auto] placeholder:text-fg-muted focus:outline-none disabled:opacity-60"
           />
         </div>
       </PopoverAnchor>

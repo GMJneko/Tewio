@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { applyTranscriptEvent } from '@tewio/protocol'
+import { applyTranscriptEvent, MAX_MESSAGE_IMAGES } from '@tewio/protocol'
 import { draftText, readAttachments, type MessageDraft } from '@renderer/sdk/attachments'
 import { resolveActiveModel } from '@renderer/sdk/model-selection'
 import { RuntimeApiError, type RuntimeClient } from '@renderer/sdk/runtime-client'
@@ -52,8 +52,9 @@ interface SessionStoreState {
   startNewTask: () => void
   openSession: (session: SessionSummary) => Promise<void>
   submitPrompt: () => Promise<void>
-  sendFollowUp: () => Promise<void>
+  queueDraft: () => Promise<void>
   sendSteer: () => Promise<void>
+  changePending: (id: string, action: 'steer' | 'withdraw' | 'delete') => Promise<boolean>
   abortActiveTurn: () => Promise<void>
   replyInteraction: (interactionId: string, body: InteractionReplyRequest) => Promise<void>
   cancelInteraction: (interactionId: string, body?: InteractionCancelRequest) => Promise<void>
@@ -382,30 +383,41 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     }
   }
 
-  const sendQueued = async (delivery: 'steer' | 'followUp'): Promise<void> => {
-    const { activeSessionId: sessionId, isStreaming, drafts } = get()
+  // 队列操作与发送共用会话级提交锁。仅对发起操作的页面显示结果，草稿始终归原会话。
+  const submitDuringRun = async (
+    submit: (client: RuntimeClient, sessionId: string) => Promise<void>
+  ): Promise<boolean> => {
+    const { activeSessionId: sessionId, isStreaming, submittingSessionIds } = get()
     const client = useRuntimeStore.getState().client
-    if (!sessionId || !isStreaming || !client || get().submittingSessionIds[sessionId]) return
-    const draft = drafts[sessionId]
-    if (!draft || draft.reading) return
-    const message = draftText(draft)
-    if (!message && !draft.images?.length) return
-    const body = { message, images: draft.images }
+    if (!sessionId || !isStreaming || !client || submittingSessionIds[sessionId]) return false
     const epoch = viewEpoch
     set((s) => ({
       error: null,
       submittingSessionIds: { ...s.submittingSessionIds, [sessionId]: true }
     }))
     try {
-      if (delivery === 'steer') await client.steerSession(sessionId, body)
-      else await client.followUpSession(sessionId, body)
-      clearSent(sessionId, draft)
+      await submit(client, sessionId)
+      return isCurrentView(epoch, sessionId)
     } catch (error) {
       if (isCurrentView(epoch, sessionId))
         set({ error: error instanceof Error ? error.message : String(error) })
+      return false
     } finally {
       set((s) => ({ submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId) }))
     }
+  }
+
+  const sendQueued = async (delivery: 'steer' | 'pending'): Promise<void> => {
+    const draft = get().drafts[get().activeSessionId ?? '']
+    if (!draft || draft.reading) return
+    const message = draftText(draft)
+    if (!message && !draft.images?.length) return
+    const body = { message, images: draft.images }
+    await submitDuringRun(async (client, sessionId) => {
+      if (delivery === 'steer') await client.steerSession(sessionId, body)
+      else await client.queueMessage(sessionId, body)
+      clearSent(sessionId, draft)
+    })
   }
 
   return {
@@ -623,8 +635,22 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       }
     },
 
-    sendFollowUp: () => sendQueued('followUp'),
+    queueDraft: () => sendQueued('pending'),
     sendSteer: () => sendQueued('steer'),
+    changePending: (id, action) =>
+      submitDuringRun(async (client, sessionId) => {
+        const item = get().queue.find((message) => message.id === id)
+        if (item?.state !== 'pending') throw new Error('消息已投递或已不在待发区')
+        if (action === 'steer') return client.steerPending(sessionId, id)
+        if (action === 'delete') return client.deletePending(sessionId, id)
+
+        const draft = get().drafts[sessionId]
+        if (draft?.reading) throw new Error('请等待附件读取完成后再编辑')
+        if ((draft?.images?.length ?? 0) + (item.imageCount ?? 0) > MAX_MESSAGE_IMAGES)
+          throw new Error(`每条消息最多可添加 ${MAX_MESSAGE_IMAGES} 张图片，请先移除部分草稿图片`)
+        const withdrawn = await client.withdrawPending(sessionId, id)
+        restore(sessionId, [withdrawn])
+      }),
 
     abortActiveTurn: async () => {
       const { activeSessionId, isStreaming } = get()

@@ -16,6 +16,7 @@ import type {
   PluginInstall,
   PluginSelection,
   ProviderInfo,
+  QueuedMessage,
   RenameSessionRequest,
   RuntimeEvent,
   SessionSnapshot,
@@ -117,6 +118,31 @@ export class RuntimeClient {
     return this.request<void>('POST', `/sessions/${encodeURIComponent(sessionId)}/follow-up`, {
       body
     })
+  }
+
+  public queueMessage(sessionId: string, body: MessageControlRequest): Promise<void> {
+    return this.request('POST', `/sessions/${encodeURIComponent(sessionId)}/queue`, { body })
+  }
+
+  public steerPending(sessionId: string, id: string): Promise<void> {
+    return this.request(
+      'POST',
+      `/sessions/${encodeURIComponent(sessionId)}/queue/${encodeURIComponent(id)}/steer`
+    )
+  }
+
+  public withdrawPending(sessionId: string, id: string): Promise<QueuedMessage> {
+    return this.request(
+      'POST',
+      `/sessions/${encodeURIComponent(sessionId)}/queue/${encodeURIComponent(id)}/withdraw`
+    )
+  }
+
+  public deletePending(sessionId: string, id: string): Promise<void> {
+    return this.request(
+      'DELETE',
+      `/sessions/${encodeURIComponent(sessionId)}/queue/${encodeURIComponent(id)}`
+    )
   }
 
   public abortSession(sessionId: string): Promise<void> {

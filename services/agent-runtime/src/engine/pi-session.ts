@@ -36,7 +36,9 @@ export class PiSession {
     // Pi 事件与会话树条目共享消息对象，按对象关联实时 ID，避免相同文本的消息串号。
     private readonly ids = new WeakMap<object, string>()
     private readonly submissions = new SerialLock()
-    private readonly identities: SessionQueue = []
+    // 同一条消息保留两种顺序：中止按提交顺序退回，Pi 按实际入队顺序分通道消费。
+    private readonly remaining = new Map<string, QueuedMessage>()
+    private readonly queued = new Set<QueuedMessage>()
     private delivering?: QueuedMessage
     private finished = false
     // 输入钩子和鉴权期间 Pi 仍可能处于空闲状态，必须记住此时收到的取消请求。
@@ -153,12 +155,17 @@ export class PiSession {
     }
 
     get queue(): PendingQueue {
-        return this.identities
-            .map(({ images, ...item }) => images?.length ? { ...item, imageCount: images.length } : item)
-            .sort(
-                (left, right) =>
-                    Number(right.delivery === 'steer') - Number(left.delivery === 'steer')
-            )
+        const queued = [...this.queued].sort(
+            (left, right) => Number(right.delivery === 'steer') - Number(left.delivery === 'steer')
+        )
+        const pending = [...this.remaining.values()].filter(item => !this.queued.has(item))
+        return [...queued, ...pending].map(item => ({
+            id: item.id,
+            text: item.text,
+            delivery: item.delivery,
+            state: this.queued.has(item) ? 'queued' : 'pending',
+            ...(item.images?.length ? { imageCount: item.images.length } : {})
+        }))
     }
 
     private isExtensionCommand(text: string): boolean {
@@ -180,7 +187,7 @@ export class PiSession {
      * 向当前轮次提交插话或追加消息，保留已入队消息的原文以便中止时退回。
      * Extension 命令立即执行。运行已结束、已取消或请求手动压缩时抛出 StateConflictError。
      */
-    enqueue(delivery: QueuedMessage['delivery'], input: UserInput): Promise<void> {
+    enqueue(delivery: QueuedMessage['delivery'] | 'pending', input: UserInput): Promise<void> {
         return this.submissions.run(async () => {
             if (this.finished || this.cancelled) throw new StateConflictError('Run already ended')
             this.validateInput(input)
@@ -193,15 +200,66 @@ export class PiSession {
                 await this.agent.prompt(text)
                 return
             }
-            const result = delivery === 'steer'
-                ? await this.agent.steer(text, piImages(input))
-                : await this.agent.followUp(text, piImages(input))
-            if (result !== 'queued') return
-            this.identities.push({ id: randomUUID(), delivery, ...input })
-            // 输入钩子返回前可能已经中止，此时只保留原文供退回。
-            if (this.cancelled) this.agent.clearQueue()
-            else this.publishQueue()
+            const item: QueuedMessage = {
+                id: randomUUID(),
+                delivery: delivery === 'pending' ? 'follow_up' : delivery,
+                ...input
+            }
+            if (delivery === 'pending') {
+                this.remaining.set(item.id, item)
+                this.publishQueue()
+            } else {
+                await this.deliver(item, delivery)
+            }
         })
+    }
+
+    private pending(id: string): QueuedMessage {
+        const item = this.remaining.get(id)
+        if (this.finished || this.cancelled || !item || this.queued.has(item)) {
+            throw new StateConflictError('消息已投递或已不在待发区')
+        }
+        return item
+    }
+
+    /** 引导保留原 ID，不重复提交原文或执行两次输入钩子。 */
+    steerPending(id: string): Promise<void> {
+        return this.submissions.run(() => this.deliver(this.pending(id), 'steer'))
+    }
+
+    removePending(id: string): Promise<QueuedMessage> {
+        return this.submissions.run(() => {
+            const item = this.pending(id)
+            this.remaining.delete(id)
+            this.publishQueue()
+            return item
+        })
+    }
+
+    /** 每次正常收尾只交给 Pi 一条。被扩展直接处理的输入不会触发新一轮，继续取下一条。 */
+    deliverNext(): Promise<void> {
+        return this.submissions.run(async () => {
+            for (const item of this.remaining.values()) {
+                if (this.cancelled || this.finished || this.agent.pendingMessageCount) return
+                if (!this.queued.has(item)) await this.deliver(item, 'follow_up')
+            }
+        })
+    }
+
+    private async deliver(item: QueuedMessage, delivery: QueuedMessage['delivery']): Promise<void> {
+        const result = delivery === 'steer'
+            ? await this.agent.steer(item.text, piImages(item))
+            : await this.agent.followUp(item.text, piImages(item))
+        if (result === 'handled') {
+            if (this.remaining.delete(item.id)) this.publishQueue()
+            return
+        }
+        item.delivery = delivery
+        this.remaining.set(item.id, item)
+        this.queued.add(item)
+        // 输入钩子返回前可能已经中止，此时只保留原文供退回。
+        if (this.cancelled) this.agent.clearQueue()
+        else this.publishQueue()
     }
 
     private publishQueue(): void {
@@ -224,11 +282,13 @@ export class PiSession {
         const sessionId = this.sessionId
         if (event.type === 'queue_update') {
             // Pi 1.10 每次投递先缩短一个通道，再发用户 message_start。清空和新增不算投递。
-            if (this.cancelled || event.steering.length + event.followUp.length >= this.identities.length) return
-            const steering = this.identities.filter((item) => item.delivery === 'steer').length
+            if (this.cancelled || event.steering.length + event.followUp.length >= this.queued.size) return
+            const identities = [...this.queued]
+            const steering = identities.filter((item) => item.delivery === 'steer').length
             const delivery = event.steering.length < steering ? 'steer' : 'follow_up'
-            const index = this.identities.findIndex((item) => item.delivery === delivery)
-            this.delivering = this.identities.splice(index, 1)[0]
+            this.delivering = identities.find((item) => item.delivery === delivery)!
+            this.queued.delete(this.delivering)
+            this.remaining.delete(this.delivering.id)
             this.publishQueue()
             return
         }
@@ -320,7 +380,10 @@ export class PiSession {
 
     takeRemaining(): SessionQueue {
         this.agent.clearQueue()
-        return this.identities.splice(0)
+        const items = [...this.remaining.values()]
+        this.remaining.clear()
+        this.queued.clear()
+        return items
     }
 
     abort(): void {

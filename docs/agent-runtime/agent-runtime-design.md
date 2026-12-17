@@ -91,6 +91,10 @@ services/agent-runtime/
 | `POST /sessions/:sessionId/start` | 启动一轮会话运行（首次自动建表记录，续聊可省略 `workspace_dir`，返回 `202` 和 `runId`） |
 | `POST /sessions/:sessionId/steer` | 运行中插话纠偏（调用 `agentSession.steer()`） |
 | `POST /sessions/:sessionId/follow-up` | 运行中排队追加消息（调用 `agentSession.followUp()`） |
+| `POST /sessions/:sessionId/queue` | 暂存可管理的待发消息，请求体与 `follow-up` 相同，接受后返回 204 |
+| `POST /sessions/:sessionId/queue/:messageId/steer` | 将选中的待发消息交给 Pi 引导，保留消息 ID，返回 204 |
+| `POST /sessions/:sessionId/queue/:messageId/withdraw` | 取回待发消息用于编辑，返回含原文和原图的 `QueuedMessage` |
+| `DELETE /sessions/:sessionId/queue/:messageId` | 删除未投递的待发消息，返回 204 |
 | `POST /sessions/:sessionId/abort` | 请求中止并取消挂起交互，等待该轮关闭、持久化和终态发布后返回 204 |
 | `POST /sessions/:sessionId/interactions/:interactionId/reply` | 统一 HITL 交互回复（支持 `kind: "question"` 及预留的 `kind: "permission"`） |
 | `POST /sessions/:sessionId/interactions/:interactionId/cancel` | 取消/跳过挂起交互（可选 `reason`） |
@@ -125,7 +129,8 @@ services/agent-runtime/
 - 打开会话时调用 `snapshot`，获得 `session, messages, runId, seq, pendingInteractions, queue, returned`。空闲时 `runId` 为 null。运行中携带 `run_id` 与 `after_seq` 或 `Last-Event-ID` 订阅增量。每轮从 1 编号，最多保留 4000 条，最多缓存 16 条空闲会话流。游标超出范围或运行身份不符返回 HTTP 409 和 `resync_required`。客户端在游标失效、事件跳号或未收到终态就断流时重新获取快照。
 - 消息的 Tewio ID 在生成时确定，与 Pi 原生 entry ID 一起保存。服务端与桌面端共用 `applyTranscriptEvent`，按消息 ID 和内容位置合并增量，工具调用 ID 的作用域是所属助手消息。
 - 引擎一次解码历史条目，Pi 会话树和完整时间线共用条目，按 entry ID 关联 Tewio ID。运行中首次快照才投影并缓存历史，与本轮实时增量合并，不用压缩后的模型上下文替代用户历史。`/messages` 仍只读取 SQLite。
-- Pi 负责调度。`queued` 确认后 Tewio 记录 ID、通道与原文，`handled` 不入队。Pi 1.10 在每条用户消息开始前通知通道缩短，Tewio 按通道 FIFO 交接 ID，不按文本匹配。快照和 `session.queue.updated` 都优先展示插话。只有实际消费才发布 `session.user.submitted`。中止清空不算消费，结束时 `session.queue.returned` 按提交顺序退回未消费项。Runtime 保留上一轮退回记录直到再次启动或删除，桌面按 ID 去重。草稿不跨进程持久化。
+- `/queue` 将普通输入按提交顺序暂存在本轮 Runtime。快照和 `session.queue.updated` 中的 `state: pending` 表示可按 ID 引导、取回或删除。Extension 命令仍立即执行。Pi 正常触发 `agent_before_settle` 且无其他待处理消息或续跑请求时，Runtime 调用 `followUp()` 交出队首。输入钩子返回 `handled` 时移除该项并继续尝试下一条。手动引导使用 `steer()`，与自动投递和其他操作共用串行锁。已交给 Pi 或已移除的消息拒绝修改，返回 409。
+- `/steer` 和 `/follow-up` 直接交给 Pi。Pi 确认入队的消息标为 `state: queued`，只读，插话优先，同通道按实际入队顺序展示。Pi 1.10 在每条用户消息开始前通知通道缩短，Tewio 按通道 FIFO 交接 ID，不按文本匹配。只有实际消费才发布 `session.user.submitted`。中止清空不算消费，结束时 `session.queue.returned` 按原始提交顺序退回两个阶段的未消费项。Runtime 保留上一轮退回记录直到再次启动或删除，桌面按 ID 去重。草稿不跨进程持久化。
 - 新会话通过工作区、模型和引擎初始化校验后才创建。消息、工具回合、压缩和交互边界触发追加检查，运行结束前排空写入。数据库失败发出失败事件并释放占位。
 - 中止意图从准备阶段持续到执行结束；Pi 在压缩开始和 prompt 准备完成时再次检查取消。准备阶段取消的输入不进入时间线或后续上下文。不可取消的扩展钩子会延迟返回，已发出的上游请求只能尽力中止。
 - 每轮创建一个 `AgentSessionRuntime`，显式绑定扩展。结束时退回未消费的队列，等待原生 `dispose()` 触发异步 `session_shutdown`，追加关闭钩子写入的会话条目后再发布终态。持久化失败仍按运行失败处理。

@@ -6,6 +6,7 @@ import { cn } from '@renderer/ui/cn'
 import { ComposerInput } from './ComposerInput'
 import { ImagePreview } from './ImagePreview'
 import { ModelSelector } from './ModelSelector'
+import { PendingMessages } from './PendingMessages'
 
 interface ComposerCardProps {
   isRunning?: boolean
@@ -25,7 +26,6 @@ export function ComposerCard({
   const images = draft?.images ?? []
   const files = draft?.files ?? []
   const hasContent = Boolean(draft?.text.trim() || images.length || files.length)
-  const queue = useSessionStore((state) => state.queue)
 
   const connection = useRuntimeStore((s) => s.connection)
 
@@ -33,7 +33,7 @@ export function ComposerCard({
     Boolean(s.activeSessionId && s.submittingSessionIds[s.activeSessionId])
   )
   const submitPrompt = useSessionStore((s) => s.submitPrompt)
-  const sendFollowUp = useSessionStore((s) => s.sendFollowUp)
+  const queueDraft = useSessionStore((s) => s.queueDraft)
   const sendSteer = useSessionStore((s) => s.sendSteer)
   const abortActiveTurn = useSessionStore((s) => s.abortActiveTurn)
 
@@ -52,38 +52,20 @@ export function ComposerCard({
       if (mode === 'steer') {
         await sendSteer()
       } else {
-        await sendFollowUp()
+        await queueDraft()
       }
       return
     }
     await submitPrompt()
   }
 
-  return (
+  const composer = (
     <div
       className={cn(
-        'rounded-composer bg-surface shadow-composer transition-shadow focus-within:shadow-composer-focus',
+        'relative rounded-composer bg-surface shadow-composer transition-shadow focus-within:shadow-composer-focus',
         className
       )}
     >
-      {queue.length > 0 && (
-        <ul
-          className="max-h-28 space-y-1 overflow-y-auto border-b border-card px-4 py-2 text-ui"
-          aria-label="待处理消息"
-        >
-          {queue.map((item) => (
-            <li className="flex gap-3" key={item.id}>
-              <span className="shrink-0 text-fg-muted">
-                {item.delivery === 'steer' ? '插话' : '追加'}
-              </span>
-              <span className="truncate" title={item.text}>
-                {item.imageCount ? `[${item.imageCount} 张图片] ` : ''}
-                {item.text}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
       {(images.length > 0 || files.length > 0 || draft?.reading) && (
         <div
           className="flex max-h-44 flex-wrap items-center gap-2.5 overflow-y-auto px-4 pt-3 pb-1"
@@ -142,7 +124,8 @@ export function ComposerCard({
         </div>
       )}
       <ComposerInput
-        disabled={!canSubmit}
+        disabled={!runtimeReady}
+        readOnly={submitting}
         placeholder={runtimeReady ? effectivePlaceholder : '正在连接本地 Agent Runtime...'}
         onSend={(mode) => void handleSend(mode)}
       />
@@ -173,29 +156,15 @@ export function ComposerCard({
         <div className="flex items-center gap-1.5">
           <ModelSelector />
 
-          {/* Running controls: Steer + Stop OR Idle Send button */}
           {isRunning ? (
-            <div className="flex items-center gap-1">
-              {hasContent && (
-                <button
-                  type="button"
-                  disabled={!canSubmit || draft?.reading}
-                  onClick={() => void handleSend('steer')}
-                  title="立即插话纠偏 (⌘/Ctrl+Enter)"
-                  className="inline-flex h-8 items-center rounded-full bg-subtle px-3 text-ui font-medium text-fg transition-colors hover:bg-active"
-                >
-                  插话
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void abortActiveTurn()}
-                title="中止当前执行"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-fg transition-all hover:opacity-85 active:scale-95"
-              >
-                <Square className="h-3 w-3 fill-current" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => void abortActiveTurn()}
+              title="中止当前执行"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-fg transition-all hover:opacity-85 active:scale-95"
+            >
+              <Square className="h-3 w-3 fill-current" />
+            </button>
           ) : (
             <button
               type="button"
@@ -209,6 +178,13 @@ export function ComposerCard({
           )}
         </div>
       </div>
+    </div>
+  )
+
+  return (
+    <div>
+      <PendingMessages disabled={!canSubmit} />
+      {composer}
     </div>
   )
 }

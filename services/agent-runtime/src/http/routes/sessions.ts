@@ -102,6 +102,29 @@ export function sessionRoutes(sessions: SessionService, options: { sseKeepaliveM
         return c.body(null, 204)
     })
 
+    app.post('/:sessionId/queue', async (c) => {
+        const body = MessageControlRequestSchema.parse(await readJsonBody(c))
+        await sessions.queue(c.req.param('sessionId'), body)
+        return c.body(null, 204)
+    })
+
+    app.post('/:sessionId/queue/:messageId/steer', async (c) => {
+        const { sessionId, messageId } = c.req.param()
+        await sessions.steerPending(sessionId, messageId)
+        return c.body(null, 204)
+    })
+
+    app.post('/:sessionId/queue/:messageId/withdraw', async (c) => {
+        const { sessionId, messageId } = c.req.param()
+        return c.json(await sessions.removePending(sessionId, messageId))
+    })
+
+    app.delete('/:sessionId/queue/:messageId', async (c) => {
+        const { sessionId, messageId } = c.req.param()
+        await sessions.removePending(sessionId, messageId)
+        return c.body(null, 204)
+    })
+
     app.post('/:sessionId/abort', async (c) => {
         await sessions.abort(c.req.param('sessionId'))
         return c.body(null, 204)

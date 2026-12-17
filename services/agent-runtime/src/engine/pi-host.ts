@@ -92,7 +92,11 @@ export class PiHost {
      * 加载 Extension、Skill 和 Prompt Template，返回 Pi 的 SettingsManager 和 ResourceLoader。
      * Extension 加载失败时抛出 InvalidInputError。
      */
-    private async loadResources(workspaceDir: string | null, options: PiResources) {
+    private async loadResources(
+        workspaceDir: string | null,
+        options: PiResources,
+        ...runExtensions: ExtensionFactory[]
+    ) {
         const settingsManager = SettingsManager.inMemory({
             compaction: { enabled: true },
             retry: { enabled: true, maxRetries: 2, baseDelayMs: 500 }
@@ -114,7 +118,11 @@ export class PiHost {
                 ...options.promptPaths
             ],
             noThemes: true,
-            extensionFactories: [...createBuiltinExtensions(), ...(this.options.extensions ?? [])],
+            extensionFactories: [
+                ...createBuiltinExtensions(),
+                ...(this.options.extensions ?? []),
+                ...runExtensions
+            ],
             skillsOverride: () => options.skills
         })
         await resourceLoader.reload()
@@ -132,7 +140,16 @@ export class PiHost {
             options.endpoint
         )
 
-        const { settingsManager, resourceLoader } = await this.loadResources(options.workspaceDir, options)
+        // 仅绑定到本轮。Pi 完成工具调用、重试和原生队列后才请求下一条待发消息。
+        let session: PiSession | undefined
+        const settle: ExtensionFactory = pi => {
+            pi.on('agent_before_settle', async event => {
+                if (event.outcome === 'completed' && !event.continue && !event.context.pendingMessages.length) {
+                    await session?.deliverNext()
+                }
+            })
+        }
+        const { settingsManager, resourceLoader } = await this.loadResources(options.workspaceDir, options, settle)
         const { extensions } = resourceLoader.getExtensions()
         // 续聊时 Pi 会恢复历史中的工具移除记录，需要显式加回本轮启用且默认可见的 Plugin 工具。
         const toolModifiers = extensions
@@ -186,12 +203,13 @@ export class PiHost {
                     )
                 }
             })
-            return new PiSession(
+            session = new PiSession(
                 options.sessionId,
                 runtime,
                 options.store,
                 history
             )
+            return session
         } catch (error) {
             await runtime.dispose()
             throw error
