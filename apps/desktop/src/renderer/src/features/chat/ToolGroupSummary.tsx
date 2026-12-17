@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Collapsible } from 'radix-ui'
 import {
   AlertCircle,
@@ -39,8 +39,61 @@ function prefersReducedMotion(): boolean {
   )
 }
 
-function StepIcon({ kind }: { kind: StepIconKind }): React.JSX.Element {
+/** 让箭头跟随标题宽度平移，内部图标独立旋转。连续变更时从当前可见位置接续。 */
+function SlidingChevron({
+  open,
+  changeKey,
+  className
+}: {
+  open: boolean
+  changeKey: string
+  className?: string
+}): React.JSX.Element {
+  const ref = useRef<HTMLSpanElement>(null)
+  const lastWidth = useRef<number | null>(null)
+  const motion = useRef<Animation | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const width = el.parentElement!.getBoundingClientRect().width
+    const previous = lastWidth.current
+    lastWidth.current = width
+    if (previous === null || previous === width) return
+
+    const style = getComputedStyle(el)
+    const offset = style.transform === 'none' ? 0 : new DOMMatrixReadOnly(style.transform).m41
+    motion.current?.cancel()
+    const delta = previous - width + offset
+    if (Math.abs(delta) < 0.5 || prefersReducedMotion()) return
+    motion.current = el.animate(
+      [{ transform: `translateX(${delta}px)` }, { transform: 'translateX(0)' }],
+      { duration: STEP_TRANSITION_MS, easing: style.getPropertyValue('--tewio-ease').trim() }
+    )
+  }, [changeKey])
+
+  // 窗口或侧栏缩放只更新测量基准，避免箭头追着布局移动。
+  useEffect(() => {
+    const trigger = ref.current!.parentElement!
+    const observer = new ResizeObserver(([entry]) => {
+      lastWidth.current = entry.borderBoxSize[0].inlineSize
+    })
+    observer.observe(trigger)
+    return () => {
+      observer.disconnect()
+      motion.current?.cancel()
+    }
+  }, [])
+
+  return (
+    <span ref={ref} className={cn('inline-flex shrink-0', className)}>
+      <ChevronRight className={cn('tewio-chevron size-4', open && 'rotate-90')} />
+    </span>
+  )
+}
+
+function StepIcon({ kind }: { kind: StepIconKind | null }): React.JSX.Element | null {
   switch (kind) {
+    case null:
+      return null
     case 'thinking':
       return <Brain className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={1.65} />
     case 'search':
@@ -163,19 +216,18 @@ export function ThinkingBlock({
   item: Extract<ProjectedTurnItem, { kind: 'thinking' }>
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const label = item.streaming
+    ? '正在思考'
+    : item.durationMs !== null
+      ? `已思考 ${formatDurationZh(item.durationMs)}`
+      : '已思考'
 
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <Collapsible.Trigger className="inline-flex items-center gap-2 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
         <Brain className="h-4 w-4 shrink-0" strokeWidth={1.65} />
-        <span className={cn(item.streaming && 'tewio-step-shimmer')}>
-          {item.streaming
-            ? '正在思考'
-            : item.durationMs !== null
-              ? `已思考 ${formatDurationZh(item.durationMs)}`
-              : '已思考'}
-        </span>
-        <ChevronRight className={cn('tewio-chevron -ml-0.5 h-4 w-4', open && 'rotate-90')} />
+        <span className={cn(item.streaming && 'tewio-step-shimmer')}>{label}</span>
+        <SlidingChevron open={open} changeKey={label} className="-ml-0.5" />
       </Collapsible.Trigger>
       <Collapsible.Content className="tewio-collapsible">
         <div className="pb-1.5 pt-1 text-ui text-fg-secondary whitespace-pre-wrap select-text">
@@ -221,18 +273,21 @@ export function ActivityCluster({
 }): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
   const listToolRenderers = useContext(ToolRendererContext)
-  if (steps.length === 0) return null
+  if (steps.length === 0 && !active) return null
 
   const presentation = resolveActivityPresentation(steps, active)
   const singleThinking = steps.length === 1 && steps[0].kind === 'thinking' ? steps[0] : null
+  const canExpand = steps.length > 0 && (!singleThinking || !!singleThinking.text)
   const customRenderers = listToolRenderers()
 
   return (
-    <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
+    <Collapsible.Root disabled={!canExpand} open={canExpand && open} onOpenChange={setOpen}>
+      <Collapsible.Trigger className="inline-flex max-w-full items-center gap-1.5 rounded-control py-0.5 text-body text-fg-muted transition-colors enabled:hover:text-fg-secondary disabled:cursor-default">
         <AnimatedStepStatus presentation={presentation} />
-        <ChevronRight
-          className={cn('tewio-chevron h-4 w-4 shrink-0 text-fg-muted', open && 'rotate-90')}
+        <SlidingChevron
+          open={open}
+          changeKey={`${presentation.iconKind}:${presentation.label}`}
+          className={cn('text-fg-muted', !canExpand && 'invisible')}
         />
       </Collapsible.Trigger>
 

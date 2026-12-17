@@ -208,12 +208,14 @@ export function projectSessionToTimeline(
 
       msg.content.forEach((part, idx) => {
         if (!part) return
-        if (part.type === 'reasoning' && part.text) {
+        const streaming = isRunning && msg.completed === undefined && idx === msg.content.length - 1
+        // Pi 的 reasoning.started 先于首段思考文字；历史中仍跳过空内容。
+        if (part.type === 'reasoning' && (part.text || streaming)) {
           turn.items.push({
             id: `${msg.id}:think:${idx}`,
             kind: 'thinking',
             text: part.text,
-            streaming: isRunning && msg.completed === undefined && idx === msg.content.length - 1,
+            streaming,
             durationMs: part.durationMs ?? null
           })
         } else if (part.type === 'text' && part.text) {
@@ -221,7 +223,7 @@ export function projectSessionToTimeline(
             id: `${msg.id}:text:${idx}`,
             kind: 'text',
             text: part.text,
-            streaming: isRunning && msg.completed === undefined && idx === msg.content.length - 1
+            streaming
           })
         } else if (part.type === 'tool') {
           pushToolCall(turn, {

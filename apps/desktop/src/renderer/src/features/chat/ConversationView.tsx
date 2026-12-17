@@ -32,7 +32,10 @@ type GroupedRenderBlock =
  * Merge consecutive silent thinking + tool_group steps into a single collapsible ActivityCluster,
  * while preserving exact chronological interleaving around visible narration texts and notices.
  */
-function groupConsecutiveActivity(items: ProjectedTurnItem[]): GroupedRenderBlock[] {
+function groupConsecutiveActivity(
+  items: ProjectedTurnItem[],
+  streaming: boolean
+): GroupedRenderBlock[] {
   const blocks: GroupedRenderBlock[] = []
   for (const item of items) {
     if (item.kind === 'thinking' || item.kind === 'tool_group') {
@@ -40,11 +43,16 @@ function groupConsecutiveActivity(items: ProjectedTurnItem[]): GroupedRenderBloc
       if (last && last.kind === 'activity') {
         last.steps.push(item)
       } else {
-        blocks.push({ id: `cluster:${item.id}`, kind: 'activity', steps: [item] })
+        // 启动提示与首个思考或工具共用组件，保留文字和箭头的过渡状态。
+        const id = blocks.length === 0 ? 'cluster:first' : `cluster:${item.id}`
+        blocks.push({ id, kind: 'activity', steps: [item] })
       }
     } else {
       blocks.push(item)
     }
+  }
+  if (!blocks.length && streaming) {
+    blocks.push({ id: 'cluster:first', kind: 'activity', steps: [] })
   }
   return blocks
 }
@@ -57,7 +65,7 @@ function TurnItemList({
   /** 本轮仍在运行：最后一个正文块逐字动画。 */
   streaming?: boolean
 }): React.JSX.Element {
-  const blocks = useMemo(() => groupConsecutiveActivity(items), [items])
+  const blocks = useMemo(() => groupConsecutiveActivity(items, streaming), [items, streaming])
 
   return (
     <div className="space-y-3">
@@ -284,7 +292,7 @@ const TurnItem = memo(function TurnItem({
           </Collapsible.Root>
         )}
 
-        {turn.items.length > 0 && (
+        {(turn.items.length > 0 || (isRunning && !turn.error)) && (
           <TurnItemList items={finalItem ? [finalItem] : turn.items} streaming={isRunning} />
         )}
         {finalItem && <ReplyActionBar content={finalItem.text} />}
@@ -306,17 +314,23 @@ export function ConversationView(): React.JSX.Element {
   const pendingInteractions = useSessionStore((state) => state.pendingInteractions)
   const notice = useSessionStore((state) => state.notice)
   const isStreaming = useSessionStore((s) => s.isStreaming)
+  const awaitingTurn = useSessionStore((s) => s.awaitingTurn)
   const loadingSession = useSessionStore((s) => s.loadingSession)
   const error = useSessionStore((s) => s.error)
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const positionedSessionRef = useRef<string | null>(null)
   const timeline = useMemo(
-    () => projectSessionToTimeline(messages, isStreaming, pendingInteractions, notice),
-    [messages, isStreaming, pendingInteractions, notice]
+    () =>
+      projectSessionToTimeline(messages, isStreaming && !awaitingTurn, pendingInteractions, notice),
+    [messages, isStreaming, awaitingTurn, pendingInteractions, notice]
   )
 
   const isRunning = isStreaming || timeline.isRunning
+  const showStartup =
+    !loadingSession &&
+    !pendingInteractions.length &&
+    (awaitingTurn || (isStreaming && !timeline.turns.length && !error))
 
   const lastUserTurnId = useMemo(() => {
     for (let i = timeline.turns.length - 1; i >= 0; i--) {
@@ -341,7 +355,7 @@ export function ConversationView(): React.JSX.Element {
     if (distanceFromBottom < 180) {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     }
-  }, [activeSessionId, loadingSession, messages, timeline.pendingInteractions.length])
+  }, [activeSessionId, loadingSession, messages, showStartup, timeline.pendingInteractions.length])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -360,10 +374,12 @@ export function ConversationView(): React.JSX.Element {
             <TurnItem
               key={turn.id}
               turn={turn}
-              canEditUserMessage={turn.id === lastUserTurnId && !isRunning}
+              canEditUserMessage={turn.id === lastUserTurnId && !isRunning && !awaitingTurn}
             />
           ))
         )}
+
+        {showStartup && <TurnItemList items={notice ? [notice] : []} streaming />}
 
         {error && (
           <div className="rounded-panel border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">

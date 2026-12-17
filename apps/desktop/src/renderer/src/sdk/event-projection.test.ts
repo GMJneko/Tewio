@@ -10,6 +10,25 @@ function makeEvent(seq: number, event: AgentEvent): RuntimeEvent {
 const BASE_MS = Date.parse('2026-12-01T07:00:00.000Z')
 
 describe('event-projection', () => {
+  it('switches from startup to thinking before the first reasoning delta, only while live', () => {
+    const messages: SessionMessage[] = []
+    applyTranscriptEvent(messages, {
+      type: 'session.step.started',
+      created: BASE_MS,
+      data: { sessionId: 'session', messageId: 'response' }
+    })
+    expect(projectSessionToTimeline(messages, true).turns[0].items).toEqual([])
+    applyTranscriptEvent(messages, {
+      type: 'session.reasoning.started',
+      created: BASE_MS,
+      data: { sessionId: 'session', messageId: 'response', ordinal: 0 }
+    })
+    expect(projectSessionToTimeline(messages, true).turns[0].items).toMatchObject([
+      { kind: 'thinking', streaming: true, text: '' }
+    ])
+    expect(projectSessionToTimeline(messages).turns[0].items).toEqual([])
+  })
+
   it('projects persisted SessionMessage[] with reasoning, text, tool calls, and usage', () => {
     const messages: SessionMessage[] = [
       {

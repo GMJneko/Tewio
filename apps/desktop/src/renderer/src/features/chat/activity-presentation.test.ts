@@ -18,6 +18,15 @@ const THINKING_STREAMING: ActivityStep = {
 }
 
 describe('resolveActivityPresentation', () => {
+  it('shows a shimmering startup label without a step icon before the first activity', () => {
+    expect(resolveActivityPresentation([], true)).toEqual({
+      stepKey: 'active:starting',
+      iconKind: null,
+      label: '正在启动任务',
+      shimmer: true
+    })
+  })
+
   it('shows only the currently running step with shimmer while executing', () => {
     expect(resolveActivityPresentation([THINKING_STREAMING], true)).toEqual({
       stepKey: 'active:thinking',

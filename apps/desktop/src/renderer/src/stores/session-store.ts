@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { applyTranscriptEvent, MAX_MESSAGE_IMAGES } from '@tewio/protocol'
+import { applyTranscriptEvent, MAX_MESSAGE_IMAGES, TERMINAL_EVENT_TYPES } from '@tewio/protocol'
 import { draftText, readAttachments, type MessageDraft } from '@renderer/sdk/attachments'
 import { resolveActiveModel } from '@renderer/sdk/model-selection'
 import { RuntimeApiError, type RuntimeClient } from '@renderer/sdk/runtime-client'
@@ -35,6 +35,8 @@ interface SessionStoreState {
   activeSessionId: string | null
   activeWorkspaceDir: string | null
   isStreaming: boolean
+  /** 已发起 start，尚未收到本轮的消息。此时历史中的最后一轮仍是已结束状态。 */
+  awaitingTurn: boolean
   messages: SessionMessage[]
   queue: PendingQueue
   pendingInteractions: InteractionRequest[]
@@ -262,7 +264,11 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
             break
         }
       }
-      return { messages, queue, pendingInteractions, notice, error }
+      const awaitingTurn =
+        state.awaitingTurn &&
+        messages.length === state.messages.length &&
+        !batch.some(({ event }) => TERMINAL_EVENT_TYPES.has(event.type))
+      return { messages, queue, pendingInteractions, notice, error, awaitingTurn }
     })
     for (const { event } of batch)
       if (event.type === 'session.queue.returned') restore(sessionId, event.data.queue)
@@ -321,6 +327,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       set({
         loadingSession: false,
         isStreaming: false,
+        awaitingTurn: false,
         error: error instanceof Error ? error.message : String(error)
       })
       void fetchSessions(false)
@@ -370,6 +377,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         notice: null,
         loadingSession: false,
         isStreaming: !!runId,
+        awaitingTurn: false,
         // 重命名期间返回的旧快照仍可恢复消息和游标，但不能回写旧标题。
         sessions:
           beforeRename !== renameSeq && state.sessions.some((item) => item.session_id === sessionId)
@@ -450,6 +458,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     activeSessionId: null,
     activeWorkspaceDir: null,
     isStreaming: false,
+    awaitingTurn: false,
     messages: [],
     queue: [],
     pendingInteractions: [],
@@ -499,6 +508,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         activeSessionId: null,
         activeWorkspaceDir: null,
         isStreaming: false,
+        awaitingTurn: false,
         loadingSession: false,
         messages: [],
         queue: [],
@@ -524,6 +534,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         activeSessionId: session.session_id,
         activeWorkspaceDir: session.workspace_dir,
         isStreaming: isActiveStatus(session.status),
+        awaitingTurn: false,
         loadingSession: true,
         messages: [],
         queue: [],
@@ -570,6 +581,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         error: null,
         activeSessionId: sessionId,
         activeWorkspaceDir: workspaceDir,
+        awaitingTurn: true,
         ...(isNewSession ? { drafts: { ...s.drafts, '': { text: '' }, [sessionId]: draft } } : {}),
         ...(isNewSession
           ? {
@@ -620,11 +632,12 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         set((s) => {
           const submittingSessionIds = omitSessionFlag(s.submittingSessionIds, sessionId)
           if (!isCurrentView(epoch, sessionId)) return { submittingSessionIds }
-          if (!isNewSession) return { submittingSessionIds, error: message }
+          if (!isNewSession) return { submittingSessionIds, awaitingTurn: false, error: message }
           const drafts: Record<string, MessageDraft> = { ...s.drafts, '': s.drafts[sessionId] }
           delete drafts[sessionId]
           return {
             submittingSessionIds,
+            awaitingTurn: false,
             error: message,
             activeSessionId: null,
             activeWorkspaceDir: null,

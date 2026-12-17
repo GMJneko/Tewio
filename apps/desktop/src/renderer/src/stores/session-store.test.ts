@@ -288,6 +288,54 @@ describe('useSessionStore async races, session switching, and live stream sync',
     await flushMicrotasks()
     expect(useSessionStore.getState().error).toBe('Too short')
     expect(useSessionStore.getState().isStreaming).toBe(false)
+    expect(useSessionStore.getState().awaitingTurn).toBe(false)
+  })
+
+  it('waits for the new turn across HTTP acceptance without reopening the previous reply', async () => {
+    const session = makeSummary('startup')
+    const previous = [makeMessage('old', 'assistant', 'finished')]
+    const start = createDeferred<Response>()
+    const channel = createSseChannel()
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/start')) return start.promise
+      if (url.includes('/stream')) return channel.response
+      return jsonResponse([session])
+    })
+    useSessionStore.setState({
+      activeSessionId: session.session_id,
+      activeWorkspaceDir: session.workspace_dir,
+      messages: previous
+    })
+    const store = useSessionStore.getState()
+    store.setDraft({ text: 'next' })
+    const sending = store.submitPrompt()
+    expect(useSessionStore.getState().awaitingTurn).toBe(true)
+    start.resolve(jsonResponse({ session_id: 'startup', runId: 'run', status: 'running' }, 202))
+    await sending
+    channel.push(
+      makeEvent(1, {
+        type: 'session.execution.started',
+        created: BASE_MS,
+        data: { sessionId: 'startup' }
+      })
+    )
+    await flushMicrotasks()
+    expect(useSessionStore.getState()).toMatchObject({ awaitingTurn: true, messages: previous })
+    channel.push(
+      makeEvent(2, {
+        type: 'session.user.submitted',
+        created: BASE_MS,
+        data: { sessionId: 'startup', messageId: 'current', text: 'next', delivery: 'prompt' }
+      })
+    )
+    await flushMicrotasks()
+    expect(useSessionStore.getState().awaitingTurn).toBe(false)
+    const { messages, isStreaming } = useSessionStore.getState()
+    expect(projectSessionToTimeline(messages, isStreaming).turns.at(-1)).toMatchObject({
+      status: 'running',
+      items: []
+    })
   })
 
   it('switching to session B while session A submitPrompt is in-flight must not hijack B stream, workspace, or error', async () => {
@@ -333,6 +381,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
 
     await useSessionStore.getState().openSession(makeSummary('ses_B'))
     expect(useSessionStore.getState().activeSessionId).toBe('ses_B')
+    expect(useSessionStore.getState().awaitingTurn).toBe(false)
     expect(useSessionStore.getState().messages).toEqual(messagesB)
 
     promptADeferred.resolve(jsonResponse({ session_id: 'ses_A', status: 'running' }, 202))

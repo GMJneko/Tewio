@@ -13,7 +13,7 @@ export type StepIconKind =
 export interface ActivityPresentation {
   /** Logical step key; changing it triggers the horizontal blur-slide transition. */
   stepKey: string
-  iconKind: StepIconKind
+  iconKind: StepIconKind | null
   label: string
   /** True while the step is actively running (enables left-to-right text light sweep). */
   shimmer: boolean
@@ -177,6 +177,14 @@ export function resolveActivityPresentation(
   steps: ActivityStep[],
   active: boolean
 ): ActivityPresentation {
+  if (steps.length === 0) {
+    return {
+      stepKey: 'active:starting',
+      iconKind: null,
+      label: '正在启动任务',
+      shimmer: active
+    }
+  }
   for (let i = steps.length - 1; i >= 0; i--) {
     const step = steps[i]
     if (step.kind === 'tool_group') {
