@@ -17,8 +17,7 @@ import { ResizeHandle } from './ResizeHandle'
 
 /**
  * Right-hand inspector with continuous layout-squeezing transitions:
- * - `'floating'`: nimble spring-popped floating card (~264px) whose layout track smoothly
- *   expands/collapses so the main conversation area squeezes continuously.
+ * - `'floating'`: the overview card slides with the edge of the conversation area.
  * - `'panel'`: crisp, continuous sliding docked right side panel (~480px) with no fade/blur.
  */
 export function InspectorDrawer(): React.JSX.Element | null {
@@ -107,20 +106,15 @@ export function InspectorDrawer(): React.JSX.Element | null {
 
   return (
     <>
-      {/* Track 1: Floating overview card — continuous width squeeze + springy nimble card reveal */}
+      {/* Anchor the fixed-width card to the moving left edge of its track. */}
       <div
         aria-hidden={!isFloating}
         className={cn(
-          'tewio-width-track flex h-full shrink-0 items-start justify-end',
+          'tewio-width-track flex h-full shrink-0 items-start justify-start',
           isFloating ? 'w-[288px] overflow-visible' : 'pointer-events-none w-0 overflow-hidden'
         )}
       >
-        <aside
-          className={cn(
-            'tewio-floating-card my-3 mr-3.5 flex max-h-[calc(100%-24px)] w-[264px] shrink-0 origin-top-right flex-col',
-            isFloating ? 'tewio-floating-card-open' : 'tewio-floating-card-closed'
-          )}
-        >
+        <aside className="my-3 mr-3.5 ml-2.5 flex max-h-[calc(100%-24px)] w-[264px] shrink-0 flex-col">
           <div className="flex max-h-full flex-col overflow-hidden rounded-dialog border border-card bg-surface shadow-floating">
             {renderWidgetStack()}
           </div>

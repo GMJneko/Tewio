@@ -734,27 +734,6 @@ body,
   will-change: width;
 }
 
-/* Nimble spring-like motion for floating overview card anchored near top-right trigger */
-.tewio-floating-card {
-  will-change: transform, opacity;
-}
-
-.tewio-floating-card-open {
-  opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-  transition:
-    transform 360ms cubic-bezier(0.34, 1.28, 0.64, 1),
-    opacity 220ms var(--tewio-ease);
-}
-
-.tewio-floating-card-closed {
-  opacity: 0;
-  transform: translate3d(18px, -10px, 0) scale(0.92);
-  transition:
-    transform 240ms var(--tewio-ease),
-    opacity 180ms var(--tewio-ease);
-}
-
 @keyframes tewio-step-shimmer {
   from {
     background-position: 100% 0%;
@@ -890,8 +869,6 @@ body,
   }
 
   .tewio-width-track,
-  .tewio-floating-card-open,
-  .tewio-floating-card-closed,
   .tewio-chevron {
     transition: none !important;
   }
