@@ -6,54 +6,47 @@ const MIN_CHARS_PER_FRAME = 2
 const CATCH_UP_FRAMES = 12
 
 function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-export interface StreamingText {
-  /** 当前应显示的文本。 */
-  visible: string
-  /** 上一帧已显示的长度：此位置之后的字符是新增部分，用于淡入。 */
-  stableLength: number
-}
-
-interface Progress {
-  shown: number
-  prev: number
+  return (
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
 }
 
 /**
  * 把流式到达的 `text` 平滑推进为逐字显示。
- * `streaming=false` 或开启减少动效时直接返回全文。
+ * 历史消息（挂载时 `streaming=false`）或开启减少动效时直接返回全文；
+ * 流式结束时继续把剩余缓冲字符平稳吐完，避免在结束帧硬切。
  */
-export function useStreamingText(text: string, streaming: boolean): StreamingText {
-  const animate = streaming && !prefersReducedMotion()
-  const [progress, setProgress] = useState<Progress>(() => {
-    const start = animate ? 0 : text.length
-    return { shown: start, prev: start }
-  })
+export function useStreamingText(text: string, streaming: boolean): string {
+  const reduced = prefersReducedMotion()
+  const [wasStreaming, setWasStreaming] = useState(streaming)
+  if (streaming && !wasStreaming) setWasStreaming(true)
+
+  const [shown, setShown] = useState(() => (streaming && !reduced ? 0 : text.length))
   const targetRef = useRef(text.length)
 
   useLayoutEffect(() => {
     targetRef.current = text.length
   }, [text.length])
 
+  const draining = !reduced && (streaming || (wasStreaming && shown < text.length))
+
   useEffect(() => {
-    if (!animate) return
+    if (!draining) return
     let frame = 0
     const tick = (): void => {
-      setProgress((cur) => {
+      setShown((cur) => {
         const target = targetRef.current
-        if (cur.shown >= target) return cur
-        const step = Math.max(MIN_CHARS_PER_FRAME, Math.ceil((target - cur.shown) / CATCH_UP_FRAMES))
-        return { prev: cur.shown, shown: Math.min(target, cur.shown + step) }
+        if (cur >= target) return cur === target ? cur : target
+        const step = Math.max(MIN_CHARS_PER_FRAME, Math.ceil((target - cur) / CATCH_UP_FRAMES))
+        return Math.min(target, cur + step)
       })
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [animate])
+  }, [draining])
 
-  if (!animate) return { visible: text, stableLength: text.length }
-  const length = Math.min(progress.shown, text.length)
-  return { visible: text.slice(0, length), stableLength: Math.min(progress.prev, length) }
+  if (reduced || !wasStreaming) return text
+  const length = Math.min(shown, text.length)
+  return length === text.length ? text : text.slice(0, length)
 }

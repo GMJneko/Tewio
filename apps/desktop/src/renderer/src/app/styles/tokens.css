@@ -842,6 +842,12 @@ body,
   transition: transform 300ms var(--tewio-ease);
 }
 
+.tewio-process-trigger {
+  transition:
+    grid-template-rows 340ms var(--tewio-ease),
+    opacity 240ms var(--tewio-ease);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tewio-menu,
   .tewio-context-menu,
@@ -869,7 +875,8 @@ body,
   }
 
   .tewio-width-track,
-  .tewio-chevron {
+  .tewio-chevron,
+  .tewio-process-trigger {
     transition: none !important;
   }
 }

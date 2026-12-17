@@ -200,7 +200,13 @@ const UserMessageBubble = memo(function UserMessageBubble({
   )
 })
 
-function ReplyActionBar({ content }: { content: string }): React.JSX.Element {
+function ReplyActionBar({
+  content,
+  visible
+}: {
+  content: string
+  visible: boolean
+}): React.JSX.Element {
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<number | null>(null)
 
@@ -222,9 +228,17 @@ function ReplyActionBar({ content }: { content: string }): React.JSX.Element {
   }
 
   return (
-    <div className="-ml-1.5 flex items-center gap-1 pt-0.5">
+    <div
+      aria-hidden={!visible}
+      className={cn(
+        '-ml-1.5 flex items-center gap-1 pt-0.5 transition-opacity duration-150',
+        visible ? 'opacity-100' : 'pointer-events-none opacity-0'
+      )}
+    >
       <button
         type="button"
+        tabIndex={visible ? 0 : -1}
+        disabled={!visible}
         onClick={handleCopy}
         title={copied ? '已复制' : '复制'}
         aria-label={copied ? '已复制' : '复制'}
@@ -238,6 +252,8 @@ function ReplyActionBar({ content }: { content: string }): React.JSX.Element {
       </button>
       <button
         type="button"
+        tabIndex={visible ? 0 : -1}
+        disabled={!visible}
         title="更多操作"
         aria-label="更多操作"
         className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
@@ -255,10 +271,26 @@ const TurnItem = memo(function TurnItem({
   turn: ProjectedTurn
   canEditUserMessage: boolean
 }): React.JSX.Element {
-  const [processOpen, setProcessOpen] = useState(false)
   const isRunning = turn.status === 'running'
+  // 运行中默认展开挂载，结束时切为 false 触发 Radix Collapsible 平滑收起；历史轮次初始即折叠。
+  const [processOpen, setProcessOpen] = useState(isRunning)
+  const [wasRunning, setWasRunning] = useState(isRunning)
+  const [expandedAfterFinish, setExpandedAfterFinish] = useState(false)
+  if (isRunning && !wasRunning) {
+    setWasRunning(true)
+    setProcessOpen(true)
+    setExpandedAfterFinish(false)
+  } else if (!isRunning && wasRunning) {
+    setWasRunning(false)
+    setProcessOpen(false)
+  }
+
   const lastItem = turn.items[turn.items.length - 1]
-  const finalItem = !isRunning && lastItem?.kind === 'text' ? lastItem : null
+  const textTail = lastItem?.kind === 'text' ? lastItem : null
+  const finalItem = !isRunning ? textTail : null
+  const processItems = textTail ? turn.items.slice(0, -1) : turn.items
+  const showProcess = processItems.length > 0 || (isRunning && !turn.error && !textTail)
+  const canCollapse = Boolean(finalItem && processItems.length > 0)
 
   const durationText = formatDurationZh(turn.durationMs)
   const collapsedLabel = durationText ? `用时 ${durationText}` : '执行过程'
@@ -274,28 +306,52 @@ const TurnItem = memo(function TurnItem({
       )}
 
       <div className="space-y-3">
-        {finalItem && turn.items.length > 1 && (
+        {showProcess && (
           <Collapsible.Root
-            open={processOpen}
-            onOpenChange={setProcessOpen}
-            className="border-b border-hairline pb-3"
+            open={canCollapse ? processOpen : true}
+            onOpenChange={(next) => {
+              setProcessOpen(next)
+              if (canCollapse && next) setExpandedAfterFinish(true)
+            }}
+            className={cn(
+              'border-b transition-colors duration-300',
+              canCollapse ? 'border-hairline' : 'border-transparent'
+            )}
           >
-            <Collapsible.Trigger className="inline-flex items-center gap-1 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
-              <span>{collapsedLabel}</span>
-              <ChevronRight className={cn('tewio-chevron h-4 w-4', processOpen && 'rotate-90')} />
-            </Collapsible.Trigger>
+            <div
+              aria-hidden={!canCollapse}
+              className={cn(
+                'tewio-process-trigger grid',
+                canCollapse
+                  ? 'grid-rows-[1fr] opacity-100'
+                  : 'pointer-events-none grid-rows-[0fr] opacity-0'
+              )}
+            >
+              <div className="overflow-hidden">
+                <div className="pb-3">
+                  <Collapsible.Trigger
+                    tabIndex={canCollapse ? 0 : -1}
+                    disabled={!canCollapse}
+                    className="inline-flex items-center gap-1 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary"
+                  >
+                    <span>{collapsedLabel}</span>
+                    <ChevronRight
+                      className={cn('tewio-chevron h-4 w-4', processOpen && 'rotate-90')}
+                    />
+                  </Collapsible.Trigger>
+                </div>
+              </div>
+            </div>
             <Collapsible.Content className="tewio-collapsible">
-              <div className="pt-3">
-                <TurnItemList items={turn.items.slice(0, -1)} />
+              <div className={cn(expandedAfterFinish && 'pb-3')}>
+                <TurnItemList items={processItems} streaming={isRunning && !textTail} />
               </div>
             </Collapsible.Content>
           </Collapsible.Root>
         )}
 
-        {(turn.items.length > 0 || (isRunning && !turn.error)) && (
-          <TurnItemList items={finalItem ? [finalItem] : turn.items} streaming={isRunning} />
-        )}
-        {finalItem && <ReplyActionBar content={finalItem.text} />}
+        {textTail && <TurnItemList items={[textTail]} streaming={isRunning} />}
+        {textTail && <ReplyActionBar content={textTail.text} visible={!isRunning} />}
 
         {turn.error && (
           <div className="flex items-start gap-2 rounded-panel border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">
@@ -352,7 +408,8 @@ export function ConversationView(): React.JSX.Element {
       return
     }
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
-    if (distanceFromBottom < 180) {
+    // ScrollArea 内层为启用弹性滚动带有 1px 最小溢出，已在底部附近时不触发多余平滑滚动。
+    if (distanceFromBottom > 2 && distanceFromBottom < 180) {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     }
   }, [activeSessionId, loadingSession, messages, showStartup, timeline.pendingInteractions.length])

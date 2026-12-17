@@ -206,13 +206,16 @@ export function projectSessionToTimeline(
       const createdAt = toIso(msg.created)
       const turn = ensurePersistedTurn(`msg:${msg.id}`, createdAt)
 
+      let thinkOrdinal = 0
+      let textOrdinal = 0
       msg.content.forEach((part, idx) => {
         if (!part) return
         const streaming = isRunning && msg.completed === undefined && idx === msg.content.length - 1
         // Pi 的 reasoning.started 先于首段思考文字；历史中仍跳过空内容。
+        // 按同类可见序号编号，避免实时流含空块而快照省略空块时 React key 偏移导致重挂载。
         if (part.type === 'reasoning' && (part.text || streaming)) {
           turn.items.push({
-            id: `${msg.id}:think:${idx}`,
+            id: `${msg.id}:think:${thinkOrdinal++}`,
             kind: 'thinking',
             text: part.text,
             streaming,
@@ -220,7 +223,7 @@ export function projectSessionToTimeline(
           })
         } else if (part.type === 'text' && part.text) {
           turn.items.push({
-            id: `${msg.id}:text:${idx}`,
+            id: `${msg.id}:text:${textOrdinal++}`,
             kind: 'text',
             text: part.text,
             streaming

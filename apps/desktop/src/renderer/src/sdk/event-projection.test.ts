@@ -230,6 +230,34 @@ describe('event-projection', () => {
     ])
   })
 
+  it('keeps stable text item ids when a snapshot omits an empty leading reasoning part', () => {
+    const live: SessionMessage[] = []
+    applyTranscriptEvent(live, {
+      type: 'session.reasoning.started',
+      created: BASE_MS,
+      data: { sessionId: 'ses_1', messageId: 'msg_a1', ordinal: 0 }
+    })
+    applyTranscriptEvent(live, {
+      type: 'session.text.delta',
+      created: BASE_MS + 100,
+      data: { sessionId: 'ses_1', messageId: 'msg_a1', ordinal: 1, delta: 'Answer' }
+    })
+    const liveItem = projectSessionToTimeline(live, true).turns[0].items.at(-1)
+    const persisted: SessionMessage[] = [
+      {
+        id: 'msg_a1',
+        type: 'assistant',
+        content: [{ type: 'text', text: 'Answer' }],
+        stopReason: 'stop',
+        created: BASE_MS,
+        completed: BASE_MS + 200
+      }
+    ]
+    const persistedItem = projectSessionToTimeline(persisted, false).turns[0].items.at(-1)
+    expect(liveItem?.id).toBe('msg_a1:text:0')
+    expect(persistedItem?.id).toBe(liveItem?.id)
+  })
+
   it('classifies read, command, and action tools deterministically', () => {
     expect(classifyTool('read')).toBe('read')
     expect(classifyTool('grep')).toBe('read')

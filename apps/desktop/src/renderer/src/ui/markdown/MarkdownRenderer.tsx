@@ -1,6 +1,6 @@
 import { isValidElement, memo, useMemo, useState, type ReactNode } from 'react'
-import ReactMarkdown from 'react-markdown'
-import type { Pluggable } from 'unified'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import type { PluggableList } from 'unified'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
@@ -61,64 +61,75 @@ function extractText(node: ReactNode): string {
   return ''
 }
 
+const REMARK_PLUGINS: PluggableList = [remarkGfm, remarkMath]
+const BASE_REHYPE_PLUGINS: PluggableList = [
+  [rehypeKatex, { strict: false }],
+  [rehypeHighlight, { detect: false, ignoreMissing: true }]
+]
+
+// 组件映射提升到模块级，避免每次渲染生成新函数引用导致 CodeBlock、表格和链接卸载重挂载。
+const MARKDOWN_COMPONENTS: Components = {
+  a({ href, children, ...props }) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
+        {children}
+      </a>
+    )
+  },
+  table({ children, ...props }) {
+    return (
+      <div className="my-3 overflow-hidden rounded-card border border-hairline">
+        <div className="overflow-x-auto">
+          <table {...props}>{children}</table>
+        </div>
+      </div>
+    )
+  },
+  pre({ children }) {
+    let language: string | null = null
+    if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
+      const match = /language-([\w-]+)/.exec(children.props.className || '')
+      language = match ? match[1] : null
+    }
+    const rawCode = extractText(children).replace(/\n$/, '')
+    return (
+      <CodeBlock language={language} rawCode={rawCode}>
+        {children}
+      </CodeBlock>
+    )
+  }
+}
+
 export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   streaming = false
 }: {
   content: string
-  /** 正在流式输出：逐字推进并淡入新增字符。完成后传 false 直接全量渲染。 */
+  /** 正在流式输出：逐字推进并淡入新增字符。完成后平滑收尾，不触发全量重绘。 */
   streaming?: boolean
 }): React.JSX.Element {
-  const { visible } = useStreamingText(content, streaming)
+  const visible = useStreamingText(content, streaming)
   const normalized = useMemo(() => normalizeMathDelimiters(visible), [visible])
-  // 游标由插件自行推进；streaming 切换时换一个新对象即为重置。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const cursor = useMemo<StreamCursor>(() => ({ freshFrom: 0, renderedLength: 0 }), [streaming])
-  const animate = streaming
-
-  return (
-    <div className="tewio-prose">
+  // 流式结束时保留同一插件链和游标，避免移除 rehypeStreamFresh 触发同步全量重解析与淡入中断。
+  const [streamed, setStreamed] = useState(streaming)
+  if (streaming && !streamed) setStreamed(true)
+  const [cursor] = useState<StreamCursor>(() => ({ freshFrom: 0, renderedLength: 0 }))
+  const rehypePlugins = useMemo<PluggableList>(
+    () => (streamed ? [...BASE_REHYPE_PLUGINS, [rehypeStreamFresh, cursor]] : BASE_REHYPE_PLUGINS),
+    [streamed, cursor]
+  )
+  const rendered = useMemo(
+    () => (
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[
-          [rehypeKatex, { strict: false }],
-          [rehypeHighlight, { detect: false, ignoreMissing: true }],
-          ...(animate ? [[rehypeStreamFresh, cursor] satisfies Pluggable] : [])
-        ]}
-        components={{
-          a({ href, children, ...props }) {
-            return (
-              <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
-                {children}
-              </a>
-            )
-          },
-          table({ children, ...props }) {
-            return (
-              <div className="my-3 overflow-hidden rounded-card border border-hairline">
-                <div className="overflow-x-auto">
-                  <table {...props}>{children}</table>
-                </div>
-              </div>
-            )
-          },
-          pre({ children }) {
-            let language: string | null = null
-            if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
-              const match = /language-([\w-]+)/.exec(children.props.className || '')
-              language = match ? match[1] : null
-            }
-            const rawCode = extractText(children).replace(/\n$/, '')
-            return (
-              <CodeBlock language={language} rawCode={rawCode}>
-                {children}
-              </CodeBlock>
-            )
-          }
-        }}
+        remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={rehypePlugins}
+        components={MARKDOWN_COMPONENTS}
       >
         {normalized}
       </ReactMarkdown>
-    </div>
+    ),
+    [normalized, rehypePlugins]
   )
+
+  return <div className="tewio-prose">{rendered}</div>
 })

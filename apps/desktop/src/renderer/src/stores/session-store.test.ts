@@ -737,6 +737,84 @@ describe('useSessionStore async races, session switching, and live stream sync',
     expect(useSessionStore.getState().error).toBeNull()
   })
 
+  it('preserves unchanged message references across post-stream snapshot sync', async () => {
+    const session = makeSummary('stable')
+    const prior = [
+      makeMessage('u1', 'user', 'Turn 1', 1),
+      makeMessage('a1', 'assistant', 'Reply 1', 2)
+    ]
+    const user2 = makeMessage('u2', 'user', 'Turn 2', 3)
+    const reply2 = makeMessage('a2', 'assistant', 'Done', 4)
+    let channel: SseChannel | null = null
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/start'))
+        return jsonResponse({ session_id: 'stable', runId: 'run', status: 'running' }, 202)
+      if (url.includes('/stream')) {
+        channel = createSseChannel(init?.signal)
+        return channel.response
+      }
+      if (url.endsWith('/snapshot')) {
+        return jsonResponse(
+          snapshot(
+            session,
+            [...prior, user2, reply2].map((m) => ({ ...m }))
+          )
+        )
+      }
+      return jsonResponse([session])
+    }) as typeof fetch
+
+    useSessionStore.setState({
+      activeSessionId: session.session_id,
+      activeWorkspaceDir: session.workspace_dir,
+      messages: prior
+    })
+    useSessionStore.getState().setDraft({ text: 'Turn 2' })
+    await useSessionStore.getState().submitPrompt()
+    await flushMicrotasks()
+
+    channel!.push(
+      makeEvent(1, {
+        type: 'session.user.submitted',
+        created: user2.created,
+        data: { sessionId: 'stable', messageId: 'u2', text: 'Turn 2', delivery: 'prompt' }
+      })
+    )
+    channel!.push(
+      makeEvent(2, {
+        type: 'session.text.delta',
+        created: reply2.created,
+        data: { sessionId: 'stable', messageId: 'a2', ordinal: 0, delta: 'Done' }
+      })
+    )
+    channel!.push(
+      makeEvent(3, {
+        type: 'session.step.ended',
+        created: reply2.created,
+        data: { sessionId: 'stable', messageId: 'a2', stopReason: 'stop' }
+      })
+    )
+    await flushMicrotasks()
+    const liveMessages = useSessionStore.getState().messages
+    expect(liveMessages).toHaveLength(4)
+    channel!.push(
+      makeEvent(4, {
+        type: 'session.execution.succeeded',
+        created: reply2.created + 10,
+        data: { sessionId: 'stable' }
+      })
+    )
+    channel!.close()
+    await flushMicrotasks()
+
+    const settled = useSessionStore.getState().messages
+    expect(settled).toBe(liveMessages)
+    expect(settled[0]).toBe(prior[0])
+    expect(settled[1]).toBe(prior[1])
+  })
+
   it('submits interaction reply and cancel requests to unified interaction routes', async () => {
     const calls: Array<{ url: string; body: unknown }> = []
 

@@ -89,6 +89,43 @@ function upsertSessionSummary(
   return next
 }
 
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((v, i) => deepEqual(v, b[i]))
+    )
+  }
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  for (const key of Object.keys(left)) {
+    if (!deepEqual(left[key], right[key])) return false
+  }
+  for (const key of Object.keys(right)) {
+    if (right[key] !== undefined && !(key in left)) return false
+  }
+  return true
+}
+
+/** 合并快照消息时复用未变化的旧引用，避免历史轮次和滚动监听因整组替换而无效重算。 */
+function reconcileMessages(
+  prev: readonly SessionMessage[],
+  next: SessionMessage[]
+): SessionMessage[] {
+  let changed = prev.length !== next.length
+  const merged = next.map((message, index) => {
+    const existing = prev[index]
+    if (existing && deepEqual(existing, message)) return existing
+    changed = true
+    return message
+  })
+  return changed ? merged : (prev as SessionMessage[])
+}
+
 const HIGH_FREQUENCY_EVENTS = new Set<string>([
   'session.text.delta',
   'session.reasoning.delta',
@@ -211,10 +248,10 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     const batch = pendingEventsBuffer
     pendingEventsBuffer = []
     set((state) => {
-      const messages = state.messages.slice()
+      const nextMessages = state.messages.slice()
       let { queue, pendingInteractions, notice, error } = state
       for (const { event, seq } of batch) {
-        applyTranscriptEvent(messages, event)
+        applyTranscriptEvent(nextMessages, event)
         switch (event.type) {
           case 'session.queue.updated':
             queue = event.data.queue
@@ -264,6 +301,10 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
             break
         }
       }
+      const messagesChanged =
+        nextMessages.length !== state.messages.length ||
+        nextMessages.some((item, index) => item !== state.messages[index])
+      const messages = messagesChanged ? nextMessages : state.messages
       const awaitingTurn =
         state.awaitingTurn &&
         messages.length === state.messages.length &&
@@ -371,7 +412,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       const { session, runId, seq, messages, queue, pendingInteractions, returned } = snapshot
       restore(sessionId, returned)
       set((state) => ({
-        messages,
+        messages: reconcileMessages(state.messages, messages),
         queue,
         pendingInteractions,
         notice: null,
