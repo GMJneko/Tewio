@@ -1,6 +1,60 @@
 @import 'tailwindcss';
 
+/* Bundled Maple Mono (Latin/code only; CJK falls through to system UI fonts) */
+@font-face {
+  font-family: 'Maple Mono';
+  src: url('../assets/fonts/maple-mono/MapleMono-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Maple Mono';
+  src: url('../assets/fonts/maple-mono/MapleMono-Italic.ttf') format('truetype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Maple Mono';
+  src: url('../assets/fonts/maple-mono/MapleMono-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Maple Mono';
+  src: url('../assets/fonts/maple-mono/MapleMono-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Maple Mono';
+  src: url('../assets/fonts/maple-mono/MapleMono-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Maple Mono';
+  src: url('../assets/fonts/maple-mono/MapleMono-BoldItalic.ttf') format('truetype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 @theme {
+  /* Unified monospace stack: Maple Mono for Latin/code, system CJK fonts for Chinese comments */
+  --font-mono:
+    'Maple Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'PingFang SC',
+    'Microsoft YaHei', monospace;
+
   /* Tewio Desktop semantic typography scale (floor = 12px) */
   --text-caption: 12px;
   --text-caption--line-height: 16px;
@@ -956,7 +1010,7 @@ body,
 }
 
 .tewio-prose :not(pre) > code {
-  font-family: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-code);
   background-color: var(--bg-subtle);
   padding: 0.12em 0.38em;
@@ -965,6 +1019,7 @@ body,
 }
 
 .tewio-prose pre code {
+  font-family: var(--font-mono);
   background: transparent;
   padding: 0;
   font-size: var(--text-code);

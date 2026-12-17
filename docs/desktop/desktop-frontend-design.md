@@ -126,6 +126,8 @@ Token 统一定义在 `app/styles/tokens.css`，**业务代码禁止写死色值
 | `text-heading` | 16 / 24 | 页面与弹窗标题、Markdown H2 |
 | `text-display` | 30 / 40 | 空态欢迎标语 |
 
+等宽文本和 Markdown 代码共用 `--font-mono`。桌面端内置 Maple Mono，中文使用系统字体。
+
 禁止 `text-xs/sm/base/lg` 和 `text-[11px]` 这类写法。
 
 ### 4.2 颜色
@@ -188,6 +190,7 @@ apps/desktop/src/
 ├── preload/             # contextBridge 暴露 window.tewioDesktop
 └── renderer/src/
     ├── app/             # 组装根：App、bootstrap（唯一注册点）、全局样式与 Token
+    │   └── assets/      # 样式引用的字体等静态资源
     ├── shell/           # 工作台骨架：布局、Sidebar、TopBar、InspectorDrawer、注册表与契约
     ├── features/        # 业务模块，一个 feature 一个目录，互不 import
     │   ├── chat/        # 会话与输入
