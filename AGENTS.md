@@ -17,7 +17,7 @@ The directory trees live in the design docs only: the package level in `architec
 ## Commands (run from the repo root)
 
 ```bash
-pnpm dev                  # build and watch the runtime bundle, then launch the desktop app
+pnpm dev                  # compile and watch local runtime code, then launch the desktop app
 pnpm dev:runtime          # runtime only (tsx watch)
 pnpm dev:desktop:attach   # desktop attached to an external runtime at 127.0.0.1:8765 (TEWIO_RUNTIME_URL)
 pnpm typecheck            # protocol + runtime + desktop
@@ -25,7 +25,7 @@ pnpm lint                 # ESLint (desktop only)
 pnpm format               # Prettier (desktop only)
 pnpm check                # lint + typecheck
 pnpm test                 # runtime tests, then desktop tests (vitest run)
-pnpm build:runtime        # esbuild single-file bundle -> services/agent-runtime/dist/main.js (+ dist/skills/)
+pnpm build:runtime        # compile to services/agent-runtime/dist/ and deploy with production dependencies to out/
 pnpm build:desktop        # desktop build includes runtime, desktop typecheck and electron-vite build
 pnpm --filter @tewio/desktop start  # build once and preview the desktop app
 ```
@@ -51,7 +51,7 @@ The Electron main process (`src/main/sidecar/`) spawns the runtime as a sidecar 
 2. the packaged `resources/runtime/main.js`
 3. `services/agent-runtime/dist/main.js` in development and preview
 
-A missing entry fails startup. `pnpm dev` waits for the first successful esbuild build and watches runtime dependencies and bundled Skill assets. Restart the Sidecar to load updated code. `TEWIO_RUNTIME_URL` attaches to an external runtime without spawning a child. Both overrides skip the development watcher. Use `pnpm dev:runtime` for independent source debugging with `tsx watch`.
+A missing entry fails startup. `pnpm dev` waits for the first successful esbuild build and watches Runtime and protocol source plus builtin Skill assets. Restart the Sidecar to load updated code. `TEWIO_RUNTIME_URL` attaches to an external runtime without spawning a child. Both overrides skip the development watcher. Use `pnpm dev:runtime` for independent source debugging with `tsx watch`.
 
 The renderer talks to the runtime over HTTP/SSE through `src/renderer/src/sdk/`: `runtime-client`, `sse-parser`, and `event-projection`, which projects `AgentEvent`s into UI state. Main and renderer share IPC contracts in `src/shared/ipc-contracts.ts`.
 
@@ -106,7 +106,7 @@ These are enforced by `no-restricted-imports` in `eslint.config.mjs`; `app/` is 
   - Pi validates model fields.
   - `GET /skills` and session injection both use Pi `loadSkills()`, with priority workspace `.agents/skills` > `~/.tewio/skills` > configured > enabled package skills > builtin.
 - `POST /sessions/:id/abort` returns 204 only after the turn ends, extensions shut down and the final persistence completes.
-- The bundled build stubs out Bun APIs, Photon, QuickJS WASI, Koffi and the native clipboard. Features that depend on them are not available in `dist/`.
+- esbuild compiles Runtime and `@tewio/protocol` together. All packages in the Runtime's `dependencies` are external and loaded by Node. `pnpm deploy --prod` stages `out/dist` and `out/node_modules` for distribution. Electron copies both to `resources/runtime`. Pi resolves its own workers, WASM and SDK assets. CodeMode remains opt-in through Pi extensions.
 
 ### Extensions
 

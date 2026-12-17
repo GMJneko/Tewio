@@ -71,7 +71,7 @@ describe('event-projection', () => {
     const timeline = projectSessionToTimeline(messages)
     expect(timeline.turns).toHaveLength(1)
     const turn = timeline.turns[0]
-    expect(turn.userText).toBe('Check git status')
+    expect(turn.user?.text).toBe('Check git status')
     expect(turn.status).toBe('completed')
     expect(turn.items.map((item) => item.kind)).toEqual(['thinking', 'text', 'tool_group', 'text'])
 

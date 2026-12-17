@@ -37,7 +37,7 @@ main / runtime（组装根）
 
 ```text
 services/agent-runtime/
-├── scripts/build.ts         # esbuild 单次或增量构建 dist/main.js，同步已注册的内置 Skill 到 dist/skills/
+├── scripts/build.ts         # esbuild 单次或增量编译 Runtime 与协议，同步内置 Skill
 ├── src/
 │   ├── main.ts              # 进程入口：loadConfig → createRuntime().start() → @hono/node-server、优雅退出
 │   ├── config.ts            # 进程配置：MODE=local|cloud、HOST/PORT、RUNTIME_AUTH_TOKEN、TEWIO_HOME、CORS
@@ -51,6 +51,12 @@ services/agent-runtime/
 │   └── shared/              # 无依赖底层：领域错误、供应商协议归一化、串行锁、跨层接口契约（如 HITL 交互门）
 └── tests/e2e/               # 真实 HTTP/SSE + Pi Agent + SQLite + Fake OpenAI Server 端到端测试
 ```
+
+### Sidecar 构建产物
+
+开发和发布共用 esbuild 配置。工作区协议以 TypeScript 源码提供，作为构建依赖编入 `dist/main.js`。Runtime 的 `dependencies` 保留为 Node 原生导入，Pi 自行定位 Worker、WASM 和 SDK 资源。
+
+开发时直接使用工作区安装的依赖。发布构建调用 `pnpm deploy --prod`，按工作区锁文件将编译产物和生产依赖部署到 `out/`。部署命令单独指定 hoisted 布局，避免依赖指向开发机的符号链接。独立部署需要同时保留 `out/dist/` 和 `out/node_modules/`。
 
 ### 本地数据目录
 
@@ -108,7 +114,8 @@ services/agent-runtime/
 
 ## 4. 会话一致性
 
-- 新会话先用首条输入截取临时标题。首次提交后并行调用当前模型生成标题，独立请求关闭思考，不带工具或历史，不阻塞本轮终态。生成期间会话摘要带 `title_pending: true`，桌面端继续刷新列表。结果只替换 SQLite 中未变更的临时标题，不改变排序或向已关闭的 Pi 会话树追加条目；失败、超时或中止保留原标题，续聊不重试。
+- `start`、`steer` 和 `follow-up` 可携带 `images: [{ mimeType, data }]`，`data` 为纯 Base64。有图片时文本可以是空字符串。每条最多 4 张 PNG、JPEG、WebP 或 GIF，单张原图最多 12 MiB。接受前检查模型和命令是否支持图片。Pi 负责按实际模型限制缩放，处理后的图片进入会话历史和提交事件。队列更新仅含图片数量，未消费消息退回时附原图。
+- 纯图片开场的会话使用“图片”作为标题，省去标题请求。有文字的新会话先用首条输入截取临时标题。首次提交后并行调用当前模型生成标题，独立请求关闭思考，不带工具或历史，不阻塞本轮终态。生成期间会话摘要带 `title_pending: true`，桌面端继续刷新列表。结果只替换 SQLite 中未变更的临时标题，不改变排序或向已关闭的 Pi 会话树追加条目；失败、超时或中止保留原标题，续聊不重试。
 
 - 技能列表与会话注入共用 Pi `loadSkills({ includeDefaults: false, ... })`。Tewio 按工作区、全局、配置路径、已启用的插件包技能（按添加顺序）、内置文件传入来源；请求中的 `skills` 只替换配置路径。Pi 负责递归发现、YAML 解析、去重和诊断。`skillsOverride` 直接传入原生结果。列表按名称排序并返回技能目录和来源；模型使用文件路径，标记 `disable-model-invocation: true` 的技能不进入自动发现提示词，仍可通过 `/skill:name` 展开。
 - 命令目录使用与会话相同的 Pi ResourceLoader。空闲时加载已启用的 ExtensionFactory 并从 ExtensionRunner 读取注册名，无需配置模型，不创建持久化会话。运行中读取当前实例，沿用本轮设置。提示词模板按工作区 `.pi/prompts/`、本地 `~/.tewio/prompts/`、已启用的插件包顺序加载。Pi 负责解析模板、参数替换及同名扩展调用名的分配。

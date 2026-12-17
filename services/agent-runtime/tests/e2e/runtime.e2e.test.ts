@@ -25,6 +25,11 @@ import { loadConfig } from '../../src/config.ts'
 import { createHttpApp } from '../../src/http/app.ts'
 import { createRuntime } from '../../src/runtime.ts'
 
+const png = {
+    mimeType: 'image/png',
+    data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+}
+
 interface RecordedLlmRequest {
     url: string
     authorization: string | null
@@ -594,6 +599,43 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
         }
     })
 
+    it('delivers image-only prompts to vision models and restores the same images in history', async () => {
+        const tewioHome = makeTempDir('tewio-images-')
+        const rt = await startTestRuntime({ tewioHome })
+        const fake = await startFakeOpenAiServer([])
+        const url = `${rt.baseUrl}/sessions/images`
+        const headers = rt.authHeaders
+        const start = (images: unknown[], input_modalities = ['text', 'image']) =>
+            fetch(`${url}/start`, {
+                headers, method: 'POST',
+                body: JSON.stringify({
+                    prompt: '', images, workspace_dir: tewioHome,
+                    endpoint: { model: 'vision', base_url: fake.baseUrl, api_key: 'test', input_modalities }
+                })
+            })
+        try {
+            expect((await start([])).status).toBe(422)
+            expect((await start([{ ...png, data: 'invalid!' }])).status).toBe(422)
+            expect((await start([png], ['text'])).status).toBe(400)
+            expect((await start([png])).status).toBe(202)
+            const events = await readSseEvents(`${url}/stream`, headers)
+            const submitted = events.find(({ event }) => event.type === 'session.user.submitted')
+            const history = await (await fetch(`${url}/messages`, { headers })).json() as SessionMessage[]
+            expect(submitted?.event.data).toMatchObject({ text: '', images: [png] })
+            expect(history[0]).toMatchObject({ type: 'user', text: '', images: [png] })
+            expect(fake.requests).toHaveLength(1)
+            expect(fake.requests[0].body.messages?.at(-1)?.content).toContainEqual(
+                expect.objectContaining({ type: 'image_url', image_url: expect.objectContaining({
+                    url: `data:image/png;base64,${png.data}`
+                }) })
+            )
+            expect(fake.titleRequests).toHaveLength(0)
+        } finally {
+            await rt.close()
+            await fake.close()
+        }
+    })
+
     it('pins credentials during a run and projects queued messages only at delivery', async () => {
         const tewioHome = makeTempDir('tewio-home-')
         const refreshed: string[] = []
@@ -628,7 +670,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                     name: 'Pinned',
                     base_url: fake.baseUrl,
                     api_key: key,
-                    models: [{ id: 'chat' }]
+                    models: [{ id: 'chat', input_modalities: ['text', 'image'] }]
                 })
             })
         const start = () =>
@@ -646,10 +688,12 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                 if (event.type !== 'interaction.requested') return
                 expect((await configure('next')).status).toBe(200)
                 for (const route of ['follow-up', 'steer', 'follow-up']) {
-                    expect((await post(route, { message: 'same' })).status).toBe(204)
+                    expect((await post(route, { message: 'same', images: [png] })).status).toBe(204)
                 }
                 const waiting = await snapshot()
                 expect(waiting.pendingInteractions).toHaveLength(1)
+                expect(waiting.queue.map((item) => item.imageCount)).toEqual([1, 1, 1])
+                expect(waiting.queue[0]).not.toHaveProperty('images')
                 expect(waiting.queue.map((item) => item.delivery)).toEqual([
                     'steer',
                     'follow_up',
@@ -669,6 +713,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                 'follow_up',
                 'follow_up'
             ])
+            expect(consumed.slice(1).map((item) => item.images)).toEqual([[png], [png], [png]])
             const final = await snapshot()
             expect(
                 final.messages.filter((message) => message.type === 'user').map((item) => item.id)
@@ -1284,6 +1329,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                     workspace_dir: workspace,
                     endpoint: {
                         model: 'test-model',
+                        input_modalities: ['text', 'image'],
                         base_url: fakeLlm.baseUrl,
                         api_protocol: 'openai-completions',
                         api_key: 'sk-test-key'
@@ -1302,7 +1348,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                                 {
                                     method: 'POST',
                                     headers: rt.authHeaders,
-                                    body: JSON.stringify({ message: route })
+                                    body: JSON.stringify({ message: route, images: [png] })
                                 }
                             )
                             expect(submitted.status).toBe(204)
@@ -1322,7 +1368,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             })
             expect(await restored.json()).toMatchObject({
                 queue: [],
-                returned: [{ text: 'follow-up' }, { text: 'steer' }]
+                returned: [{ text: 'follow-up', images: [png] }, { text: 'steer', images: [png] }]
             })
         } finally {
             await rt.close()

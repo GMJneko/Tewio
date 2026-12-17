@@ -29,8 +29,9 @@ export function ComposerInput({
   const selected = useWorkbenchStore((s) => s.selectedWorkspaceDir)
   const workspace = useSessionStore((s) => s.activeWorkspaceDir) ?? selected
   const running = useSessionStore((s) => (s.isStreaming ? s.activeSessionId : null))
-  const text = useSessionStore((s) => s.drafts[s.activeSessionId ?? ''] ?? '')
-  const setText = useSessionStore((s) => s.setDraft)
+  const text = useSessionStore((s) => s.drafts[s.activeSessionId ?? '']?.text ?? '')
+  const setDraft = useSessionStore((s) => s.setDraft)
+  const addAttachments = useSessionStore((s) => s.addAttachments)
   const [caret, setCaret] = useState(0)
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState(false)
@@ -99,8 +100,23 @@ export function ComposerInput({
     if (!match) return
     const next = applySlashCommand(text, command.name, match.replaceEnd)
     pendingCaret.current = next.caret
-    setText(next.text)
+    setDraft({ text: next.text })
     setCaret(next.caret)
+    setDismissed(true)
+  }
+
+  function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>): void {
+    const clipboard = event.clipboardData
+    const files = Array.from(clipboard.files)
+    if (!files.length) return
+    // 表格等富文本可能同时提供位图。Finder 则会在复制文件时附带纯文本文件名。
+    if (
+      clipboard.getData('text/plain').trim() &&
+      !files.some((file) => window.tewioDesktop.getPathForFile(file))
+    )
+      return
+    event.preventDefault()
+    void addAttachments(files)
     setDismissed(true)
   }
 
@@ -138,18 +154,20 @@ export function ComposerInput({
         <div className="px-4 pb-1.5 pt-3.5">
           <textarea
             ref={input}
+            data-chat-input
             rows={1}
             value={text}
             aria-autocomplete="list"
             aria-controls={active ? listId : undefined}
             aria-activedescendant={optionId}
             onChange={(event) => {
-              setText(event.currentTarget.value)
+              setDraft({ text: event.currentTarget.value })
               setCaret(event.currentTarget.selectionStart)
               setHighlight(0)
               setDismissed(false)
             }}
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onPaste={handlePaste}
             onKeyDown={handleKeyDown}
             disabled={disabled}
             placeholder={placeholder}

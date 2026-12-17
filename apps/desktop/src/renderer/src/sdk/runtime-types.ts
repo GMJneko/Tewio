@@ -24,6 +24,7 @@ export type {
   MessageControlRequest,
   ModelEndpointInput,
   ModelRef,
+  PendingQueue,
   PermissionDecision,
   PermissionInteractionRequest,
   PluginCatalog,
@@ -52,5 +53,6 @@ export type {
   StartSessionResponse,
   ThinkingLevel,
   TokenUsage,
+  UserInput,
   UserMessageDelivery
 } from '@tewio/protocol'

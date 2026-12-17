@@ -152,6 +152,11 @@ async function flushMicrotasks(): Promise<void> {
   await new Promise((r) => setTimeout(r, 15))
 }
 
+const png = {
+  mimeType: 'image/png',
+  data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+} as const
+
 describe('useSessionStore async races, session switching, and live stream sync', () => {
   const originalFetch = globalThis.fetch
 
@@ -192,19 +197,64 @@ describe('useSessionStore async races, session switching, and live stream sync',
     globalThis.fetch = originalFetch
     vi.useRealTimers()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('restores the welcome draft when the runtime rejects a new command', async () => {
     useWorkbenchStore.getState().setSelectedWorkspace('/workspace/test')
-    useSessionStore.getState().setDraft('/compact ')
+    useSessionStore.getState().setDraft({ text: '/compact ' })
     globalThis.fetch = vi
       .fn()
       .mockResolvedValue(jsonResponse({ error: { message: 'No history' } }, 400))
-    await useSessionStore.getState().submitPrompt('/compact')
+    await useSessionStore.getState().submitPrompt()
     const { activeSessionId, drafts, error } = useSessionStore.getState()
     expect(activeSessionId).toBeNull()
-    expect(drafts).toEqual({ '': '/compact ' })
+    expect(drafts).toEqual({ '': { text: '/compact ' } })
     expect(error).toBe('No history')
+  })
+
+  it('sends local files alone or alongside text and images, retaining rejected attachments', async () => {
+    const path = '/workspace/test/本地 记录.md'
+    const file = new File(['private content'], '本地 记录.md', { type: 'text/markdown' })
+    vi.stubGlobal('window', { tewioDesktop: { getPathForFile: () => path } })
+    useWorkbenchStore.getState().setSelectedWorkspace('/workspace/test')
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ error: { message: 'Rejected' } }, 400))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    globalThis.fetch = request
+    const store = useSessionStore.getState()
+    await store.addAttachments([file, file])
+    await store.submitPrompt()
+    const { prompt } = JSON.parse(request.mock.calls[0][1].body)
+    expect(prompt).toContain(path)
+    expect(prompt).not.toContain('private content')
+    expect(useSessionStore.getState().drafts[''].files).toEqual([path])
+    useSessionStore.setState({ activeSessionId: 'edit', isStreaming: true })
+    store.setDraft({ text: '看看这些', images: [png] })
+    await store.addAttachments([file])
+    await store.sendFollowUp()
+    const queued = JSON.parse(request.mock.calls[1][1].body)
+    expect(queued.message).toContain(path)
+    expect(queued.message).toContain('看看这些')
+    expect(queued.images).toEqual([png])
+    expect(useSessionStore.getState().drafts.edit.files).toEqual([])
+  })
+
+  it('sends an image without text and restores it when the selected model rejects it', async () => {
+    useWorkbenchStore.getState().setSelectedWorkspace('/workspace/test')
+    const request = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ error: { message: 'Text only' } }, 400))
+    globalThis.fetch = request
+    useSessionStore.getState().setDraft({ images: [png] })
+    await useSessionStore.getState().submitPrompt()
+    expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ prompt: '', images: [png] })
+    expect(useSessionStore.getState()).toMatchObject({
+      activeSessionId: null,
+      drafts: { '': { text: '', images: [png] } },
+      error: 'Text only'
+    })
   })
 
   it('surfaces a command failure even if the run has ended before the first snapshot', async () => {
@@ -232,7 +282,8 @@ describe('useSessionStore async races, session switching, and live stream sync',
       }
       return jsonResponse([session])
     })
-    await useSessionStore.getState().submitPrompt('/compact')
+    useSessionStore.getState().setDraft({ text: '/compact' })
+    await useSessionStore.getState().submitPrompt()
     await flushMicrotasks()
     expect(useSessionStore.getState().error).toBe('Too short')
     expect(useSessionStore.getState().isStreaming).toBe(false)
@@ -275,7 +326,8 @@ describe('useSessionStore async races, session switching, and live stream sync',
       drafts: {}
     })
 
-    const submitAPromise = useSessionStore.getState().submitPrompt('Prompt for A')
+    useSessionStore.getState().setDraft({ text: 'Prompt for A' })
+    const submitAPromise = useSessionStore.getState().submitPrompt()
     await flushMicrotasks()
 
     await useSessionStore.getState().openSession(makeSummary('ses_B'))
@@ -380,8 +432,8 @@ describe('useSessionStore async races, session switching, and live stream sync',
     const { messages, isStreaming } = useSessionStore.getState()
     const timeline = projectSessionToTimeline(messages, isStreaming)
     expect(timeline.turns).toHaveLength(2)
-    expect(timeline.turns[0].userText).toBe('Turn 1')
-    expect(timeline.turns[1].userText).toBe('Turn 2')
+    expect(timeline.turns[0].user?.text).toBe('Turn 1')
+    expect(timeline.turns[1].user?.text).toBe('Turn 2')
     expect(timeline.isRunning).toBe(true)
   })
 
@@ -430,36 +482,39 @@ describe('useSessionStore async races, session switching, and live stream sync',
       if (++requests === 1) return jsonResponse(snapshot({ ...session, status: 'running' }, [], 9))
       return jsonResponse({
         ...snapshot(session),
-        returned: [{ id: 'back', text: 'pending', delivery: 'steer' }]
+        returned: [{ id: 'back', text: 'pending', delivery: 'steer', images: [png] }]
       })
     }) as typeof fetch
-    useSessionStore.setState({ drafts: { retry: 'editing' } })
+    useSessionStore.setState({ drafts: { retry: { text: 'editing' } } })
     await useSessionStore.getState().openSession(session)
     await flushMicrotasks()
     expect(requests).toBe(2)
     useSessionStore.getState().startNewTask()
     await useSessionStore.getState().openSession(session)
-    expect(useSessionStore.getState().drafts.retry).toBe('editing\n\npending')
+    expect(useSessionStore.getState().drafts.retry).toEqual({
+      text: 'editing\n\npending',
+      images: [png]
+    })
   })
 
   it('keeps draft after rejected queue input and preserves new edits on late acceptance', async () => {
     useSessionStore.setState({
       activeSessionId: 'edit',
       isStreaming: true,
-      drafts: { edit: 'original' }
+      drafts: { edit: { text: 'original', images: [png] } }
     })
     const response = createDeferred<Response>()
     globalThis.fetch = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse({ error: { message: 'failed' } }, 409))
       .mockReturnValueOnce(response.promise)
-    await useSessionStore.getState().sendSteer('original')
-    expect(useSessionStore.getState().drafts.edit).toBe('original')
-    const sending = useSessionStore.getState().sendFollowUp('original')
-    useSessionStore.getState().setDraft('next')
+    await useSessionStore.getState().sendSteer()
+    expect(useSessionStore.getState().drafts.edit).toEqual({ text: 'original', images: [png] })
+    const sending = useSessionStore.getState().sendFollowUp()
+    useSessionStore.getState().setDraft({ text: 'next' })
     response.resolve(new Response(null, { status: 204 }))
     await sending
-    expect(useSessionStore.getState().drafts.edit).toBe('next')
+    expect(useSessionStore.getState().drafts.edit).toEqual({ text: 'next', images: [] })
   })
 
   it('refreshSessions registers discovered workspaces without hijacking selectedWorkspaceDir', async () => {
@@ -499,7 +554,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     useSessionStore.setState({
       sessions: [first, second],
       activeSessionId: first.session_id,
-      drafts: { first: '草稿一', second: '草稿二' },
+      drafts: { first: { text: '草稿一' }, second: { text: '草稿二' } },
       messages: [makeMessage('one', 'user', '第一条消息')]
     })
     const store = useSessionStore.getState()
@@ -514,7 +569,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
       activeSessionId: 'first',
       messages: store.messages
     })
-    expect(useSessionStore.getState().drafts).toEqual({ first: '草稿一' })
+    expect(useSessionStore.getState().drafts).toEqual({ first: { text: '草稿一' } })
     await store.deleteSession('first')
     expect(useSessionStore.getState()).toMatchObject({
       activeSessionId: null,

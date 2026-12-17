@@ -1,8 +1,9 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC_CHANNELS, type TewioDesktopBridge, type ExternalAppKind } from '@shared/ipc-contracts'
 
 const bridge: TewioDesktopBridge = {
   platform: process.platform,
+  getPathForFile: (file) => webUtils.getPathForFile(file),
   getRuntimeConnection: () => ipcRenderer.invoke(IPC_CHANNELS.RUNTIME_GET_CONNECTION),
   restartSidecar: () => ipcRenderer.invoke(IPC_CHANNELS.RUNTIME_RESTART),
   getSidecarLogs: () => ipcRenderer.invoke(IPC_CHANNELS.RUNTIME_GET_LOGS),

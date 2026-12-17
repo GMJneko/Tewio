@@ -7,20 +7,26 @@ import {
 import {
     applyTranscriptEvent,
     type AgentEvent,
+    type PendingQueue,
     type QueuedMessage,
     type SessionMessage,
+    type UserInput,
     type SessionQueue
 } from '@tewio/protocol'
 import { SerialLock } from '../shared/async.ts'
-import { StateConflictError } from '../shared/errors.ts'
+import { InvalidInputError, StateConflictError } from '../shared/errors.ts'
 import type { StoredSessionEntry, SessionStore } from '../storage/session-store.ts'
 import { compactRequest, listPiCommands } from './pi-commands.ts'
 import { PiEventMapper } from './pi-event-mapper.ts'
 import {
     type DecodedHistory,
-    extractUserText,
+    extractUserInput,
     projectSessionEntriesToMessages
 } from './pi-message-mapper.ts'
+
+function piImages(input: UserInput) {
+    return input.images?.map(image => ({ type: 'image' as const, ...image }))
+}
 
 /** 单个 Pi 会话的运行封装：消息身份、排队消息与草稿退回、运行和持久化进度。 */
 export class PiSession {
@@ -146,38 +152,52 @@ export class PiSession {
             .filter(command => command.source !== 'builtin')
     }
 
-    get queue(): SessionQueue {
+    get queue(): PendingQueue {
         return this.identities
-            .slice()
+            .map(({ images, ...item }) => images?.length ? { ...item, imageCount: images.length } : item)
             .sort(
                 (left, right) =>
                     Number(right.delivery === 'steer') - Number(left.delivery === 'steer')
             )
     }
 
+    private isExtensionCommand(text: string): boolean {
+        return text.startsWith('/') && !!this.agent.extensionRunner.getCommand(text.slice(1).split(' ', 1)[0])
+    }
+
+    /** 在接受请求前拒绝不会消费图片的命令和纯文本模型，客户端据此保留原草稿。 */
+    validateInput({ text, images }: UserInput): void {
+        if (!images?.length) return
+        if (compactRequest(text) || this.isExtensionCommand(text)) {
+            throw new InvalidInputError('此命令不支持附带图片')
+        }
+        if (!this.agent.model?.input.includes('image')) {
+            throw new InvalidInputError('当前模型不支持图片，请选择支持图片的模型')
+        }
+    }
+
     /**
      * 向当前轮次提交插话或追加消息，保留已入队消息的原文以便中止时退回。
      * Extension 命令立即执行。运行已结束、已取消或请求手动压缩时抛出 StateConflictError。
      */
-    enqueue(delivery: QueuedMessage['delivery'], text: string): Promise<void> {
+    enqueue(delivery: QueuedMessage['delivery'], input: UserInput): Promise<void> {
         return this.submissions.run(async () => {
             if (this.finished || this.cancelled) throw new StateConflictError('Run already ended')
+            this.validateInput(input)
+            const { text } = input
             if (compactRequest(text)) {
                 throw new StateConflictError('请等待当前任务结束后再压缩上下文')
             }
             // Pi 的 steer() 和 followUp() 拒绝接收 Extension 命令，须交给 prompt() 立即执行。
-            if (
-                text.startsWith('/') &&
-                this.agent.extensionRunner.getCommand(text.slice(1).split(' ', 1)[0])
-            ) {
+            if (this.isExtensionCommand(text)) {
                 await this.agent.prompt(text)
                 return
             }
             const result = delivery === 'steer'
-                ? await this.agent.steer(text)
-                : await this.agent.followUp(text)
+                ? await this.agent.steer(text, piImages(input))
+                : await this.agent.followUp(text, piImages(input))
             if (result !== 'queued') return
-            this.identities.push({ id: randomUUID(), delivery, text })
+            this.identities.push({ id: randomUUID(), delivery, ...input })
             // 输入钩子返回前可能已经中止，此时只保留原文供退回。
             if (this.cancelled) this.agent.clearQueue()
             else this.publishQueue()
@@ -223,7 +243,7 @@ export class PiSession {
                 data: {
                     sessionId,
                     messageId,
-                    text: extractUserText(event.message.content),
+                    ...extractUserInput(event.message.content),
                     delivery: item?.delivery ?? 'prompt'
                 }
             })
@@ -257,15 +277,16 @@ export class PiSession {
      * 执行 Prompt 或手动压缩，向调用方推送本轮事件。完成时返回 idle，用户中止时返回 aborted。
      * 执行或持久化失败时抛错。
      */
-    async run(prompt: string, emit: (event: AgentEvent) => void): Promise<'idle' | 'aborted'> {
+    async run(input: UserInput, emit: (event: AgentEvent) => void): Promise<'idle' | 'aborted'> {
         this.emit = emit
         this.unsubscribe = this.agent.subscribe(this.onEvent)
         try {
-            const compact = compactRequest(prompt)
+            const compact = compactRequest(input.text)
             if (compact) {
                 await this.agent.compact(compact.instructions)
             } else {
-                await this.agent.prompt(prompt, {
+                await this.agent.prompt(input.text, {
+                    images: piImages(input),
                     preflightResult: (state) => {
                         if (state !== 'started' || !this.cancelled) return
                         // Pi 启动时会重置取消标记。在首条消息追加前记录边界，并在 agent_start 前再次中止。

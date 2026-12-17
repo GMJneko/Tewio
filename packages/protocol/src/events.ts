@@ -1,4 +1,4 @@
-import type { InteractionKind, InteractionRequest, SessionSummary } from './api'
+import type { InteractionKind, InteractionRequest, MessageImage, SessionSummary } from './api'
 
 /** Token usage breakdown normalized across providers. */
 export interface TokenUsage {
@@ -37,10 +37,14 @@ export type SessionMessageAssistantPart =
     | SessionMessageTextPart
     | SessionMessageToolPart
 
-export interface SessionMessageUser {
+export interface UserInput {
+    text: string
+    images?: MessageImage[]
+}
+
+export interface SessionMessageUser extends UserInput {
     id: string
     type: 'user'
-    text: string
     created: number
 }
 
@@ -74,13 +78,15 @@ export type SessionMessage =
 
 export type UserMessageDelivery = 'prompt' | 'steer' | 'follow_up'
 
-export interface QueuedMessage {
+export interface QueuedMessage extends UserInput {
     id: string
     delivery: 'steer' | 'follow_up'
-    text: string
 }
 
 export type SessionQueue = QueuedMessage[]
+
+/** 排队期间只展示图片数量，避免每次队列变动都重传所有原图。退回草稿时才携带原图。 */
+export type PendingQueue = Array<Omit<QueuedMessage, 'images'> & { imageCount?: number }>
 
 export interface SessionSnapshot {
     session: SessionSummary
@@ -88,7 +94,7 @@ export interface SessionSnapshot {
     runId: string | null
     seq: number
     pendingInteractions: InteractionRequest[]
-    queue: SessionQueue
+    queue: PendingQueue
     returned: SessionQueue
 }
 
@@ -98,7 +104,12 @@ export interface SessionSnapshot {
  */
 export type AgentEvent =
     | {
-          type: 'session.queue.updated' | 'session.queue.returned'
+          type: 'session.queue.updated'
+          created: number
+          data: { sessionId: string; queue: PendingQueue }
+      }
+    | {
+          type: 'session.queue.returned'
           created: number
           data: { sessionId: string; queue: SessionQueue }
       }
@@ -125,10 +136,9 @@ export type AgentEvent =
     | {
           type: 'session.user.submitted'
           created: number
-          data: {
+          data: UserInput & {
               sessionId: string
               messageId: string
-              text: string
               delivery: UserMessageDelivery
           }
       }

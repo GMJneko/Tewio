@@ -18,6 +18,16 @@ describe('SseFrameParser (failure-mode suite)', () => {
     ])
   })
 
+  it('keeps large image lines intact across chunks and split CRLF separators', () => {
+    const parser = new SseFrameParser()
+    const data = JSON.stringify({ images: [{ data: 'a'.repeat(1024 * 1024) }] })
+    const body = `data: ${data}\r`
+    const frames: SseFrame[] = []
+    for (let i = 0; i < body.length; i += 4096) frames.push(...parser.feed(body.slice(i, i + 4096)))
+    frames.push(...parser.feed('\n\r'), ...parser.feed('\ndata: end\r\r'), ...parser.flush())
+    expect(frames.map((frame) => frame.data)).toEqual([data, 'end'])
+  })
+
   it('ignores keepalive comments and empty frames', () => {
     const parser = new SseFrameParser()
     const frames = parser.feed(

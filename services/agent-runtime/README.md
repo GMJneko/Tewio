@@ -75,7 +75,7 @@ main / runtime (组装根)
 - `POST /sessions/:id/abort` 返回 204 前会等待本轮结束、异步扩展关闭和最终持久化。无法取消的准备钩子需要先返回；已发出的请求只能尽力中止。
 - 每轮由 Pi `AgentSessionRuntime` 负责关闭扩展。显式 endpoint 使用独立内存目录和凭据，带 `base_url` 时通过 `registerProvider()` 注册模型，不创建临时配置文件。
 - 本地 API Key 明文保存在 `auth.json`。云端启用前还需处理环境凭据回退和上游错误回显。权限审批目前只保留接口。
-- 单文件构建使用 Electron 内置 Node。Bun 接口、Photon 图片缩放、QuickJS WASI、Koffi 和原生剪贴板模块使用占位实现，依赖这些模块的能力未在该产物中提供。
+- `pnpm build:runtime` 将 Runtime 与工作区协议编译到 `dist/`，再按锁文件生成独立的 `out/`。单独部署时一起复制 `out/dist/` 与 `out/node_modules/`，运行 `node dist/main.js`。Pi 使用原生 Node 模块解析加载 Worker 和 WASM。CodeMode 沿用 Pi SDK 的按需启用方式，由 Plugin 调用 `createCodemodeExtension()` 注册并通过 `setActiveTools()` 激活。
 
 ## 常用命令（仓库根目录）
 

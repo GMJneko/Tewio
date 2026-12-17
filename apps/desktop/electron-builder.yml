@@ -12,10 +12,14 @@ files:
 asarUnpack:
   - resources/**
 extraResources:
-  - from: ../../services/agent-runtime/dist
+  - from: ../../services/agent-runtime/out/dist
     to: runtime
+  # electron-builder 会略过源目录下的顶层 node_modules，单独指定其复制起点。
+  - from: ../../services/agent-runtime/out/node_modules
+    to: runtime/node_modules
     filter:
       - '**/*'
+      - '!.*'
 win:
   executableName: Tewio
 nsis:

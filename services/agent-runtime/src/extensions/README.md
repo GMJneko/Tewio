@@ -59,7 +59,7 @@ Pi `DefaultPackageManager` 将 npm 包安装到 Tewio 数据目录下的 `npm/`�
 
 ### 内置 Skill 打包与路径定位
 
-`services/agent-runtime` 使用 `esbuild` 打包为单文件 `dist/main.js`，并依据 `BUILTIN_SKILL_NAMES` 仅将已注册的技能目录复制到 `dist/skills/`。
+`services/agent-runtime` 使用 `esbuild` 编译 Runtime 与协议，使用 `pnpm deploy --prod` 分发 Pi 等生产依赖。构建时依据 `BUILTIN_SKILL_NAMES` 仅将已注册的技能目录复制到 `dist/skills/`。
 
 | 运行形态 | 入口文件 | `resolveBuiltinSkillsDir()` 命中目录 |
 | :--- | :--- | :--- |

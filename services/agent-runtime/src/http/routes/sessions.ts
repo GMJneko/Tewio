@@ -92,13 +92,13 @@ export function sessionRoutes(sessions: SessionService, options: { sseKeepaliveM
 
     app.post('/:sessionId/steer', async (c) => {
         const body = MessageControlRequestSchema.parse(await readJsonBody(c))
-        await sessions.steer(c.req.param('sessionId'), body.message)
+        await sessions.steer(c.req.param('sessionId'), body)
         return c.body(null, 204)
     })
 
     app.post('/:sessionId/follow-up', async (c) => {
         const body = MessageControlRequestSchema.parse(await readJsonBody(c))
-        await sessions.followUp(c.req.param('sessionId'), body.message)
+        await sessions.followUp(c.req.param('sessionId'), body)
         return c.body(null, 204)
     })
 

@@ -361,6 +361,11 @@ upsertCustomProvider: (id, input) =>
 
 Composer 仅在光标位于开头的 `/命令名` 内时查询。方向键选择，Tab 或点击补全，Esc 关闭。Enter 补全未输入完整的命令，完整命令沿用普通消息的发送快捷键。参数展开和执行由运行时负责。
 
+Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片与本地文件。图片与文件卡片保留在各会话草稿中，可单独移除。普通文件通过 preload 的 `webUtils.getPathForFile` 获取路径，提交时将路径附在消息正文中，供本地 Agent 按需读取。文件内容留在原位置。表格等同时提供文本和内存位图时保留浏览器的文本粘贴行为。
+
+图片以原始字节交给 Pi 处理。点击草稿和消息中的缩略图可预览图片，在适应窗口和原始尺寸间切换。草稿预览使用添加的原图，消息预览使用 Pi 处理并保存的图片。请求被拒绝时保留草稿。
+
+
 ### 7.2 SSE
 
 当前视图启动一轮后，使用 `startSession` 返回的 `runId` 从序号 0 订阅，确保立即结束的命令也能展示失败原因。打开历史会话、重新同步和执行结束时读取快照，有活动轮次时从快照游标继续。
@@ -421,7 +426,7 @@ Composer 仅在光标位于开头的 `/命令名` 内时查询。方向键选择
 
 - `SidecarManager` 通过 `ELECTRON_RUN_AS_NODE=1` 使用 Electron 内置 Node。开发和预览加载 `services/agent-runtime/dist/main.js`，安装包加载 `resources/runtime/main.js`。入口缺失时报告目标路径并终止本次启动。
 - `pnpm dev` 等待 esbuild 首次构建及内置 Skill 同步完成，再启动 Electron。之后增量构建只更新磁盘产物。在「运行时与诊断」中重启 Sidecar 可加载新代码。构建失败会移除旧入口，已启动的进程保持运行。
-- 桌面包的 `build` 依次构建 Runtime、检查桌面端类型并构建 Electron 应用。预览、解包和各平台打包均复用此流程。
+- 桌面包的 `build` 依次构建 Runtime、检查桌面端类型并构建 Electron 应用。预览、解包和各平台打包均复用此流程。electron-builder 将 Runtime 的 `out/dist/` 和 `out/node_modules/` 分别复制到 `resources/runtime/` 和 `resources/runtime/node_modules/`，保留生产依赖内部的目录结构。
 - 端口：在 `127.0.0.1` 上随机选空闲端口；令牌：`crypto.randomBytes(32)`，**只通过环境变量传递**。
 - `TEWIO_RUNTIME_URL` 直连外部 Runtime（`mode: 'attached'`），优先于 `TEWIO_RUNTIME_ENTRY` 指定的自定义本地入口。两者都会跳过开发服务器的自动构建与监听。独立源码调试使用 `pnpm dev:runtime`。
 - 轮询 `GET /healthz` 判断就绪，超时报 `error`；stdout/stderr 存入有界环形日志（500 行），供设置页诊断。

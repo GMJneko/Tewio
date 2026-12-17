@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { applyTranscriptEvent } from '@tewio/protocol'
+import { draftText, readAttachments, type MessageDraft } from '@renderer/sdk/attachments'
 import { resolveActiveModel } from '@renderer/sdk/model-selection'
 import { RuntimeApiError, type RuntimeClient } from '@renderer/sdk/runtime-client'
 import type { ProjectedTurnItem } from '@renderer/sdk/event-projection'
@@ -7,6 +8,7 @@ import type {
   InteractionCancelRequest,
   InteractionReplyRequest,
   InteractionRequest,
+  PendingQueue,
   SessionQueue,
   RuntimeEvent,
   SessionMessage,
@@ -34,11 +36,12 @@ interface SessionStoreState {
   activeWorkspaceDir: string | null
   isStreaming: boolean
   messages: SessionMessage[]
-  queue: SessionQueue
+  queue: PendingQueue
   pendingInteractions: InteractionRequest[]
   notice: Extract<ProjectedTurnItem, { kind: 'notice' }> | null
-  drafts: Record<string, string>
-  setDraft: (text: string) => void
+  drafts: Record<string, MessageDraft>
+  setDraft: (input: Partial<Omit<MessageDraft, 'reading'>>) => void
+  addAttachments: (files: File[]) => Promise<void>
   loadingSession: boolean
   submittingSessionIds: Record<string, true>
   error: string | null
@@ -48,9 +51,9 @@ interface SessionStoreState {
   deleteSession: (sessionId: string) => Promise<void>
   startNewTask: () => void
   openSession: (session: SessionSummary) => Promise<void>
-  submitPrompt: (prompt: string) => Promise<void>
-  sendFollowUp: (message: string) => Promise<void>
-  sendSteer: (message: string) => Promise<void>
+  submitPrompt: () => Promise<void>
+  sendFollowUp: () => Promise<void>
+  sendSteer: () => Promise<void>
   abortActiveTurn: () => Promise<void>
   replyInteraction: (interactionId: string, body: InteractionReplyRequest) => Promise<void>
   cancelInteraction: (interactionId: string, body?: InteractionCancelRequest) => Promise<void>
@@ -115,20 +118,26 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     const items = returned.filter((item) => !recovered.has(item.id))
     if (!items.length) return
     for (const item of items) recovered.add(item.id)
-    set((state) => ({
-      drafts: {
-        ...state.drafts,
-        [sessionId]: [state.drafts[sessionId], ...items.map((item) => item.text)]
-          .filter(Boolean)
-          .join('\n\n')
-      }
+    const draft = get().drafts[sessionId]
+    updateDraft(sessionId, {
+      text: [draft?.text, ...items.map((item) => item.text)].filter(Boolean).join('\n\n'),
+      images: [...(draft?.images ?? []), ...items.flatMap((item) => item.images ?? [])]
+    })
+  }
+  const updateDraft = (key: string, patch: Partial<MessageDraft>): void => {
+    set(({ drafts }) => ({
+      drafts: { ...drafts, [key]: { ...(drafts[key] ?? { text: '' }), ...patch } }
     }))
   }
-  const clearSent = (key: string, draft: string): void => {
-    // 请求返回时用户可能已输入下一条，只清空仍与提交时一致的草稿。
-    set((state) =>
-      state.drafts[key] === draft ? { drafts: { ...state.drafts, [key]: '' } } : state
-    )
+  const clearSent = (key: string, sent: MessageDraft): void => {
+    // 队列请求返回前可能有新的粘贴或退回，只移除已发送的附件。
+    const current = get().drafts[key]
+    if (!current) return
+    updateDraft(key, {
+      text: current.text === sent.text ? '' : current.text,
+      files: current.files?.filter((path) => !sent.files?.includes(path)),
+      images: current.images?.filter((image) => !sent.images?.includes(image))
+    })
   }
   let viewEpoch = 0
   let refreshSeq = 0
@@ -373,26 +382,58 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     }
   }
 
-  const sendQueued = async (message: string, delivery: 'steer' | 'followUp'): Promise<void> => {
+  const sendQueued = async (delivery: 'steer' | 'followUp'): Promise<void> => {
     const { activeSessionId: sessionId, isStreaming, drafts } = get()
     const client = useRuntimeStore.getState().client
-    if (!message.trim() || !sessionId || !isStreaming || !client) return
+    if (!sessionId || !isStreaming || !client || get().submittingSessionIds[sessionId]) return
+    const draft = drafts[sessionId]
+    if (!draft || draft.reading) return
+    const message = draftText(draft)
+    if (!message && !draft.images?.length) return
+    const body = { message, images: draft.images }
     const epoch = viewEpoch
+    set((s) => ({
+      error: null,
+      submittingSessionIds: { ...s.submittingSessionIds, [sessionId]: true }
+    }))
     try {
-      if (delivery === 'steer') await client.steerSession(sessionId, message)
-      else await client.followUpSession(sessionId, message)
-      clearSent(sessionId, drafts[sessionId])
+      if (delivery === 'steer') await client.steerSession(sessionId, body)
+      else await client.followUpSession(sessionId, body)
+      clearSent(sessionId, draft)
     } catch (error) {
       if (isCurrentView(epoch, sessionId))
         set({ error: error instanceof Error ? error.message : String(error) })
+    } finally {
+      set((s) => ({ submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId) }))
     }
   }
 
   return {
     sessions: [],
     drafts: {},
-    setDraft: (text) =>
-      set((state) => ({ drafts: { ...state.drafts, [state.activeSessionId ?? '']: text } })),
+    setDraft: (patch) => updateDraft(get().activeSessionId ?? '', patch),
+    addAttachments: async (files) => {
+      const key = get().activeSessionId ?? ''
+      const current = get().drafts[key]
+      if (!files.length || get().submittingSessionIds[key]) return
+      if (current?.reading) return set({ error: '请等待附件读取完成后再添加' })
+      set({ error: null })
+      updateDraft(key, { reading: true })
+      try {
+        const { paths, images } = await readAttachments(files, current?.images?.length ?? 0)
+        const draft = get().drafts[key]
+        if (!draft) return
+        updateDraft(key, {
+          files: [...new Set([...(draft.files ?? []), ...paths])],
+          images: [...(draft.images ?? []), ...images],
+          reading: false
+        })
+      } catch (error) {
+        if (get().drafts[key]) updateDraft(key, { reading: false })
+        if ((get().activeSessionId ?? '') === key)
+          set({ error: error instanceof Error ? error.message : String(error) })
+      }
+    },
 
     activeSessionId: null,
     activeWorkspaceDir: null,
@@ -482,9 +523,12 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       await syncSession(session.session_id, epoch)
     },
 
-    submitPrompt: async (prompt) => {
-      const trimmed = prompt.trim()
-      if (!trimmed) return
+    submitPrompt: async () => {
+      const state = get()
+      const draft = state.drafts[state.activeSessionId ?? '']
+      if (!draft || draft.reading) return
+      const prompt = draftText(draft)
+      if (!prompt && !draft.images?.length) return
       const client = useRuntimeStore.getState().client
       if (!client) {
         set({ error: '本地 Runtime 尚未就绪' })
@@ -492,7 +536,6 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       }
 
       const wb = useWorkbenchStore.getState()
-      const state = get()
 
       const workspaceDir = state.activeWorkspaceDir || wb.selectedWorkspaceDir
       if (!workspaceDir) {
@@ -515,9 +558,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         error: null,
         activeSessionId: sessionId,
         activeWorkspaceDir: workspaceDir,
-        ...(isNewSession
-          ? { drafts: { ...s.drafts, '': '', [sessionId]: s.drafts[''] ?? prompt } }
-          : {}),
+        ...(isNewSession ? { drafts: { ...s.drafts, '': { text: '' }, [sessionId]: draft } } : {}),
         ...(isNewSession
           ? {
               messages: [],
@@ -531,7 +572,6 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       }))
       syncBackgroundPolling()
 
-      const draft = get().drafts[sessionId]
       const rt = useRuntimeStore.getState()
       const resolvedModel = resolveActiveModel(
         rt.providers,
@@ -546,7 +586,8 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         : wb.selectedThinkingLevel
       try {
         const { runId } = await client.startSession(sessionId, {
-          prompt: trimmed,
+          prompt,
+          images: draft.images,
           workspace_dir: workspaceDir,
           model: resolvedModel?.ref ?? wb.selectedModel,
           thinking_level: effectiveThinkingLevel
@@ -568,7 +609,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           const submittingSessionIds = omitSessionFlag(s.submittingSessionIds, sessionId)
           if (!isCurrentView(epoch, sessionId)) return { submittingSessionIds }
           if (!isNewSession) return { submittingSessionIds, error: message }
-          const drafts: Record<string, string> = { ...s.drafts, '': s.drafts[sessionId] }
+          const drafts: Record<string, MessageDraft> = { ...s.drafts, '': s.drafts[sessionId] }
           delete drafts[sessionId]
           return {
             submittingSessionIds,
@@ -582,8 +623,8 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       }
     },
 
-    sendFollowUp: (message) => sendQueued(message, 'followUp'),
-    sendSteer: (message) => sendQueued(message, 'steer'),
+    sendFollowUp: () => sendQueued('followUp'),
+    sendSteer: () => sendQueued('steer'),
 
     abortActiveTurn: async () => {
       const { activeSessionId, isStreaming } = get()

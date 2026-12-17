@@ -1,4 +1,4 @@
-import type { InteractionRequest, SessionMessage, TokenUsage } from './runtime-types'
+import type { InteractionRequest, SessionMessage, TokenUsage, UserInput } from './runtime-types'
 
 export type ToolCategory = 'read' | 'command' | 'action'
 
@@ -56,7 +56,7 @@ export interface ProjectedUsage {
 
 export interface ProjectedTurn {
   id: string
-  userText: string | null
+  user: UserInput | null
   items: ProjectedTurnItem[]
   status: 'running' | 'completed' | 'failed' | 'aborted'
   startedAt: string
@@ -173,7 +173,7 @@ export function projectSessionToTimeline(
     if (!currentTurn) {
       currentTurn = {
         id,
-        userText: null,
+        user: null,
         items: [],
         status: 'completed',
         startedAt,
@@ -192,7 +192,7 @@ export function projectSessionToTimeline(
       const ts = toIso(msg.created)
       currentTurn = {
         id: `msg:${msg.id}`,
-        userText: msg.text,
+        user: msg,
         items: [],
         status: 'completed',
         startedAt: ts,

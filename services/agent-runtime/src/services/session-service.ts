@@ -6,6 +6,8 @@ import { decodeSessionEntries, projectSessionEntriesToMessages } from '../engine
 import type {
     InteractionCancelRequest,
     InteractionReplyRequest,
+    MessageControlRequest,
+    UserInput,
     ModelEndpointInput,
     ModelRef,
     ParsedStartSessionRequest,
@@ -300,8 +302,9 @@ export class SessionService {
                 request.workspace_dir
             )
             const config = this.resolveRunConfig(request)
-            const title = existing?.title || deriveTitle(request.prompt)
-            if (!existing) active.initialTitle = title
+            const input = { text: request.prompt, images: request.images }
+            const title = existing?.title || deriveTitle(request.prompt) || '图片'
+            if (!existing && request.prompt) active.initialTitle = title
 
             if (!existing && compactRequest(request.prompt)) {
                 throw new InvalidInputError('新会话没有可压缩的历史消息')
@@ -323,6 +326,7 @@ export class SessionService {
                 ...(await this.resources(workspaceDir, config.skills))
             })
             this.assertNotShuttingDown()
+            createdSession.validateInput(input)
             await createdSession.initialize(workspaceDir, title, !!existing)
 
             this.assertNotShuttingDown()
@@ -338,7 +342,7 @@ export class SessionService {
                 data: { sessionId }
             })
             resolveReady()
-            void this.runPromptLifecycle(active, createdSession, stream, request.prompt)
+            void this.runPromptLifecycle(active, createdSession, stream, input)
             return { session_id: sessionId, runId: stream.runId, status: 'running' }
         } catch (err) {
             try {
@@ -370,14 +374,14 @@ export class SessionService {
         return this.streamHub.iterate(stream, afterSeq, signal)
     }
 
-    public async steer(sessionId: string, message: string): Promise<void> {
-        await (await this.requireActiveSession(sessionId)).agentSession!.enqueue('steer', message)
+    public async steer(sessionId: string, { message, images }: MessageControlRequest): Promise<void> {
+        const active = await this.requireActiveSession(sessionId)
+        await active.agentSession!.enqueue('steer', { text: message, images })
     }
 
-    public async followUp(sessionId: string, message: string): Promise<void> {
-        await (
-            await this.requireActiveSession(sessionId)
-        ).agentSession!.enqueue('follow_up', message)
+    public async followUp(sessionId: string, { message, images }: MessageControlRequest): Promise<void> {
+        const active = await this.requireActiveSession(sessionId)
+        await active.agentSession!.enqueue('follow_up', { text: message, images })
     }
 
     public async abort(sessionIdRaw: string): Promise<void> {
@@ -471,7 +475,7 @@ export class SessionService {
         active: ActiveSession,
         session: PiSession,
         stream: SessionStream,
-        prompt: string
+        input: UserInput
     ): Promise<void> {
         const { sessionId } = stream
         let status: 'idle' | 'failed' | 'aborted' = 'failed'
@@ -479,13 +483,13 @@ export class SessionService {
         try {
             try {
                 status = await session
-                    .run(prompt, (event) => {
+                    .run(input, (event) => {
                         this.streamHub.emit(stream, event)
                         // 等 Pi 真正提交首条输入再发起请求，避免为准备阶段已取消的输入生成标题。
                         if (active.initialTitle !== undefined && event.type === 'session.user.submitted' && event.data.delivery === 'prompt') {
                             const initialTitle = active.initialTitle
                             active.initialTitle = undefined
-                            void this.generateTitle(sessionId, session, prompt, initialTitle)
+                            void this.generateTitle(sessionId, session, input.text, initialTitle)
                         }
                     })
                     .finally(() => this.closeRun(session, stream))

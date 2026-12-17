@@ -12,44 +12,34 @@ export interface SseFrame {
 
 export class SseFrameParser {
   private buffer = ''
+  private skipLF = false
   private eventId: string | null = null
   private eventName: string | null = null
   private dataLines: string[] = []
 
   public feed(chunk: string): SseFrame[] {
     if (!chunk) return []
-    this.buffer += chunk
     const frames: SseFrame[] = []
-
-    let lineStart = 0
-    for (let i = 0; i < this.buffer.length; i += 1) {
-      const ch = this.buffer[i]
-      if (ch === '\r') {
-        if (i + 1 >= this.buffer.length) {
-          // Wait for next chunk in case '\n' follows '\r'
-          break
-        }
-        const line = this.buffer.slice(lineStart, i)
-        const emitted = this.processLine(line)
-        if (emitted) frames.push(emitted)
-        if (this.buffer[i + 1] === '\n') i += 1
-        lineStart = i + 1
-      } else if (ch === '\n') {
-        const line = this.buffer.slice(lineStart, i)
-        const emitted = this.processLine(line)
-        if (emitted) frames.push(emitted)
-        lineStart = i + 1
-      }
+    // 图片的 Base64 可能横跨数百个分块。只扫描新块，避免反复扫描整行。
+    let lineStart = this.skipLF && chunk.startsWith('\n') ? 1 : 0
+    this.skipLF = chunk.endsWith('\r')
+    for (let i = lineStart; i < chunk.length; i++) {
+      if (chunk[i] !== '\r' && chunk[i] !== '\n') continue
+      const emitted = this.processLine(this.buffer + chunk.slice(lineStart, i))
+      this.buffer = ''
+      if (emitted) frames.push(emitted)
+      if (chunk[i] === '\r' && chunk[i + 1] === '\n') i++
+      lineStart = i + 1
     }
-
-    this.buffer = this.buffer.slice(lineStart)
+    this.buffer += chunk.slice(lineStart)
     return frames
   }
 
   public flush(): SseFrame[] {
+    this.skipLF = false
     const frames: SseFrame[] = []
     if (this.buffer.length > 0) {
-      const trailing = this.buffer.endsWith('\r') ? this.buffer.slice(0, -1) : this.buffer
+      const trailing = this.buffer
       this.buffer = ''
       const emitted = this.processLine(trailing)
       if (emitted) frames.push(emitted)

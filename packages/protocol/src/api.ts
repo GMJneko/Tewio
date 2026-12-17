@@ -199,15 +199,27 @@ export const ConnectProviderRequestSchema = z.object({
 })
 export type ConnectProviderRequest = z.infer<typeof ConnectProviderRequestSchema>
 
+/** 限制进入 JSON 请求和队列的原图体积，实际发送尺寸由 Pi 按模型要求处理。 */
+export const MAX_MESSAGE_IMAGES = 4
+export const MAX_IMAGE_BYTES = 12 * 1024 * 1024
+export const ImageMimeTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const MessageImageSchema = z.object({
+    mimeType: ImageMimeTypeSchema,
+    data: z.base64().min(1).max((MAX_IMAGE_BYTES / 3) * 4)
+})
+export type MessageImage = z.infer<typeof MessageImageSchema>
+const MessageImagesSchema = z.array(MessageImageSchema).max(MAX_MESSAGE_IMAGES).optional()
+
 export const StartSessionRequestSchema = z.object({
-    prompt: z.string().trim().min(1, 'prompt is required'),
+    prompt: z.string().trim(),
+    images: MessageImagesSchema,
     workspace_dir: z.string().trim().min(1).nullable().optional().default(null),
     model: ModelRefSchema.nullable().optional().default(null),
     endpoint: ModelEndpointInputSchema.nullable().optional().default(null),
     /** 会话推理等级（对齐 Pi ModelThinkingLevel：off/minimal/low/medium/high/xhigh/max）。 */
     thinking_level: ThinkingLevelSchema.nullable().optional().default(null),
     skills: z.array(z.string().trim().min(1)).optional()
-})
+}).refine(({ prompt, images }) => prompt || images?.length, 'prompt or images required')
 export type StartSessionRequest = z.input<typeof StartSessionRequestSchema>
 export type ParsedStartSessionRequest = z.infer<typeof StartSessionRequestSchema>
 
@@ -219,8 +231,9 @@ export const StartSessionResponseSchema = z.object({
 export type StartSessionResponse = z.infer<typeof StartSessionResponseSchema>
 
 export const MessageControlRequestSchema = z.object({
-    message: z.string().trim().min(1, 'message is required')
-})
+    message: z.string().trim(),
+    images: MessageImagesSchema
+}).refine(({ message, images }) => message || images?.length, 'message or images required')
 export type MessageControlRequest = z.infer<typeof MessageControlRequestSchema>
 
 // --- Unified HITL Interaction Contract (AskUserQuestion active; permission reserved) ---

@@ -11,6 +11,7 @@ import type {
   InteractionReplyRequest,
   LocalSettingsResponse,
   LocalSettingsUpdate,
+  MessageControlRequest,
   PluginCatalog,
   PluginInstall,
   PluginSelection,
@@ -106,15 +107,15 @@ export class RuntimeClient {
     )
   }
 
-  public steerSession(sessionId: string, message: string): Promise<void> {
+  public steerSession(sessionId: string, body: MessageControlRequest): Promise<void> {
     return this.request<void>('POST', `/sessions/${encodeURIComponent(sessionId)}/steer`, {
-      body: { message }
+      body
     })
   }
 
-  public followUpSession(sessionId: string, message: string): Promise<void> {
+  public followUpSession(sessionId: string, body: MessageControlRequest): Promise<void> {
     return this.request<void>('POST', `/sessions/${encodeURIComponent(sessionId)}/follow-up`, {
-      body: { message }
+      body
     })
   }
 

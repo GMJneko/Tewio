@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "main": "./dist/main.js",
+  "files": ["dist"],
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
-    "build": "tsx scripts/build.ts",
+    "build": "tsx scripts/build.ts && pnpm run deploy:prod out",
+    "deploy:prod": "pnpm --filter @tewio/agent-runtime --config.inject-workspace-packages=true --config.node-linker=hoisted deploy --prod",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -17,11 +19,11 @@
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@earendil-works/pi-schema": "1.10.0",
     "@hono/node-server": "^1.14.1",
-    "@tewio/protocol": "workspace:*",
     "hono": "^4.7.10",
     "zod": "^4.1.12"
   },
   "devDependencies": {
+    "@tewio/protocol": "workspace:*",
     "@types/node": "^24.19.2",
     "esbuild": "^0.25.0",
     "tsx": "^4.19.3",

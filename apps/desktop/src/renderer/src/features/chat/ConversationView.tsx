@@ -20,6 +20,7 @@ import { cn } from '@renderer/ui/cn'
 import { MarkdownRenderer } from '@renderer/ui/markdown/MarkdownRenderer'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { ComposerCard } from './ComposerCard'
+import { ImagePreview } from './ImagePreview'
 import { InteractionBanner } from './InteractionBanner'
 import { ActivityCluster, type ActivityStep } from './ToolGroupSummary'
 
@@ -101,12 +102,12 @@ function formatMessageTime(iso: string): string {
   return `${hh}:${mm}`
 }
 
-function UserMessageBubble({
-  text,
+const UserMessageBubble = memo(function UserMessageBubble({
+  user: { text, images },
   startedAt,
   canEdit
 }: {
-  text: string
+  user: NonNullable<ProjectedTurn['user']>
   startedAt: string
   canEdit: boolean
 }): React.JSX.Element {
@@ -134,9 +135,23 @@ function UserMessageBubble({
   return (
     <div className="flex justify-end">
       <div className="group/user flex max-w-[78%] flex-col items-end">
-        <div className="rounded-dialog bg-bubble px-4 py-2.5 text-body text-black [-webkit-font-smoothing:auto] whitespace-pre-wrap select-text">
-          {text}
-        </div>
+        {images?.length ? (
+          <div className="flex flex-wrap justify-end gap-2 pb-1">
+            {images.map((image, index) => (
+              <ImagePreview
+                key={index}
+                image={image}
+                index={index}
+                className="max-h-48 max-w-full rounded-panel bg-subtle object-contain ring-1 ring-hairline"
+              />
+            ))}
+          </div>
+        ) : null}
+        {text && (
+          <div className="break-words rounded-dialog bg-bubble px-4 py-2.5 text-body text-black [-webkit-font-smoothing:auto] whitespace-pre-wrap select-text">
+            {text}
+          </div>
+        )}
         <div
           className={cn(
             'flex items-center gap-0.5 pt-1 pr-0.5 text-caption text-fg-secondary transition-opacity duration-150',
@@ -146,19 +161,21 @@ function UserMessageBubble({
           )}
         >
           {timeLabel && <span className="mr-1.5 tabular-nums select-none">{timeLabel}</span>}
-          <button
-            type="button"
-            onClick={handleCopy}
-            title={copied ? '已复制' : '复制'}
-            aria-label={copied ? '已复制' : '复制'}
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
-          >
-            {copied ? (
-              <Check className="h-4 w-4 text-fg" strokeWidth={1.85} />
-            ) : (
-              <Copy className="h-4 w-4" strokeWidth={1.85} />
-            )}
-          </button>
+          {text && (
+            <button
+              type="button"
+              onClick={handleCopy}
+              title={copied ? '已复制' : '复制'}
+              aria-label={copied ? '已复制' : '复制'}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+            >
+              {copied ? (
+                <Check className="h-4 w-4 text-fg" strokeWidth={1.85} />
+              ) : (
+                <Copy className="h-4 w-4" strokeWidth={1.85} />
+              )}
+            </button>
+          )}
           {canEdit && (
             <button
               type="button"
@@ -173,7 +190,7 @@ function UserMessageBubble({
       </div>
     </div>
   )
-}
+})
 
 function ReplyActionBar({ content }: { content: string }): React.JSX.Element {
   const [copied, setCopied] = useState(false)
@@ -240,9 +257,9 @@ const TurnItem = memo(function TurnItem({
 
   return (
     <div className="space-y-2">
-      {turn.userText && (
+      {turn.user && (
         <UserMessageBubble
-          text={turn.userText}
+          user={turn.user}
           startedAt={turn.startedAt}
           canEdit={canEditUserMessage}
         />
@@ -303,7 +320,7 @@ export function ConversationView(): React.JSX.Element {
 
   const lastUserTurnId = useMemo(() => {
     for (let i = timeline.turns.length - 1; i >= 0; i--) {
-      if (timeline.turns[i].userText) return timeline.turns[i].id
+      if (timeline.turns[i].user) return timeline.turns[i].id
     }
     return null
   }, [timeline.turns])

@@ -56,6 +56,8 @@ export interface WorkspaceFileContent {
 
 export interface TewioDesktopBridge {
   platform: NodeJS.Platform
+  /** 返回用户提供的本地文件路径；截图等内存文件返回空字符串。 */
+  getPathForFile: (file: File) => string
   getRuntimeConnection: () => Promise<RuntimeConnectionInfo>
   restartSidecar: () => Promise<RuntimeConnectionInfo>
   getSidecarLogs: () => Promise<string[]>

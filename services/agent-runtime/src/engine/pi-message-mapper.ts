@@ -3,7 +3,9 @@
  */
 import type { AssistantMessage, ToolResultMessage, Usage, UserMessage } from '@earendil-works/pi-ai'
 import type { SessionEntry } from '@earendil-works/pi-coding-agent'
+import { ImageMimeTypeSchema } from '@tewio/protocol'
 import type {
+    UserInput,
     SessionMessage,
     SessionMessageAssistantPart,
     SessionMessageToolPart,
@@ -11,12 +13,17 @@ import type {
 } from '@tewio/protocol'
 import type { StoredSessionEntry } from '../storage/session-store.ts'
 
-export function extractUserText(content: UserMessage['content']): string {
-    if (typeof content === 'string') return content
-    return content
-        .map((part) => (part.type === 'text' ? part.text : `[image: ${part.mimeType}]`))
+export function extractUserInput(content: UserMessage['content']): UserInput {
+    if (typeof content === 'string') return { text: content }
+    const text = content
+        .filter((part) => part.type === 'text')
+        .map((part) => part.text)
         .filter(Boolean)
         .join('\n')
+    const images = content
+        .filter((part) => part.type === 'image')
+        .map(({ mimeType, data }) => ({ mimeType: ImageMimeTypeSchema.parse(mimeType), data }))
+    return images.length ? { text, images } : { text }
 }
 
 export function toTokenUsage(usage: Usage | undefined): TokenUsage | undefined {
@@ -75,7 +82,7 @@ export function projectSessionEntriesToMessages({
                 messages.push({
                     id: messageIds.get(entry.id) ?? entry.id,
                     type: 'user',
-                    text: extractUserText(msg.content),
+                    ...extractUserInput(msg.content),
                     created: msg.timestamp
                 })
             } else if (msg.role === 'assistant') {
