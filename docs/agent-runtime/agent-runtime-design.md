@@ -37,7 +37,7 @@ main / runtime（组装根）
 
 ```text
 services/agent-runtime/
-├── scripts/build.ts         # esbuild 单文件打包 dist/main.js，并复制已注册的内置 Skill 到 dist/skills/
+├── scripts/build.ts         # esbuild 单次或增量构建 dist/main.js，同步已注册的内置 Skill 到 dist/skills/
 ├── src/
 │   ├── main.ts              # 进程入口：loadConfig → createRuntime().start() → @hono/node-server、优雅退出
 │   ├── config.ts            # 进程配置：MODE=local|cloud、HOST/PORT、RUNTIME_AUTH_TOKEN、TEWIO_HOME、CORS

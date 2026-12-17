@@ -13,6 +13,6 @@
     "test": "pnpm test:runtime && pnpm test:desktop",
     "check": "pnpm lint && pnpm typecheck",
     "build:runtime": "pnpm --filter @tewio/agent-runtime build",
-    "build:desktop": "pnpm build:runtime && pnpm --filter @tewio/desktop build"
+    "build:desktop": "pnpm --filter @tewio/desktop build"
   }
 }

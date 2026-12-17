@@ -63,8 +63,8 @@ Pi `DefaultPackageManager` 将 npm 包安装到 Tewio 数据目录下的 `npm/`�
 
 | 运行形态 | 入口文件 | `resolveBuiltinSkillsDir()` 命中目录 |
 | :--- | :--- | :--- |
-| 开发态（`tsx` / `vitest`） | `src/main.ts` | `services/agent-runtime/src/extensions/skills/` |
-| 构建 / 云端容器 | `dist/main.js` | `services/agent-runtime/dist/skills/` |
+| 独立源码调试和测试（`tsx` / `vitest`） | `src/main.ts` | `services/agent-runtime/src/extensions/skills/` |
+| 桌面开发、预览及云端容器 | `dist/main.js` | `services/agent-runtime/dist/skills/` |
 | Electron 安装包（`extraResources`） | `<app>/resources/runtime/main.js` | `<app>/resources/runtime/skills/` |
 
 ---

@@ -9,7 +9,8 @@ import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { bootstrapWorkbench } from './bootstrap'
 
-bootstrapWorkbench()
+const disposeWorkbench = bootstrapWorkbench()
+import.meta.hot?.dispose(disposeWorkbench)
 
 const listToolRenderers = (): ReturnType<typeof toolRendererRegistry.list> =>
   toolRendererRegistry.list()

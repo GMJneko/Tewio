@@ -419,9 +419,11 @@ Composer 仅在光标位于开头的 `/命令名` 内时查询。方向键选择
 
 ### 8.4 Sidecar
 
-- 由 `SidecarManager` 管理 `services/agent-runtime` 子进程（Node 进程；生产环境用 `ELECTRON_RUN_AS_NODE=1` 复用 Electron 内置的 Node 运行打包后的 `main.js`）。
+- `SidecarManager` 通过 `ELECTRON_RUN_AS_NODE=1` 使用 Electron 内置 Node。开发和预览加载 `services/agent-runtime/dist/main.js`，安装包加载 `resources/runtime/main.js`。入口缺失时报告目标路径并终止本次启动。
+- `pnpm dev` 等待 esbuild 首次构建及内置 Skill 同步完成，再启动 Electron。之后增量构建只更新磁盘产物。在「运行时与诊断」中重启 Sidecar 可加载新代码。构建失败会移除旧入口，已启动的进程保持运行。
+- 桌面包的 `build` 依次构建 Runtime、检查桌面端类型并构建 Electron 应用。预览、解包和各平台打包均复用此流程。
 - 端口：在 `127.0.0.1` 上随机选空闲端口；令牌：`crypto.randomBytes(32)`，**只通过环境变量传递**。
-- 开发环境支持 `TEWIO_RUNTIME_URL` 直连外部 runtime（`mode: 'attached'`）。
+- `TEWIO_RUNTIME_URL` 直连外部 Runtime（`mode: 'attached'`），优先于 `TEWIO_RUNTIME_ENTRY` 指定的自定义本地入口。两者都会跳过开发服务器的自动构建与监听。独立源码调试使用 `pnpm dev:runtime`。
 - 轮询 `GET /healthz` 判断就绪，超时报 `error`；stdout/stderr 存入有界环形日志（500 行），供设置页诊断。
 - 退出时先优雅停止，超过宽限期再强制结束进程树。
 

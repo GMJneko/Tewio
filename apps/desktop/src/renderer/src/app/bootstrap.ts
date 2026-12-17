@@ -5,10 +5,9 @@ import { pluginsPageContribution } from '@renderer/features/plugins'
 import { skillsPageContribution } from '@renderer/features/skills'
 import { inspectorWidgetRegistry, pageRegistry } from '@renderer/shell/registries'
 
-let bootstrapped = false
 const SCROLL_IDLE_HIDE_MS = 900
 
-function installAutoHideScrollbars(): void {
+function installAutoHideScrollbars(signal: AbortSignal): void {
   const timers = new WeakMap<HTMLElement, number>()
 
   window.addEventListener(
@@ -28,19 +27,14 @@ function installAutoHideScrollbars(): void {
       }, SCROLL_IDLE_HIDE_MS)
       timers.set(target, timer)
     },
-    { capture: true, passive: true }
+    { capture: true, passive: true, signal }
   )
 }
 
-/**
- * Single frontend assembly root registering all feature pages and right-drawer widgets.
- * Adding a new sidebar page or right-drawer widget only requires registering it here.
- */
-export function bootstrapWorkbench(): void {
-  if (bootstrapped) return
-  bootstrapped = true
-
-  installAutoHideScrollbars()
+/** 注册工作台页面、Inspector Widget 和滚动监听器，返回用于 HMR 的清理函数。 */
+export function bootstrapWorkbench(): () => void {
+  const controller = new AbortController()
+  installAutoHideScrollbars(controller.signal)
 
   pageRegistry.register(chatPageContribution)
   pageRegistry.register(skillsPageContribution)
@@ -49,5 +43,11 @@ export function bootstrapWorkbench(): void {
 
   for (const widget of defaultInspectorWidgets) {
     inspectorWidgetRegistry.register(widget)
+  }
+
+  return () => {
+    controller.abort()
+    pageRegistry.clear()
+    inspectorWidgetRegistry.clear()
   }
 }
