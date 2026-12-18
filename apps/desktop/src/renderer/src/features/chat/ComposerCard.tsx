@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { ArrowUp, FileText, Paperclip, Square, X } from 'lucide-react'
+import { ArrowUp, File as FileIcon, FileCode, FileText, Paperclip, Square, X } from 'lucide-react'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
@@ -7,6 +7,48 @@ import { ComposerInput } from './ComposerInput'
 import { ImagePreview } from './ImagePreview'
 import { ModelSelector } from './ModelSelector'
 import { PendingMessages } from './PendingMessages'
+
+const codeFile =
+  /\.(tsx?|jsx?|mjs|cjs|py|go|rs|java|kt|c|cpp|h|hpp|cs|rb|php|sh|sql|json|ya?ml|toml|xml|html|css|scss)$/i
+
+function fileIcon(name: string): typeof FileIcon {
+  if (codeFile.test(name)) return FileCode
+  if (/\.(md|markdown|txt|csv|log|pdf)$/i.test(name)) return FileText
+  return FileIcon
+}
+
+function fileSize(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let unit = 0
+  while (bytes >= 1024 && unit < units.length - 1) {
+    bytes /= 1024
+    unit++
+  }
+  return `${Number(bytes.toFixed(1))} ${units[unit]}`
+}
+
+function RemoveAttachment({
+  name,
+  disabled,
+  onRemove
+}: {
+  name: string
+  disabled: boolean
+  onRemove: () => void
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      title={`移除 ${name}`}
+      aria-label={`移除 ${name}`}
+      disabled={disabled}
+      onClick={onRemove}
+      className="absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full bg-accent text-accent-fg opacity-0 shadow-xs transition-opacity group-hover/attachment:opacity-100 focus-visible:opacity-100 disabled:pointer-events-none"
+    >
+      <X className="size-3" strokeWidth={2.2} />
+    </button>
+  )
+}
 
 interface ComposerCardProps {
   isRunning?: boolean
@@ -19,6 +61,7 @@ export function ComposerCard({
   placeholder,
   className
 }: ComposerCardProps): React.JSX.Element {
+  const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const addAttachments = useSessionStore((s) => s.addAttachments)
   const draft = useSessionStore((state) => state.drafts[state.activeSessionId ?? ''])
@@ -44,7 +87,7 @@ export function ComposerCard({
     placeholder ??
     (isRunning
       ? '执行中：Enter 排队，⌘/Ctrl+Enter 插话'
-      : '描述任务，拖入或粘贴文件，输入 / 使用命令')
+      : '描述任务，粘贴文件或图片，输入 / 使用命令')
 
   const handleSend = async (mode: 'normal' | 'steer' = 'normal'): Promise<void> => {
     if (!hasContent || draft?.reading || !canSubmit) return
@@ -59,60 +102,82 @@ export function ComposerCard({
     await submitPrompt()
   }
 
+  function attach(files: File[]): void {
+    if (!files.length || !canSubmit) return
+    void addAttachments(files)
+    input.current?.focus()
+  }
+
+  function handlePaste(event: React.ClipboardEvent<HTMLDivElement>): void {
+    const clipboard = event.clipboardData
+    const files = clipboard.files.length
+      ? Array.from(clipboard.files)
+      : Array.from(clipboard.items).flatMap((item) => item.getAsFile() ?? [])
+    if (!files.length) return
+    // 表格等富文本可能同时提供位图。Finder 则会在复制文件时附带纯文本文件名。
+    if (
+      clipboard.getData('text/plain').trim() &&
+      !files.some((file) => window.tewioDesktop.getPathForFile(file))
+    )
+      return
+    event.preventDefault()
+    attach(files)
+  }
+
   const composer = (
     <div
+      onPaste={handlePaste}
       className={cn(
-        'relative rounded-composer bg-surface shadow-composer transition-shadow focus-within:shadow-composer-focus',
+        'relative rounded-composer bg-surface shadow-composer transition-shadow focus-within:shadow-composer-focus group-data-dragging/chat:bg-subtle/40 group-data-dragging/chat:ring-2 group-data-dragging/chat:ring-accent/30',
         className
       )}
     >
       {(images.length > 0 || files.length > 0 || draft?.reading) && (
         <div
-          className="flex max-h-44 flex-wrap items-center gap-2.5 overflow-y-auto px-4 pt-3 pb-1"
+          className="flex max-h-44 flex-wrap items-center gap-2 overflow-y-auto px-3.5 pt-3 pb-0.5"
           aria-label="已添加的附件"
         >
           {images.map((image, index) => (
-            <div key={index} className="relative">
+            <div key={index} className="group/attachment relative size-14 shrink-0">
               <ImagePreview
                 image={image}
                 index={index}
-                className="size-16 rounded-control bg-subtle object-cover ring-1 ring-hairline"
+                className="size-14 rounded-control border border-card bg-subtle object-cover"
               />
-              <button
-                type="button"
-                title="移除图片"
-                aria-label={`移除图片 ${index + 1}`}
-                className="absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-surface text-fg-secondary shadow-sm ring-1 ring-hairline hover:text-fg"
+              <RemoveAttachment
+                name={`图片 ${index + 1}`}
                 disabled={submitting}
-                onClick={() => setDraft({ images: images.filter((_, i) => i !== index) })}
-              >
-                <X className="size-3.5" />
-              </button>
+                onRemove={() => {
+                  setDraft({ images: images.filter((_, i) => i !== index) })
+                  input.current?.focus()
+                }}
+              />
             </div>
           ))}
-          {files.map((path) => {
-            const name = path.split(/[\\/]/).pop()
+          {files.map((file) => {
+            const name = file.path.split(/[\\/]/).pop()!
+            const Icon = fileIcon(name)
             return (
               <div
-                key={path}
-                title={path}
-                className="flex h-16 max-w-56 items-center gap-2.5 rounded-control bg-subtle pr-2 pl-3 ring-1 ring-hairline"
+                key={file.path}
+                title={file.path}
+                className="group/attachment relative flex h-14 max-w-[220px] items-center gap-2 rounded-control border border-card bg-subtle/70 pr-6 pl-2.5"
               >
-                <FileText className="size-5 shrink-0 text-fg-secondary" strokeWidth={1.6} />
-                <div className="min-w-0">
-                  <div className="truncate text-ui font-medium text-fg">{name}</div>
-                  <div className="text-caption text-fg-muted">本地文件</div>
+                <div className="grid size-8 shrink-0 place-items-center rounded-chip border border-hairline bg-surface text-fg-secondary">
+                  <Icon className="size-4" strokeWidth={1.7} />
                 </div>
-                <button
-                  type="button"
-                  aria-label={`移除文件 ${name}`}
-                  title="移除文件"
-                  className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-fg-secondary hover:bg-active hover:text-fg"
+                <div className="min-w-0 flex-1 text-caption">
+                  <div className="truncate font-medium text-fg">{name}</div>
+                  <div className="text-fg-muted">{fileSize(file.size)}</div>
+                </div>
+                <RemoveAttachment
+                  name={name}
                   disabled={submitting}
-                  onClick={() => setDraft({ files: files.filter((item) => item !== path) })}
-                >
-                  <X className="size-3.5" />
-                </button>
+                  onRemove={() => {
+                    setDraft({ files: files.filter((item) => item !== file) })
+                    input.current?.focus()
+                  }}
+                />
               </div>
             )
           })}
@@ -124,6 +189,7 @@ export function ComposerCard({
         </div>
       )}
       <ComposerInput
+        ref={input}
         disabled={!runtimeReady}
         readOnly={submitting}
         placeholder={runtimeReady ? effectivePlaceholder : '正在连接本地 Agent Runtime...'}
@@ -140,20 +206,23 @@ export function ComposerCard({
           onChange={(event) => {
             const files = Array.from(event.currentTarget.files ?? [])
             event.currentTarget.value = ''
-            void addAttachments(files)
+            attach(files)
           }}
         />
         <button
           type="button"
-          title="添加文件或图片"
+          title="添加文件或图片（也可直接粘贴或拖拽）"
           aria-label="添加文件或图片"
-          className="mr-auto grid size-8 cursor-pointer place-items-center rounded-full text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
+          className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-nested text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
           disabled={!canSubmit || draft?.reading}
           onClick={() => picker.current?.click()}
         >
-          <Paperclip className="size-[18px]" strokeWidth={1.75} />
+          <Paperclip className="size-4" strokeWidth={1.75} />
         </button>
-        <div className="flex items-center gap-1.5">
+        <span className="hidden truncate text-ui text-fg-secondary group-data-dragging/chat:block">
+          松开鼠标添加文件或图片
+        </span>
+        <div className="ml-auto flex items-center gap-1.5">
           <ModelSelector />
 
           {isRunning ? (

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Paperclip } from 'lucide-react'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { ConversationView } from './ConversationView'
 import { EmptyWelcomeView } from './EmptyWelcomeView'
@@ -14,7 +13,7 @@ export function ChatPage(): React.JSX.Element {
     if (!event.dataTransfer.types.includes('Files')) return
     event.preventDefault()
     const input = event.currentTarget.querySelector<HTMLTextAreaElement>(
-      '[data-chat-input]:enabled'
+      '[data-chat-input]:enabled:not([readonly])'
     )
     if (event.type === 'drop') {
       setDragging(false)
@@ -30,7 +29,8 @@ export function ChatPage(): React.JSX.Element {
 
   return (
     <div
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+      className="group/chat relative flex min-h-0 min-w-0 flex-1 flex-col"
+      data-dragging={dragging || undefined}
       onDragOver={handleDrag}
       onDragLeave={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
@@ -38,12 +38,6 @@ export function ChatPage(): React.JSX.Element {
       onDrop={handleDrag}
     >
       {activeSessionId ? <ConversationView /> : <EmptyWelcomeView />}
-      {dragging && (
-        <div className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center gap-3 rounded-dialog border-2 border-dashed border-focus-ring bg-surface/90 text-body font-medium text-fg backdrop-blur-sm">
-          <Paperclip className="size-6" />
-          松开以添加文件或图片
-        </div>
-      )}
     </div>
   )
 }

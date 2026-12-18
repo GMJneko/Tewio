@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { FileText, Minimize2, Puzzle, Sparkles } from 'lucide-react'
 import type { CommandInfo } from '@renderer/sdk/runtime-types'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
@@ -11,6 +19,7 @@ import { applySlashCommand, extractSlashQuery, filterSlashCommands } from './sla
 const icons = { builtin: Minimize2, extension: Puzzle, prompt: FileText, skill: Sparkles }
 
 interface ComposerInputProps {
+  ref: React.Ref<HTMLTextAreaElement>
   disabled: boolean
   readOnly: boolean
   placeholder: string
@@ -19,12 +28,14 @@ interface ComposerInputProps {
 
 /** 编辑会话草稿并提供 Slash 命令补全。选择命令时只替换命令名，保留参数和输入焦点。 */
 export function ComposerInput({
+  ref,
   disabled,
   readOnly,
   placeholder,
   onSend
 }: ComposerInputProps): React.JSX.Element {
   const input = useRef<HTMLTextAreaElement>(null)
+  useImperativeHandle(ref, () => input.current!, [])
   const pendingCaret = useRef<number | null>(null)
   const listId = useId()
   const client = useRuntimeStore((s) => s.client)
@@ -33,7 +44,6 @@ export function ComposerInput({
   const running = useSessionStore((s) => (s.isStreaming ? s.activeSessionId : null))
   const text = useSessionStore((s) => s.drafts[s.activeSessionId ?? '']?.text ?? '')
   const setDraft = useSessionStore((s) => s.setDraft)
-  const addAttachments = useSessionStore((s) => s.addAttachments)
   const [caret, setCaret] = useState(0)
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState(false)
@@ -107,21 +117,6 @@ export function ComposerInput({
     setDismissed(true)
   }
 
-  function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>): void {
-    const clipboard = event.clipboardData
-    const files = Array.from(clipboard.files)
-    if (!files.length) return
-    // 表格等富文本可能同时提供位图。Finder 则会在复制文件时附带纯文本文件名。
-    if (
-      clipboard.getData('text/plain').trim() &&
-      !files.some((file) => window.tewioDesktop.getPathForFile(file))
-    )
-      return
-    event.preventDefault()
-    void addAttachments(files)
-    setDismissed(true)
-  }
-
   function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>): void {
     if (event.nativeEvent.isComposing) return
     const { key, shiftKey, metaKey, ctrlKey } = event
@@ -153,7 +148,7 @@ export function ComposerInput({
   return (
     <Popover open={!!menu} onOpenChange={(value) => setDismissed(!value)}>
       <PopoverAnchor asChild>
-        <div className="px-4 pb-1.5 pt-3.5">
+        <div className="px-4 pt-2 pb-1.5 first:pt-3.5">
           <textarea
             ref={input}
             data-chat-input
@@ -169,7 +164,9 @@ export function ComposerInput({
               setDismissed(false)
             }}
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-            onPaste={handlePaste}
+            onPaste={(event) => {
+              if (event.clipboardData.types.includes('Files')) setDismissed(true)
+            }}
             onKeyDown={handleKeyDown}
             disabled={disabled}
             readOnly={readOnly}

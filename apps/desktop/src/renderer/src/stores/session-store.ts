@@ -1,6 +1,11 @@
 import { create } from 'zustand'
-import { applyTranscriptEvent, MAX_MESSAGE_IMAGES, TERMINAL_EVENT_TYPES } from '@tewio/protocol'
-import { draftText, readAttachments, type MessageDraft } from '@renderer/sdk/attachments'
+import { applyTranscriptEvent, TERMINAL_EVENT_TYPES } from '@tewio/protocol'
+import {
+  assertImageCount,
+  draftText,
+  readAttachments,
+  type MessageDraft
+} from '@renderer/sdk/attachments'
 import { resolveActiveModel } from '@renderer/sdk/model-selection'
 import { RuntimeApiError, type RuntimeClient } from '@renderer/sdk/runtime-client'
 import type { ProjectedTurnItem } from '@renderer/sdk/event-projection'
@@ -175,7 +180,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     if (!current) return
     updateDraft(key, {
       text: current.text === sent.text ? '' : current.text,
-      files: current.files?.filter((path) => !sent.files?.includes(path)),
+      files: current.files?.filter((file) => !sent.files?.includes(file)),
       images: current.images?.filter((image) => !sent.images?.includes(image))
     })
   }
@@ -481,14 +486,19 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       set({ error: null })
       updateDraft(key, { reading: true })
       try {
-        const { paths, images } = await readAttachments(files, current?.images?.length ?? 0)
+        const { localFiles, images } = await readAttachments(files)
         const draft = get().drafts[key]
         if (!draft) return
-        updateDraft(key, {
-          files: [...new Set([...(draft.files ?? []), ...paths])],
-          images: [...(draft.images ?? []), ...images],
-          reading: false
-        })
+        // 读取期间草稿可能被编辑或收到退回的消息，只对本次添加的内容去重。
+        const byPath = new Map(draft.files?.map((file) => [file.path, file]))
+        for (const file of localFiles) byPath.set(file.path, file)
+        const merged = [...(draft.images ?? [])]
+        for (const image of images) {
+          if (!merged.some((item) => item.mimeType === image.mimeType && item.data === image.data))
+            merged.push(image)
+        }
+        assertImageCount(merged.length)
+        updateDraft(key, { files: [...byPath.values()], images: merged, reading: false })
       } catch (error) {
         if (get().drafts[key]) updateDraft(key, { reading: false })
         if ((get().activeSessionId ?? '') === key)
@@ -700,8 +710,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
 
         const draft = get().drafts[sessionId]
         if (draft?.reading) throw new Error('请等待附件读取完成后再编辑')
-        if ((draft?.images?.length ?? 0) + (item.imageCount ?? 0) > MAX_MESSAGE_IMAGES)
-          throw new Error(`每条消息最多可添加 ${MAX_MESSAGE_IMAGES} 张图片，请先移除部分草稿图片`)
+        assertImageCount((draft?.images?.length ?? 0) + (item.imageCount ?? 0))
         const withdrawn = await client.withdrawPending(sessionId, id)
         restore(sessionId, [withdrawn])
       }),

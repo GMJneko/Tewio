@@ -227,9 +227,9 @@ describe('useSessionStore async races, session switching, and live stream sync',
     await store.addAttachments([file, file])
     await store.submitPrompt()
     const { prompt } = JSON.parse(request.mock.calls[0][1].body)
-    expect(prompt).toContain(path)
+    expect(prompt.split(path)).toHaveLength(2)
     expect(prompt).not.toContain('private content')
-    expect(useSessionStore.getState().drafts[''].files).toEqual([path])
+    expect(useSessionStore.getState().drafts[''].files).toEqual([{ path, size: file.size }])
     useSessionStore.setState({ activeSessionId: 'edit', isStreaming: true })
     store.setDraft({ text: '看看这些', images: [png] })
     await store.addAttachments([file])
@@ -588,7 +588,13 @@ describe('useSessionStore async races, session switching, and live stream sync',
       activeSessionId: 'edit',
       isStreaming: true,
       queue: [{ ...original, state: 'pending', imageCount: 1 }],
-      drafts: { edit: { text: 'existing', images: [png, png, png, png], files: ['file'] } }
+      drafts: {
+        edit: {
+          text: 'existing',
+          images: [png, png, png, png],
+          files: [{ path: 'file', size: 42 }]
+        }
+      }
     })
     const response = createDeferred<Response>()
     const request = vi.fn().mockReturnValue(response.promise)
@@ -608,7 +614,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     expect(useSessionStore.getState().drafts.edit).toEqual({
       text: 'existing\n\ncaption',
       images: [png, png],
-      files: ['file']
+      files: [{ path: 'file', size: 42 }]
     })
   })
 
