@@ -11,6 +11,7 @@ export type {
   DiscoveredModel,
   DiscoverModelsRequest,
   ErrorResponse,
+  ForkSessionRequest,
   HealthResponse,
   InputModality,
   InstalledPlugin,

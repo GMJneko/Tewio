@@ -14,6 +14,7 @@ import {
     decodeSessionEntries,
     projectSessionEntriesToMessages
 } from '../../engine/pi/message-mapper.ts'
+import { forkSession } from '../../engine/pi/session-fork.ts'
 import { InvalidInputError, NotFoundError, StateConflictError } from '../../shared/errors.ts'
 import { SessionExecutions, type SessionServiceOptions } from './executions.ts'
 
@@ -37,7 +38,7 @@ function assertValidSessionId(raw: string): string {
  */
 export class SessionService {
     private readonly executions: SessionExecutions
-    private readonly deleting = new Set<string>()
+    private readonly reserved = new Set<string>()
 
     constructor(private readonly options: SessionServiceOptions) {
         this.executions = new SessionExecutions(options)
@@ -97,27 +98,50 @@ export class SessionService {
     public async rename(raw: string, title: string): Promise<SessionSummary> {
         const sessionId = assertValidSessionId(raw)
         this.executions.assertOpen()
-        if (this.deleting.has(sessionId)) throw new StateConflictError('Session is being deleted')
+        if (this.reserved.has(sessionId)) throw new StateConflictError('Session is busy')
         const summary = await this.options.sessionStore.rename(sessionId, title)
         if (!summary) throw new NotFoundError('Session not found')
         this.executions.titles.cancel(sessionId)
         return this.liveSummary(summary)
     }
 
+    /** 从已落库的 Pi 历史创建独立会话。创建时不启动执行，也不带入原会话的交互和草稿。 */
+    public async fork(raw: string, messageId?: string): Promise<SessionSummary> {
+        const sessionId = assertValidSessionId(raw)
+        return this.withIdleSession(sessionId, async () => {
+            const source = await this.getSessionOrThrow(sessionId)
+            const history = await this.options.sessionStore.loadEntries(sessionId)
+            const branch = forkSession(source.workspace_dir, history, messageId)
+            await this.options.sessionStore.create({
+                ...branch,
+                workspaceDir: source.workspace_dir,
+                title: `[fork]${source.title}`
+            })
+            return this.getSessionOrThrow(branch.sessionId)
+        })
+    }
+
     public async delete(raw: string): Promise<void> {
         const sessionId = assertValidSessionId(raw)
-        this.executions.assertOpen()
-        if (this.executions.get(sessionId) || this.deleting.has(sessionId)) {
-            throw new StateConflictError('Session is busy')
-        }
-        this.deleting.add(sessionId)
-        try {
+        await this.withIdleSession(sessionId, async () => {
             this.executions.titles.cancel(sessionId)
             if (!(await this.options.sessionStore.delete(sessionId)))
                 throw new NotFoundError('Session not found')
             this.executions.forget(sessionId)
+        })
+    }
+
+    /** 首次等待前占位，确保复制历史和删除期间源会话无法启动新执行。 */
+    private async withIdleSession<T>(sessionId: string, action: () => Promise<T>): Promise<T> {
+        this.executions.assertOpen()
+        if (this.executions.get(sessionId) || this.reserved.has(sessionId)) {
+            throw new StateConflictError('Session is busy')
+        }
+        this.reserved.add(sessionId)
+        try {
+            return await action()
         } finally {
-            this.deleting.delete(sessionId)
+            this.reserved.delete(sessionId)
         }
     }
 
@@ -142,7 +166,7 @@ export class SessionService {
         request: ParsedStartSessionRequest
     ): Promise<StartSessionResponse> {
         const sessionId = assertValidSessionId(raw)
-        if (this.deleting.has(sessionId)) throw new StateConflictError('Session is being deleted')
+        if (this.reserved.has(sessionId)) throw new StateConflictError('Session is busy')
         return this.executions.start(sessionId, request)
     }
 

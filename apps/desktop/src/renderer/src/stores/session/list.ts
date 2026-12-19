@@ -1,4 +1,4 @@
-/** 管理列表请求、轮询与摘要写入。重命名和删除使之前发出的列表请求失效。 */
+/** 管理列表请求、轮询与摘要写入。创建分支、重命名和删除使之前发出的列表请求失效。 */
 import { useConnectionStore, requireClient, isConnected } from '../connection-store'
 import { useWorkspaceStore } from '../workspace-store'
 import { isActiveStatus, type SessionAccess, type SessionStoreState } from './state'
@@ -95,6 +95,16 @@ export function createSessionList({ set, get }: SessionAccess) {
   }
   return {
     actions,
+    async fork(sessionId: string, messageId?: string) {
+      const client = requireClient()
+      const branch = await client.forkSession(sessionId, { message_id: messageId })
+      if (!isConnected(client)) throw Error('连接已变更，请重新检查会话列表')
+      refreshSeq++
+      set(({ sessions }) => ({
+        sessions: [branch, ...sessions.filter((item) => item.session_id !== branch.session_id)]
+      }))
+      return branch
+    },
     fetchSessions,
     syncBackgroundPolling,
     get renameSeq() {

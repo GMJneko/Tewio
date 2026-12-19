@@ -124,4 +124,44 @@ export async function checkPromptSubmission(
   await marker.waitFor()
   assert.equal(await page.getByText(body).count(), 0)
   manifest.commands = 'skill completion, arguments, pasted template, editing, session history'
+
+  const sidebar = page.locator('aside').first()
+  const session = (title: string) => sidebar.getByText(title, { exact: true }).first()
+  const forkHere = page.getByRole('button', { name: '从这里创建分支' })
+  const assertReady = async (title: string) => {
+    await session(title).waitFor()
+    await page.waitForFunction(() => document.activeElement?.matches('[data-chat-input]'))
+    assert.equal(await input.inputValue(), '')
+  }
+  await input.fill('保留原会话草稿')
+  const fromReply = page.waitForResponse('**/sessions/*/fork')
+  await forkHere.first().click()
+  const response = await fromReply
+  assert.equal(response.status(), 201)
+  assert.ok(response.request().postDataJSON().message_id)
+  await assertReady('[fork]Example')
+  await forkHere.first().waitFor()
+  assert.equal(await forkHere.count(), 1)
+  assert.equal(await bubbles.count(), 1)
+  assert.equal(await marker.count(), 0)
+  await page.screenshot({ path: join(run, 'fork-reply.png'), scale: 'css' })
+  await input.fill('分支的独立追问')
+  await input.press('Enter')
+  await forkHere.nth(1).waitFor()
+  await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
+  await session('Session B').click({ button: 'right' })
+  const full = page.waitForResponse('**/sessions/test-B/fork')
+  await page.getByRole('menuitem', { name: '创建分支', exact: true }).click()
+  const fullResponse = await full
+  assert.equal(fullResponse.status(), 201)
+  assert.deepEqual(fullResponse.request().postDataJSON(), {})
+  await assertReady('[fork]Session B')
+  await page.getByText('Read the example', { exact: true }).first().waitFor()
+  await session('Example').click()
+  await marker.waitFor()
+  assert.equal(await input.inputValue(), '保留原会话草稿')
+  assert.equal(await page.getByText('分支的独立追问', { exact: true }).count(), 0)
+  assert.equal(await forkHere.count(), 3)
+  await input.fill('')
+  manifest.fork = 'reply boundary, independent follow-up, background session menu and source draft'
 }

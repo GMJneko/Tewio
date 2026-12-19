@@ -200,6 +200,43 @@ describe('useSessionStore async races, session switching, and live stream sync',
     vi.unstubAllGlobals()
   })
 
+  it('keeps a new fork in the list without overriding later navigation or the source draft', async () => {
+    const source = makeSummary('source')
+    const other = makeSummary('other')
+    const child = makeSummary('child', {
+      title: '[fork]Task source',
+      workspace_dir: source.workspace_dir
+    })
+    const fork = createDeferred<Response>()
+    const refresh = createDeferred<Response>()
+    const requests = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/source/fork')) return fork.promise
+      if (url.endsWith('/other/snapshot')) return jsonResponse(snapshot(other))
+      if (url.includes('/sessions?')) return refresh.promise
+      throw new Error('Unexpected request ' + url)
+    })
+    globalThis.fetch = requests
+    useSessionStore.setState({ activeSessionId: 'source', sessions: [source, other] })
+    const store = useSessionStore.getState()
+    store.setDraft({ text: '未发送的内容' })
+    const loading = store.refreshSessions()
+    const branching = store.forkSession('source', 'reply')
+    await store.forkSession('source', 'reply')
+    await store.openSession(other)
+    fork.resolve(jsonResponse(child, 201))
+    await branching
+    refresh.resolve(jsonResponse([source, other]))
+    await loading
+    expect(requests.mock.calls.filter(([url]) => String(url).endsWith('/fork'))).toHaveLength(1)
+    expect(useSessionStore.getState()).toMatchObject({
+      activeSessionId: 'other',
+      sessions: [child, source, other],
+      drafts: { source: { text: '未发送的内容' } },
+      submittingSessionIds: {}
+    })
+  })
+
   it('restores the welcome draft when the runtime rejects a new command', async () => {
     useWorkspaceStore.getState().setSelectedWorkspace('/workspace/test')
     useSessionStore.getState().setDraft({ text: '/compact ' })

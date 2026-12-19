@@ -6,6 +6,7 @@ import type {
   CustomProviderModel,
   DiscoveredModel,
   DiscoverModelsRequest,
+  ForkSessionRequest,
   HealthResponse,
   InteractionCancelRequest,
   InteractionReplyRequest,
@@ -82,6 +83,10 @@ export class RuntimeClient {
 
   public renameSession(sessionId: string, body: RenameSessionRequest): Promise<SessionSummary> {
     return this.request('PATCH', `/sessions/${encodeURIComponent(sessionId)}`, { body })
+  }
+
+  public forkSession(sessionId: string, body: ForkSessionRequest): Promise<SessionSummary> {
+    return this.request('POST', `/sessions/${encodeURIComponent(sessionId)}/fork`, { body })
   }
 
   public deleteSession(sessionId: string): Promise<void> {

@@ -34,6 +34,7 @@ export interface SessionStoreState {
   connectionChanged: () => void
   refreshSessions: () => Promise<void>
   renameSession: (sessionId: string, title: string) => Promise<void>
+  forkSession: (sessionId: string, messageId?: string) => Promise<void>
   deleteSession: (sessionId: string) => Promise<void>
   startNewTask: () => void
   openSession: (session: SessionSummary) => Promise<void>

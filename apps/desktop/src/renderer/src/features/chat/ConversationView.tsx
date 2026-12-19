@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Collapsible } from 'radix-ui'
-import { ChevronRight, Copy, Loader2, MoreHorizontal } from 'lucide-react'
+import { ChevronRight, Copy, GitBranch, Loader2 } from 'lucide-react'
 import {
   formatDurationZh,
   createTimelineProjector,
@@ -11,6 +11,7 @@ import { copyText } from '@renderer/ui/clipboard'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
+import { toast } from '@renderer/ui/toast'
 import { MarkdownRenderer } from '@renderer/ui/markdown/MarkdownRenderer'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { ComposerCard } from './ComposerCard'
@@ -97,11 +98,18 @@ function TurnItemList({
 
 function ReplyActionBar({
   content,
+  messageId,
   visible
 }: {
   content: string
+  messageId?: string
   visible: boolean
 }): React.JSX.Element {
+  const sourceId = useSessionStore((s) =>
+    s.activeSessionId && !s.isStreaming && !s.submittingSessionIds[s.activeSessionId]
+      ? s.activeSessionId
+      : null
+  )
   return (
     <div
       aria-hidden={!visible}
@@ -121,16 +129,21 @@ function ReplyActionBar({
       >
         <Copy className="h-4 w-4" strokeWidth={1.85} />
       </button>
-      <button
-        type="button"
-        tabIndex={visible ? 0 : -1}
-        disabled={!visible}
-        title="更多操作"
-        aria-label="更多操作"
-        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
-      >
-        <MoreHorizontal className="h-4 w-4" strokeWidth={1.85} />
-      </button>
+      {messageId && (
+        <button
+          type="button"
+          disabled={!visible || !sourceId}
+          onClick={() => {
+            if (sourceId)
+              void useSessionStore.getState().forkSession(sourceId, messageId).catch(toast.error)
+          }}
+          title="从这里创建分支"
+          aria-label="从这里创建分支"
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:pointer-events-none disabled:opacity-40"
+        >
+          <GitBranch className="h-4 w-4" strokeWidth={1.85} />
+        </button>
+      )}
     </div>
   )
 }
@@ -158,6 +171,8 @@ const TurnItem = memo(function TurnItem({
 
   const lastItem = turn.items[turn.items.length - 1]
   const textTail = lastItem?.kind === 'text' ? lastItem : null
+  const reply =
+    textTail ?? (turn.replyMessageId && turn.items.findLast((item) => item.kind === 'text'))
   const finalItem = !isRunning ? textTail : null
   const processItems = textTail ? turn.items.slice(0, -1) : turn.items
   const showProcess = processItems.length > 0 || (isRunning && !turn.error && !textTail)
@@ -222,7 +237,13 @@ const TurnItem = memo(function TurnItem({
         )}
 
         {textTail && <TurnItemList items={[textTail]} streaming={isRunning} />}
-        {textTail && <ReplyActionBar content={textTail.text} visible={!isRunning} />}
+        {reply && (
+          <ReplyActionBar
+            content={reply.text}
+            messageId={turn.status === 'completed' ? turn.replyMessageId : undefined}
+            visible={!isRunning}
+          />
+        )}
 
         <InlineNotice message={turn.error} />
       </div>

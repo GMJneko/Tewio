@@ -1,6 +1,6 @@
 import type { AgentSessionRuntime, SessionEntry } from '@earendil-works/pi-coding-agent'
 import type { SessionStore, StoredSessionEntry } from '../../storage/session-store.ts'
-import type { CommandInvocation } from './message-mapper.ts'
+import { type CommandInvocation, encodeSessionEntry } from './message-mapper.ts'
 
 /** 将 Pi 会话树按追加顺序写入存储，维护消息 ID、原始命令和准备阶段取消时的分支边界。 */
 export class PiSessionWriter {
@@ -29,17 +29,7 @@ export class PiSessionWriter {
 
     private serialize = (entry: SessionEntry): StoredSessionEntry => {
         const identity = this.identities.get(entry.type === 'message' ? entry.message : entry)
-        return {
-            id: entry.id,
-            type: entry.type,
-            parentId: entry.parentId,
-            timestamp: entry.timestamp,
-            payload: JSON.stringify(
-                identity?.command ? { ...entry, tewioCommand: identity.command } : entry
-            ),
-            messageId: identity?.id ?? null,
-            title: entry.type === 'session_info' ? entry.name?.trim() : undefined
-        }
+        return encodeSessionEntry(entry, identity?.id, identity?.command)
     }
 
     async initialize(workspaceDir: string, title: string, existing: boolean): Promise<void> {
@@ -48,7 +38,7 @@ export class PiSessionWriter {
             await this.store.create({
                 sessionId: this.sessionId,
                 workspaceDir,
-                title,
+                title: this.manager.getSessionName() ?? title,
                 header: JSON.stringify(this.manager.getHeader()),
                 entries
             })

@@ -94,6 +94,13 @@ describe('event-projection', () => {
     const turn = timeline.turns[0]
     if (!turn) throw Error('Missing turn')
     expect(turn.user?.text).toBe('Check git status')
+    expect(turn.replyMessageId).toBe('msg_a2')
+    expect(projectSessionToTimeline(messages.slice(0, 2)).turns[0]?.replyMessageId).toBeUndefined()
+    const compacted = projectSessionToTimeline([
+      ...messages,
+      { id: 'summary', type: 'compaction', summary: 'Done', created: BASE_MS + 5100 }
+    ])
+    expect(compacted.turns[0]?.replyMessageId).toBe('msg_a2')
     expect(turn.status).toBe('completed')
     expect(turn.items.map((item) => item.kind)).toEqual(['thinking', 'text', 'tool_group', 'text'])
 

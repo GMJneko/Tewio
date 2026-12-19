@@ -1,10 +1,11 @@
 import { useRef, useState, type ReactElement } from 'react'
 import { AlertDialog } from 'radix-ui'
-import { Pencil, Trash2 } from 'lucide-react'
+import { GitBranch, Pencil, Trash2 } from 'lucide-react'
 import type { SessionSummary } from '@renderer/sdk/runtime-types'
 import { deleteWithTabs } from '@renderer/stores/sidebar-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
+import { toast } from '@renderer/ui/toast'
 import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 import {
   ContextMenu,
@@ -24,12 +25,15 @@ export function SessionActions({
 }): React.JSX.Element {
   const { session_id: id, status, title } = session
   const busy = status === 'running' || status === 'waiting_interaction'
+  const submitting = useSessionStore(
+    (s) => !!s.submittingSessionIds[id] || (s.activeSessionId === id && s.isStreaming)
+  )
   const [draft, setDraft] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const cancelled = useRef(false)
-  const enteringRename = useRef(false)
+  const movingFocus = useRef(false)
 
   const save = async (): Promise<void> => {
     if (cancelled.current || saving || draft === null) return
@@ -100,8 +104,8 @@ export function SessionActions({
         <ContextMenuContent
           className="min-w-[168px]"
           onCloseAutoFocus={(event) => {
-            if (enteringRename.current) {
-              enteringRename.current = false
+            if (movingFocus.current) {
+              movingFocus.current = false
               event.preventDefault()
             }
           }}
@@ -110,10 +114,19 @@ export function SessionActions({
             icon={<Pencil className="h-4 w-4" strokeWidth={1.65} />}
             label="重命名"
             onSelect={() => {
-              enteringRename.current = true
+              movingFocus.current = true
               cancelled.current = false
               setError('')
               setDraft(title)
+            }}
+          />
+          <ContextMenuItem
+            icon={<GitBranch className="h-4 w-4" strokeWidth={1.65} />}
+            disabled={busy || submitting}
+            label="创建分支"
+            onSelect={() => {
+              movingFocus.current = true
+              void useSessionStore.getState().forkSession(id).catch(toast.error)
             }}
           />
           <ContextMenuSeparator />

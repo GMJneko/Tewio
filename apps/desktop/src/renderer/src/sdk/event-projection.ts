@@ -56,6 +56,8 @@ export interface ProjectedUsage {
 
 export interface ProjectedTurn {
   id: string
+  /** 已完成回复的真实消息 ID。轮次 ID 通常来自用户消息，不能用于创建会话分支。 */
+  replyMessageId?: string
   user: UserInput | null
   items: ProjectedTurnItem[]
   status: 'running' | 'completed' | 'failed' | 'aborted'
@@ -256,6 +258,13 @@ function projectTurn(
         }
       })
 
+      // 压缩提示可能排在最终正文之后。只允许从有正文的完整回复分支，避免指向中间工具调用。
+      turn.replyMessageId =
+        textOrdinal > 0 &&
+        (msg.stopReason === 'stop' || msg.stopReason === 'length') &&
+        !msg.content.some((part) => part?.type === 'tool')
+          ? msg.id
+          : undefined
       const usage = toProjectedUsage(msg.tokens)
       if (usage) {
         turn.usage = usage

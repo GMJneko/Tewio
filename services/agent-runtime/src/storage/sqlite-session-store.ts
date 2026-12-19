@@ -21,7 +21,7 @@ export class SqliteSessionStore implements SessionStore {
         const query = this.sqlite.db.prepare(
             'SELECT session_id, workspace_dir, title, status, created_at, updated_at FROM sessions ' +
                 (workspace ? 'WHERE workspace_dir = ? ' : '') +
-                'ORDER BY updated_at DESC LIMIT ?'
+                'ORDER BY updated_at DESC, rowid DESC LIMIT ?'
         )
         return query.all(
             ...(workspace ? [workspace, limit] : [limit])
@@ -53,6 +53,7 @@ export class SqliteSessionStore implements SessionStore {
                     now,
                     now
                 )
+            // 创建时以新会话的标题和时间为准。分支继承的条目只属于历史。
             this.insert(session.sessionId, session.entries)
         })
     }
@@ -73,10 +74,19 @@ export class SqliteSessionStore implements SessionStore {
     }
 
     async appendEntries(sessionId: string, entries: readonly StoredSessionEntry[]): Promise<void> {
-        this.sqlite.transaction(() => this.insert(sessionId, entries))
+        this.sqlite.transaction(() => {
+            const { title, updatedAt } = this.insert(sessionId, entries)
+            if (updatedAt) {
+                this.sqlite.db
+                    .prepare('UPDATE sessions SET title = COALESCE(?, title), updated_at = ? WHERE session_id = ?')
+                    .run(title, updatedAt, sessionId)
+            }
+        })
     }
 
-    private insert(sessionId: string, entries: readonly StoredSessionEntry[]): void {
+    private insert(sessionId: string, entries: readonly StoredSessionEntry[]) {
+        let title: string | null = null
+        let updatedAt: string | undefined
         const statement = this.sqlite.db.prepare(
             `INSERT INTO session_entries (session_id, entry_id, parent_id, entry_type, entry_json, created_at, message_id)
              VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, entry_id) DO NOTHING`
@@ -91,13 +101,11 @@ export class SqliteSessionStore implements SessionStore {
                 entry.timestamp,
                 entry.messageId
             )
-            if (result.changes)
-                this.sqlite.db
-                    .prepare(
-                        'UPDATE sessions SET title = COALESCE(?, title), updated_at = ? WHERE session_id = ?'
-                    )
-                    .run(entry.title || null, entry.timestamp, sessionId)
+            if (!result.changes) continue
+            if (entry.title) title = entry.title
+            updatedAt = entry.timestamp
         }
+        return { title, updatedAt }
     }
 
     async rename(sessionId: string, title: string, expectedTitle?: string): Promise<SessionSummary | null> {

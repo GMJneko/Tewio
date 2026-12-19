@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import {
+    ForkSessionRequestSchema,
     InteractionCancelRequestSchema,
     InteractionReplyRequestSchema,
     MessageControlRequestSchema,
@@ -38,6 +39,12 @@ export function sessionRoutes(sessions: SessionService, options: { sseKeepaliveM
     app.delete('/:sessionId', async (c) => {
         await sessions.delete(c.req.param('sessionId'))
         return c.body(null, 204)
+    })
+
+    app.post('/:sessionId/fork', async (c) => {
+        const raw = await readOptionalJsonBody(c)
+        const { message_id } = ForkSessionRequestSchema.parse(raw === undefined ? {} : raw)
+        return c.json(await sessions.fork(c.req.param('sessionId'), message_id), 201)
     })
 
     app.get('/:sessionId/messages', async (c) =>

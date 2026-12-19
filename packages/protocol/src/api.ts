@@ -153,6 +153,12 @@ export const RenameSessionRequestSchema = z.object({
 })
 export type RenameSessionRequest = z.infer<typeof RenameSessionRequestSchema>
 
+/** 省略消息 ID 时复制至会话末尾；指定时包含对应的完整助手回复。 */
+export const ForkSessionRequestSchema = z.strictObject({
+    message_id: z.string().trim().min(1).optional()
+})
+export type ForkSessionRequest = z.infer<typeof ForkSessionRequestSchema>
+
 /** 统一的模型引用（同时适用于 Pi 内置供应商与本地自定义兼容服务）。 */
 export const ModelRefSchema = z.object({
     provider_id: z.string().trim().min(1, 'provider_id is required'),

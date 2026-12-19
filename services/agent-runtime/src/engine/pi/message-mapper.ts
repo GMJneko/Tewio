@@ -69,6 +69,23 @@ export function extractResultText(result: unknown): string {
         .join('\n')
 }
 
+/** 实时追加和分支复制共用同一编码，保留 Pi 原生条目以及 Tewio 的消息身份和命令原文。 */
+export function encodeSessionEntry(
+    entry: SessionEntry,
+    messageId?: string,
+    command?: CommandInvocation
+): StoredSessionEntry {
+    return {
+        id: entry.id,
+        type: entry.type,
+        parentId: entry.parentId,
+        timestamp: entry.timestamp,
+        payload: JSON.stringify(command ? { ...entry, tewioCommand: command } : entry),
+        messageId: messageId ?? null,
+        title: entry.type === 'session_info' ? entry.name?.trim() : undefined
+    }
+}
+
 export function decodeSessionEntries(stored: readonly StoredSessionEntry[]) {
     const messageIds = new Map<string, string>()
     const commands = new Map<string, CommandInvocation>()

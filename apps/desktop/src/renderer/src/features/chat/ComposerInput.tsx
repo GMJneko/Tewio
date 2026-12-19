@@ -41,6 +41,7 @@ export function ComposerInput({
   const pendingCaret = useRef<number | null>(null)
   const listId = useId()
   const result = useContext(CommandCatalog)
+  const inSession = useSessionStore((s) => s.activeSessionId !== null)
   const text = useSessionStore((s) => s.drafts[s.activeSessionId ?? '']?.text ?? '')
   const setDraft = useSessionStore((s) => s.setDraft)
   const [caret, setCaret] = useState<number | null>(null)
@@ -149,6 +150,7 @@ export function ComposerInput({
             <textarea
               ref={input}
               data-chat-input
+              autoFocus={inSession}
               rows={1}
               value={text}
               aria-autocomplete="list"

@@ -15,7 +15,8 @@ describe('Session history and stream replay', () => {
             { kind: 'text', chunks: ['summary of history'] }
         ])
         const headers = rt.authHeaders
-        const url = () => `${rt.baseUrl}/sessions/compact`
+        let sessionId = 'compact'
+        const url = () => `${rt.baseUrl}/sessions/${sessionId}`
         const execute = async (model: string, prompt: string) => {
             const res = await fetch(`${url()}/start`, {
                 headers,
@@ -44,6 +45,9 @@ describe('Session history and stream replay', () => {
                 type: 'compaction',
                 summary: expect.stringContaining('summary of history')
             })
+            const copy = await fetch(`${url()}/fork`, { method: 'POST', headers, body: '{}' })
+            expect(copy.status).toBe(201)
+            const branch = (await copy.json()) as SessionSummary
             await rt.close()
             rt = await startTestRuntime({ tewioHome })
             expect(await messages()).toEqual(saved)
@@ -52,6 +56,10 @@ describe('Session history and stream replay', () => {
             expect(JSON.stringify(fake.requests.at(-1)?.body.messages)).toContain(
                 'summary of history'
             )
+            sessionId = branch.session_id
+            expect(await messages()).toEqual(saved)
+            await execute('other', 'continue branch')
+            expect(JSON.stringify(fake.requests.at(-1)?.body.messages)).toContain('summary of history')
         } finally {
             await rt.close()
             await fake.close()

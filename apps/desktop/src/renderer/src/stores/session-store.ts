@@ -155,6 +155,22 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       await syncSession(session.session_id, epoch)
     },
 
+    /** 右键可操作后台会话。请求发出后用户若已导航离开，只更新列表，保留当前视图。 */
+    forkSession: async (sessionId, messageId) => {
+      if (get().submittingSessionIds[sessionId]) return
+      const epoch = stream.epoch
+      const page = useNavigationStore.getState().activePageId
+      set((s) => ({ submittingSessionIds: { ...s.submittingSessionIds, [sessionId]: true } }))
+      try {
+        const branch = await list.fork(sessionId, messageId)
+        if (stream.epoch === epoch && useNavigationStore.getState().activePageId === page) {
+          await get().openSession(branch)
+        }
+      } finally {
+        set((s) => ({ submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId) }))
+      }
+    },
+
     submitPrompt: async () => {
       const state = get()
       const draftKey = state.activeSessionId ?? ''
