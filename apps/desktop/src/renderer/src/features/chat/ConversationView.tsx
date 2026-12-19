@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Collapsible } from 'radix-ui'
-import { ChevronRight, Copy, GitBranch, Loader2, MessagesSquare, Quote } from 'lucide-react'
+import { ChevronRight, Copy, Loader2, MessagesSquare, Quote } from 'lucide-react'
 import {
   formatDurationZh,
   createTimelineProjector,
@@ -17,6 +17,7 @@ import { toast } from '@renderer/ui/toast'
 import { MarkdownRenderer } from '@renderer/ui/markdown/MarkdownRenderer'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { ComposerCard } from './ComposerCard'
+import { ForkReplyButton } from './ForkReplyButton'
 import { OutgoingPrompt, UserMessageBubble } from './UserMessageBubble'
 import { InteractionBanner } from './InteractionBanner'
 import { ActivityCluster, type ActivityStep } from './ToolGroupSummary'
@@ -163,22 +164,11 @@ function ReplyActionBar({
           </button>
         ) : (
           <>
-            <button
-              type="button"
-              disabled={!visible || !sourceId}
-              onClick={() => {
-                if (sourceId)
-                  void useSessionStore
-                    .getState()
-                    .forkSession(sourceId, messageId)
-                    .catch(toast.error)
-              }}
-              title="从这里创建分支"
-              aria-label="从这里创建分支"
+            <ForkReplyButton
+              sessionId={visible ? sourceId : null}
+              messageId={messageId}
               className={action}
-            >
-              <GitBranch className="size-4" strokeWidth={1.85} />
-            </button>
+            />
             <button
               type="button"
               className={action}

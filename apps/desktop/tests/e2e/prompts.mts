@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import type { Page } from 'playwright-core'
+import type { Page, Request } from 'playwright-core'
 
 export async function checkPromptSubmission(
   page: Page,
@@ -134,9 +134,32 @@ export async function checkPromptSubmission(
     assert.equal(await input.inputValue(), '')
   }
   await input.fill('保留原会话草稿')
-  const fromReply = page.waitForResponse('**/sessions/*/fork')
+  const confirmation = page.getByRole('alertdialog', { name: '从这里创建分支？' })
+  const cancel = confirmation.getByRole('button', { name: '取消' })
+  let forkRequests = 0
+  const countFork = (request: Request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/fork')) forkRequests++
+  }
+  page.on('request', countFork)
   await forkHere.first().click()
+  await cancel.waitFor()
+  assert.ok(await cancel.evaluate((button) => button === document.activeElement))
+  await page.screenshot({
+    path: join(run, 'confirm-fork.png'),
+    scale: 'css',
+    animations: 'disabled'
+  })
+  await cancel.click()
+  await confirmation.waitFor({ state: 'detached' })
+  assert.equal(await input.inputValue(), '保留原会话草稿')
+  assert.equal(forkRequests, 0)
+
+  await forkHere.first().click()
+  const fromReply = page.waitForResponse('**/sessions/*/fork')
+  await confirmation.getByRole('button', { name: '创建分支', exact: true }).click()
   const response = await fromReply
+  page.off('request', countFork)
+  assert.equal(forkRequests, 1)
   assert.equal(response.status(), 201)
   assert.ok(response.request().postDataJSON().message_id)
   await assertReady('[fork]Example')
@@ -163,13 +186,20 @@ export async function checkPromptSubmission(
   assert.equal(await page.getByText('分支的独立追问', { exact: true }).count(), 0)
   assert.equal(await forkHere.count(), 3)
   await input.fill('')
-  manifest.fork = 'reply boundary, independent follow-up, background session menu and source draft'
+  manifest.fork =
+    'cancel, confirm once, reply boundary, independent follow-up, context menu and draft'
 
   // Leave the main execution waiting for user input while the temporary one runs.
   await input.fill('询问测试数据库')
   await input.press('Enter')
   const answer = page.getByPlaceholder('或输入自定义回答...')
   await answer.waitFor()
+  // 关闭分支确认框不能同时收起主会话正在等待的交互。
+  await forkHere.first().click()
+  await confirmation.waitFor()
+  await page.keyboard.press('Escape')
+  await confirmation.waitFor({ state: 'detached' })
+  assert.ok(await answer.isVisible())
   const openSide = page.getByRole('button', { name: '在侧边提问' }).first()
   const temporary = page.waitForResponse('**/sessions/*/fork')
   await openSide.click()

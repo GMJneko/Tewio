@@ -140,7 +140,7 @@ function QuestionCard({
       if (side !== inSideChat) return
       if (
         target instanceof HTMLElement &&
-        target.closest('[role="dialog"],[role="listbox"],[role="menu"]')
+        target.closest('[role="dialog"],[role="alertdialog"],[role="listbox"],[role="menu"]')
       )
         return
       const key = event.key
