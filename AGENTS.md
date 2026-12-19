@@ -27,6 +27,7 @@ pnpm check                # lint + typecheck
 pnpm test                 # runtime tests, then desktop tests (vitest run)
 pnpm build:runtime        # compile to services/agent-runtime/dist/ and deploy with production dependencies to out/
 pnpm build:desktop        # desktop build includes runtime, desktop typecheck and electron-vite build
+pnpm --filter @tewio/desktop test:e2e   # after build:desktop, real Electron in a temporary profile
 pnpm --filter @tewio/desktop start  # build once and preview the desktop app
 ```
 
@@ -65,11 +66,13 @@ These are enforced by `no-restricted-imports` in `eslint.config.mjs`; `app/` is 
 
 - `shell/` must not import `features/*`.
 - `features/<x>/` may import `shell/contracts`, `stores`, `sdk`, `ui` and `shared`, but not other features or shell implementation files. Move logic shared between features down into `ui/` (pure UI) or `stores/`/`sdk/` (data).
-- `stores/` may import `sdk` and `shared`, but not React, `ui`, `shell` (including `shell/contracts`) or `features`. Types that both `shell` and `stores` need (e.g. `InspectorDetailDescriptor`) live in `src/shared/`.
+- `stores/` may import `sdk` and `shared`, but not React, `ui`, `shell` (including `shell/contracts`) or `features`. Types that both `shell` and `stores` need (e.g. `SidebarTab`) live in `src/shared/`.
 - `sdk/` may import `@tewio/protocol` and `shared`, but not React, `stores` or any layer above.
 - `ui/` must not import `stores`, `sdk`, `shell` or `features`.
 - `main/` must not import `renderer/` or `preload/`.
 - `app/bootstrap.ts` is the only place that registers contributions. A new page or inspector widget is a new feature directory plus one `register` call there; `shell/` does not change.
+
+The right-hand overview and sidebar share a layout mode. Register sidebar views in `app/bootstrap.ts`. Keep tab data in `stores/sidebar-store.ts`, file snapshots and the single editor per canonical path in `stores/document-store.ts`, and live WebContentsViews in Main. Sidebar file and Git requests go through `sdk/desktop-bridge.ts` and typed preload IPC. A hidden tab keeps its resources. Closing a tab, deleting a session and exiting the app must handle pending saves first.
 
 #### Styling
 

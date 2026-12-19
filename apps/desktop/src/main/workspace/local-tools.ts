@@ -26,7 +26,8 @@ function resolveSafeWorkspacePath(workspaceDir: string, targetRelative?: string)
 }
 
 async function runGit(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, {
+  const { stdout } = await execFileAsync('git', ['--literal-pathspecs', ...args], {
+    env: { ...process.env, LC_ALL: 'C' },
     cwd,
     maxBuffer: 4 * 1024 * 1024
   })
@@ -49,55 +50,37 @@ export async function getGitSummary(workspaceDir: string): Promise<GitWorkspaceS
     if (inside !== 'true') {
       return { isGitRepo: false, branch: null, files: [], totalAdditions: 0, totalDeletions: 0 }
     }
-  } catch {
+  } catch (err) {
+    if (!(
+      err instanceof Error &&
+      'stderr' in err &&
+      String(err.stderr).includes('not a git repository')
+    ))
+      throw err
     return { isGitRepo: false, branch: null, files: [], totalAdditions: 0, totalDeletions: 0 }
   }
 
-  let branch: string | null
-  try {
-    branch = (await runGit(root, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim() || null
-  } catch {
-    branch = null
-  }
-
+  const branch = (await runGit(root, ['branch', '--show-current'])).trim() || null
+  // NUL 分隔保留中文、空格和换行。禁用重命名折叠，使状态和逐文件差异使用同一组路径。
   const statusMap = new Map<string, string>()
-  try {
-    const porcelain = await runGit(root, ['status', '--porcelain=v1', '-uall'])
-    for (const rawLine of porcelain.split('\n')) {
-      if (rawLine.length < 4) continue
-      const code = rawLine.slice(0, 2).trim() || 'M'
-      const rawPath = rawLine.slice(3).trim()
-      const filePath = rawPath.includes(' -> ') ? rawPath.split(' -> ').pop()! : rawPath
-      statusMap.set(filePath, code)
-    }
-  } catch {
-    // Fallback to empty status
+  const porcelain = await runGit(root, ['status', '--porcelain=v1', '--no-renames', '-z', '-uall'])
+  for (const record of porcelain.split('\0')) {
+    if (record) statusMap.set(record.slice(3), record.slice(0, 2).trim())
   }
-
   const statsMap = new Map<string, { additions: number; deletions: number }>()
-  for (const diffArgs of [
-    ['diff', '--numstat'],
-    ['diff', '--cached', '--numstat']
-  ]) {
-    try {
-      const out = await runGit(root, diffArgs)
-      for (const line of out.split('\n')) {
-        if (!line.trim()) continue
-        const [addStr, delStr, filePath] = line.split('\t')
-        if (!filePath) continue
-        const prev = statsMap.get(filePath) ?? { additions: 0, deletions: 0 }
-        const add = Number.parseInt(addStr, 10)
-        const del = Number.parseInt(delStr, 10)
-        statsMap.set(filePath, {
-          additions: prev.additions + (Number.isNaN(add) ? 0 : add),
-          deletions: prev.deletions + (Number.isNaN(del) ? 0 : del)
-        })
-      }
-    } catch {
-      // Ignore empty HEAD errors on unborn repos
+  for (const args of [[], ['--cached']]) {
+    const out = await runGit(root, ['diff', ...args, '--no-renames', '--numstat', '-z'])
+    for (const row of out.split('\0')) {
+      if (!row) continue
+      const [added, removed, ...path] = row.split('\t')
+      const filePath = path.join('\t')
+      const prev = statsMap.get(filePath) ?? { additions: 0, deletions: 0 }
+      statsMap.set(filePath, {
+        additions: prev.additions + (added === '-' ? 0 : Number(added)),
+        deletions: prev.deletions + (removed === '-' ? 0 : Number(removed))
+      })
     }
   }
-
   const allPaths = new Set([...statusMap.keys(), ...statsMap.keys()])
   const files: GitFileChange[] = []
   let totalAdditions = 0
@@ -127,14 +110,19 @@ export async function getGitSummary(workspaceDir: string): Promise<GitWorkspaceS
 export async function getGitFileDiff(workspaceDir: string, filePath: string): Promise<string> {
   const root = resolve(workspaceDir)
   resolveSafeWorkspacePath(root, filePath)
-  try {
-    const unstaged = await runGit(root, ['diff', '--', filePath])
-    const staged = await runGit(root, ['diff', '--cached', '--', filePath])
-    const combined = [staged.trim(), unstaged.trim()].filter(Boolean).join('\n')
-    if (combined) return combined
-  } catch {
-    // Fall through to untracked file preview
-  }
+  const unstaged = await runGit(root, ['diff', '--no-renames', '--', filePath])
+  const staged = await runGit(root, ['diff', '--cached', '--no-renames', '--', filePath])
+  const combined = [staged.trimEnd(), unstaged.trimEnd()].filter(Boolean).join('\n')
+  if (combined) return combined
+  const untracked = await runGit(root, [
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '-z',
+    '--',
+    filePath
+  ])
+  if (!untracked) return ''
   const full = await readWorkspaceFile(root, filePath)
   return full.content
     .split('\n')

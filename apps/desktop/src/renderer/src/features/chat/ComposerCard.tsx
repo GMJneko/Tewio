@@ -1,3 +1,4 @@
+import { openTab } from '@renderer/stores/sidebar-store'
 import { useRef } from 'react'
 import { ArrowUp, File as FileIcon, FileCode, FileText, Paperclip, Square, X } from 'lucide-react'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
@@ -64,6 +65,7 @@ export function ComposerCard({
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const addAttachments = useSessionStore((s) => s.addAttachments)
+  const sessionId = useSessionStore((state) => state.activeSessionId)
   const draft = useSessionStore((state) => state.drafts[state.activeSessionId ?? ''])
   const setDraft = useSessionStore((s) => s.setDraft)
   const images = draft?.images ?? []
@@ -166,10 +168,15 @@ export function ComposerCard({
                 <div className="grid size-8 shrink-0 place-items-center rounded-chip border border-hairline bg-surface text-fg-secondary">
                   <Icon className="size-4" strokeWidth={1.7} />
                 </div>
-                <div className="min-w-0 flex-1 text-caption">
-                  <div className="truncate font-medium text-fg">{name}</div>
-                  <div className="text-fg-muted">{fileSize(file.size)}</div>
-                </div>
+                <button
+                  type="button"
+                  disabled={!sessionId}
+                  onClick={() => openTab({ kind: 'file', path: file.path })}
+                  className="min-w-0 flex-1 text-left text-caption hover:underline"
+                >
+                  <span className="block truncate font-medium text-fg">{name}</span>
+                  <span className="text-fg-muted">{fileSize(file.size)}</span>
+                </button>
                 <RemoveAttachment
                   name={name}
                   disabled={submitting}

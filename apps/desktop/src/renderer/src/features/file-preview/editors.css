@@ -1,0 +1,109 @@
+.tewio-source .cm-editor {
+  height: 100%;
+  font-size: var(--text-code);
+  color: var(--text-primary);
+}
+.tewio-source .cm-editor.cm-focused {
+  outline: none;
+}
+.tewio-source .cm-editor .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: var(--text-code--line-height);
+  user-select: text;
+}
+.tewio-source .cm-editor .cm-content {
+  padding: 14px 0 80px;
+}
+.tewio-source .cm-editor .cm-gutters {
+  display: none;
+}
+.tewio-source .cm-editor .cm-activeLine {
+  background: transparent;
+}
+.tewio-source .cm-editor .cm-line {
+  padding-inline: 16px;
+}
+.tewio-md-editor {
+  cursor: text;
+}
+.tewio-md-editor a,
+.tewio-md-ref {
+  cursor: pointer;
+}
+.tewio-md-ref {
+  color: var(--prose-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tewio-md-editor.ProseMirror:focus,
+.tewio-md-editor.ProseMirror:focus-visible {
+  outline: none;
+}
+
+.tewio-md-editor pre {
+  margin: 0.75em 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-panel);
+  corner-shape: var(--tewio-corner-shape);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-subtle);
+  overflow-x: auto;
+}
+
+.tewio-md-editor ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.tewio-md-editor ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.tewio-md-editor ul[data-type='taskList'] li > label {
+  flex: 0 0 auto;
+  margin-top: 0.25rem;
+  user-select: none;
+}
+
+.tewio-md-editor ul[data-type='taskList'] li > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tewio-md-editor ul[data-type='taskList'] li > div > p {
+  margin: 0;
+}
+
+.tewio-md-editor ul[data-type='taskList'] li[data-checked='true'] > div {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.tewio-md-editor table {
+  margin: 0.75em 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.tewio-md-editor .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--focus-ring);
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+.tewio-md-editor td,
+.tewio-md-editor th {
+  position: relative;
+  min-width: 64px;
+}
+
+.tewio-md-editor td > p,
+.tewio-md-editor th > p {
+  margin: 0;
+}

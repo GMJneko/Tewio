@@ -1,4 +1,5 @@
-import { isValidElement, memo, useMemo, useState, type ReactNode } from 'react'
+import { FileReferenceContext, rehypeFileReferences } from './file-references'
+import { useContext, isValidElement, memo, useMemo, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import type { PluggableList } from 'unified'
 import rehypeHighlight from 'rehype-highlight'
@@ -69,6 +70,15 @@ const BASE_REHYPE_PLUGINS: PluggableList = [
 
 // 组件映射提升到模块级，避免每次渲染生成新函数引用导致 CodeBlock、表格和链接卸载重挂载。
 const MARKDOWN_COMPONENTS: Components = {
+  span: function MarkdownSpan({ node, children, ...props }) {
+    const Ref = useContext(FileReferenceContext)
+    const raw = node?.properties['data-local-ref']
+    return Ref && typeof raw === 'string' ? (
+      <Ref raw={raw}>{children}</Ref>
+    ) : (
+      <span {...props}>{children}</span>
+    )
+  },
   a({ href, children, ...props }) {
     return (
       <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
@@ -108,16 +118,19 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   /** 正在流式输出：逐字推进并淡入新增字符。完成后平滑收尾，不触发全量重绘。 */
   streaming?: boolean
 }): React.JSX.Element {
+  const refs = !!useContext(FileReferenceContext) && !streaming
   const visible = useStreamingText(content, streaming)
   const normalized = useMemo(() => normalizeMathDelimiters(visible), [visible])
   // 流式结束时保留同一插件链和游标，避免移除 rehypeStreamFresh 触发同步全量重解析与淡入中断。
   const [streamed, setStreamed] = useState(streaming)
   if (streaming && !streamed) setStreamed(true)
   const [cursor] = useState<StreamCursor>(() => ({ freshFrom: 0, renderedLength: 0 }))
-  const rehypePlugins = useMemo<PluggableList>(
-    () => (streamed ? [...BASE_REHYPE_PLUGINS, [rehypeStreamFresh, cursor]] : BASE_REHYPE_PLUGINS),
-    [streamed, cursor]
-  )
+  const rehypePlugins = useMemo<PluggableList>(() => {
+    const plugins = [...BASE_REHYPE_PLUGINS]
+    if (refs) plugins.push(rehypeFileReferences)
+    if (streamed) plugins.push([rehypeStreamFresh, cursor])
+    return plugins
+  }, [streamed, cursor, refs])
   const rendered = useMemo(
     () => (
       <ReactMarkdown

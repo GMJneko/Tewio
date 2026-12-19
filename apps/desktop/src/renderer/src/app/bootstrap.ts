@@ -3,7 +3,13 @@ import { defaultInspectorWidgets } from '@renderer/features/inspector-widgets'
 import { mcpPageContribution } from '@renderer/features/mcp'
 import { pluginsPageContribution } from '@renderer/features/plugins'
 import { skillsPageContribution } from '@renderer/features/skills'
-import { inspectorWidgetRegistry, pageRegistry } from '@renderer/shell/registries'
+import { BrowserView } from '@renderer/features/browser/BrowserView'
+import { WorkspaceView, DiffView } from '@renderer/features/workspace/WorkspaceView'
+import { FileView } from '@renderer/features/file-preview/FileView'
+import { Globe, FolderOpen, FileDiff, FileText } from 'lucide-react'
+import { desktop } from '@renderer/sdk/desktop-bridge'
+import { browserState, prepareClose } from '@renderer/stores/sidebar-store'
+import { sidebarRegistry, inspectorWidgetRegistry, pageRegistry } from '@renderer/shell/registries'
 
 const SCROLL_IDLE_HIDE_MS = 900
 
@@ -45,7 +51,43 @@ export function bootstrapWorkbench(): () => void {
     inspectorWidgetRegistry.register(widget)
   }
 
+  sidebarRegistry.register({
+    id: 'browser',
+    order: 10,
+    label: '打开浏览器',
+    icon: Globe,
+    iconClass: 'text-browser-icon/85',
+    Component: BrowserView
+  })
+  sidebarRegistry.register({
+    id: 'workspace',
+    order: 20,
+    label: '打开当前工作区',
+    icon: FolderOpen,
+    iconClass: 'text-directory-icon/85',
+    Component: WorkspaceView
+  })
+  sidebarRegistry.register({
+    id: 'diff',
+    order: 30,
+    label: '查看 Diff',
+    icon: FileDiff,
+    iconClass: 'text-diff-icon/85',
+    Component: DiffView
+  })
+  sidebarRegistry.register({
+    id: 'file',
+    order: 40,
+    label: '文件',
+    icon: FileText,
+    Component: FileView
+  })
+  const unsubscribeBrowser = desktop().onBrowserState(browserState)
+  const unsubscribeClose = desktop().onPrepareClose(prepareClose)
   return () => {
+    unsubscribeBrowser()
+    unsubscribeClose()
+    sidebarRegistry.clear()
     controller.abort()
     pageRegistry.clear()
     inspectorWidgetRegistry.clear()

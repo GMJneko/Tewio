@@ -1,0 +1,475 @@
+/** Exercise built Electron, its managed sidecar, real Git and the local file bridge. */
+import { _electron, type Page, type Locator, type ElectronApplication } from 'playwright-core'
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtemp, mkdir, readFile, writeFile, symlink } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const run = await mkdtemp(join(tmpdir(), 'tewio-sidebar-'))
+console.log('Artifacts', run)
+const root = join(run, 'repo')
+const file = join(root, 'sample.txt')
+await mkdir(root)
+await writeFile(file, 'one\ntwo')
+await writeFile(join(run, 'outside.txt'), 'outside')
+await mkdir(join(root, 'docs'))
+await writeFile(
+  join(root, 'docs', 'guide.md'),
+  '# Notes\n\nRead [next](./next.md)\n\n../sample.txt:1\n\n## 发布检查\n\n- [x] 预览 Markdown\n- [ ] 核对自动保存\n\n| 功能 | 状态 |\n| --- | --- |\n| 快捷键 | 可用 |\n'
+)
+await writeFile(join(root, 'docs', 'next.md'), '# Linked document')
+await writeFile(join(root, 'example.ts'), 'const answer: number = 42')
+await writeFile(join(root, 'index.html'), '<style>h1 {color:teal}</style><h1>Before</h1>')
+await symlink(file, join(root, 'alias.txt'))
+execFileSync('git', ['init', '-q'], { cwd: root })
+const env: NodeJS.ProcessEnv = { ...process.env, TEWIO_HOME: join(run, 'home') }
+for (const k of [
+  'TEWIO_RUNTIME_URL',
+  'TEWIO_RUNTIME_ENTRY',
+  'RUNTIME_AUTH_TOKEN',
+  'ELECTRON_RUN_AS_NODE',
+  'ELECTRON_RENDERER_URL'
+])
+  delete env[k]
+let loads = 0
+const server = createServer((req, res) => {
+  if (req.method === 'POST') {
+    let body = ''
+    req.on('data', (chunk) => {
+      body += chunk
+    })
+    req.on('end', () => {
+      const content = body.includes('会话标题')
+        ? 'Example'
+        : 'Check `sample.txt:2` and [outside](../outside.txt). Open docs/guide.md\n\n```\nsample.txt\n```'
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.end(
+        'data: ' +
+          JSON.stringify({
+            choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: 'stop' }]
+          }) +
+          '\n\ndata: [DONE]\n\n'
+      )
+    })
+  } else {
+    if (req.url === '/demo') loads++
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end('<title>Sidecar demo</title><input id="note"><a href="/next">Next</a>')
+  }
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const address = server.address()
+assert.ok(address && typeof address !== 'string')
+const host = 'http://127.0.0.1:' + address.port
+async function seed(): Promise<void> {
+  const child = spawn(
+    process.execPath,
+    [
+      resolve('../../services/agent-runtime/dist/main.js'),
+      '--mode',
+      'local',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '0'
+    ],
+    { cwd: run, env, stdio: ['ignore', 'pipe', 'inherit'], timeout: 40000 }
+  )
+  const closed = once(child, 'close')
+  try {
+    for await (const line of createInterface({ input: child.stdout })) {
+      const base = line.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
+      if (!base) continue
+      for (const id of ['A', 'B', 'C']) {
+        const url = base + '/sessions/test-' + id
+        const start = await fetch(url + '/start', {
+          method: 'POST',
+          body: JSON.stringify({
+            workspace_dir: root,
+            prompt: 'Read the example',
+            endpoint: { base_url: host + '/v1', model: 'test-model', api_key: 'fixture' }
+          })
+        })
+        assert.ok(start.ok, await start.text())
+        const stream = await (await fetch(url + '/stream')).text()
+        assert.match(stream, /sample.txt/)
+        const title = await fetch(url, {
+          method: 'PATCH',
+          body: JSON.stringify({ title: 'Session ' + id })
+        })
+        assert.ok(title.ok, await title.text())
+      }
+      return
+    }
+    throw Error('No runtime')
+  } finally {
+    child.kill()
+    await closed
+  }
+}
+
+async function guestVisible(expected: boolean): Promise<void> {
+  for (let n = 0; n < 60; n++) {
+    const visible = await app!.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].contentView.children.some(
+        (v) =>
+          v.getVisible() &&
+          'webContents' in v &&
+          v.webContents !== BrowserWindow.getAllWindows()[0].webContents
+      )
+    )
+    if (visible === expected) return
+    await delay(50)
+  }
+  throw Error('Unexpected browser visibility, expected ' + expected)
+}
+let app: ElectronApplication | null = null,
+  page!: Page
+async function start(): Promise<void> {
+  app = await _electron.launch({
+    args: ['--user-data-dir=' + join(run, 'profile'), '.'],
+    env: env as Record<string, string>,
+    timeout: 20000
+  })
+  page = await app.firstWindow()
+  page.setDefaultTimeout(6500)
+  page.on('pageerror', (e) => console.error(e.message))
+}
+const session = async (id: string): Promise<void> =>
+  page
+    .getByText('Session ' + id, { exact: true })
+    .first()
+    .click()
+const click = (title: string): Promise<void> =>
+  page.getByTitle(title, { exact: true }).first().click()
+const tab = (name: string): Locator => page.getByRole('tab', { name, exact: true })
+const choose = async (name: string): Promise<void> => {
+  await click('新建标签页')
+  await page.getByRole('menuitem', { name }).click()
+}
+const editor = (): Locator => page.getByLabel('文件编辑器')
+async function replaceCode(code: string): Promise<void> {
+  await editor().click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText(code)
+}
+const sourceText = (): Promise<string> =>
+  editor()
+    .locator('.cm-line')
+    .allTextContents()
+    .then((lines) => lines.join('\n'))
+const writable = (): Promise<boolean> =>
+  editor()
+    .getAttribute('contenteditable')
+    .then((value) => value === 'true')
+const manifest: Record<string, string | number> = {}
+async function disk(expected: string): Promise<void> {
+  for (let n = 0; n < 80; n++) {
+    if ((await readFile(file, 'utf8')) === expected) return
+    await delay(50)
+  }
+  assert.equal(await readFile(file, 'utf8'), expected)
+}
+try {
+  await seed()
+  await start()
+  await session('A')
+  await click('展开右侧详情边栏')
+  const launcher = page.getByRole('group', { name: '侧栏启动页' })
+  await launcher.getByRole('button', { name: '打开当前工作区' }).waitFor()
+  await page.screenshot({
+    path: join(run, 'launcher-window.png'),
+    animations: 'disabled',
+    scale: 'css'
+  })
+  const launchBox = await launcher.boundingBox()
+  assert.ok(launchBox)
+  await page.screenshot({
+    path: join(run, 'launcher.png'),
+    scale: 'css',
+    clip: {
+      x: launchBox.x - 20,
+      y: launchBox.y - 24,
+      width: launchBox.width + 40,
+      height: launchBox.height + 48
+    }
+  })
+  await launcher.getByRole('button', { name: '打开当前工作区' }).click()
+  await page.screenshot({ path: join(run, 'tree.png'), scale: 'css' })
+  await click('docs')
+  await page.getByTitle('docs/next.md', { exact: true }).waitFor()
+  await click('index.html')
+  assert.equal(await page.getByTitle('预览', { exact: true }).getAttribute('aria-pressed'), 'true')
+  await click('分栏')
+  const frame = page.frameLocator('iframe[title="HTML 实时预览"]')
+  await frame.getByText('Before').waitFor()
+  await replaceCode(
+    '<style>h1 { color: teal }</style>\n<h1>After</h1>\n<p>实时预览</p>\n<script>document.title="updated"</script>'
+  )
+  await frame.getByText('After').waitFor()
+  assert.equal(
+    await frame.getByText('After').evaluate((el) => getComputedStyle(el).color),
+    'rgb(0, 128, 128)'
+  )
+  assert.equal(await frame.locator('body').evaluate((el) => el.ownerDocument.title), 'updated')
+  manifest.html = 'live'
+  assert.equal(
+    await frame
+      .locator('body')
+      .evaluate((el) => typeof Reflect.get(el.ownerDocument.defaultView!, 'tewioDesktop')),
+    'undefined'
+  )
+  await page.screenshot({ path: join(run, 'html.png'), scale: 'css' })
+  await click('关闭 index.html')
+  await page.getByTitle('docs/next.md', { exact: true }).waitFor()
+  await click('example.ts')
+  await editor().locator('.cm-line span').first().waitFor()
+  const colors = await editor()
+    .locator('.cm-line span')
+    .evaluateAll((nodes) => [...new Set(nodes.map((el) => getComputedStyle(el).color))])
+  assert.ok(colors.length >= 2)
+  manifest.syntax = 'TypeScript'
+  await page.screenshot({ path: join(run, 'typescript.png'), scale: 'css' })
+  await editor().click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Tab')
+  assert.equal(await sourceText(), '  ')
+  await replaceCode('const answer: number = 43')
+  await click('关闭 example.ts')
+  await tab('example.ts').waitFor({ state: 'detached' })
+  assert.equal(await readFile(join(root, 'example.ts'), 'utf8'), 'const answer: number = 43')
+  await click('sample.txt')
+  await editor().waitFor()
+  await click('新建标签页')
+  await page.getByRole('menu').waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'hidden' })
+  await tab('sample.txt').waitFor()
+  assert.equal(await page.getByRole('tab').count(), 2)
+  await choose('打开当前工作区')
+  await page.getByText('alias.txt', { exact: true }).last().click()
+  await editor().waitFor()
+  await tab('sample.txt').waitFor()
+  assert.equal(await page.getByRole('tab').count(), 2)
+  manifest.tabs = (await page.getByRole('tab').allTextContents()).join(',')
+  await choose('打开浏览器')
+  await page.getByText('内嵌浏览器', { exact: true }).waitFor()
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+  await page.screenshot({ path: join(run, 'browser-start.png'), scale: 'css' })
+  await page.getByLabel('网址').fill(host + '/demo')
+  await page.getByLabel('网址').press('Enter')
+  await tab('Sidecar demo').waitFor()
+  await guestVisible(true)
+  const guest = await app!.evaluate(
+    ({ webContents }, url) => webContents.getAllWebContents().find((w) => w.getURL() === url)?.id,
+    host + '/demo'
+  )
+  assert.ok(guest)
+  await app!.evaluate(
+    ({ webContents }, id) =>
+      webContents
+        .fromId(id)!
+        .executeJavaScript('document.querySelector("input").value="preserved"'),
+    guest
+  )
+  await page.screenshot({ path: join(run, 'browser.png') })
+  await click('新建标签页')
+  await guestVisible(false)
+  await page.keyboard.press('Escape')
+  await guestVisible(true)
+  await click('打开工作台设置')
+  await guestVisible(false)
+  await page.keyboard.press('Escape')
+  await guestVisible(true)
+  await click('显示悬浮概览卡')
+  await guestVisible(false)
+  await click('展开右侧详情边栏')
+  await guestVisible(true)
+  await click('docs/guide.md')
+  const rich = page.getByLabel('Markdown 编辑器')
+  await rich.getByRole('heading', { name: 'Notes' }).waitFor()
+  await page.getByTitle('向左滑动标签').waitFor()
+  const documentPanel = page.locator('aside').filter({ has: rich })
+  await documentPanel.screenshot({
+    path: join(run, 'document-start.png'),
+    animations: 'disabled',
+    scale: 'css'
+  })
+  await click('向左滑动标签')
+  await page.getByTitle('向左滑动标签').waitFor({ state: 'detached' })
+  await page.getByTitle('向右滑动标签').waitFor()
+  const strip = page.getByRole('tablist', { name: '侧边栏标签' })
+  await strip.hover()
+  await page.mouse.wheel(0, 600)
+  await page.getByTitle('向右滑动标签').waitFor({ state: 'detached' })
+  assert.equal(await tab('guide.md').getAttribute('aria-selected'), 'true')
+  await rich.getByRole('heading', { name: 'Notes' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' updated')
+  await rich.getByRole('heading', { name: 'Notes updated' }).waitFor()
+  await rich.getByText('可用', { exact: true }).last().click()
+  await page.keyboard.press('End')
+  await click('格式工具')
+  await click('加粗')
+  await page.keyboard.insertText(' OK')
+  await rich.locator('strong').filter({ hasText: 'OK' }).waitFor()
+  await rich.getByRole('checkbox').last().check()
+  await page.screenshot({ path: join(run, 'markdown.png'), scale: 'css' })
+  await session('B')
+  await click('docs/guide.md')
+  await rich.waitFor()
+  assert.equal(await rich.getAttribute('contenteditable'), 'false')
+  assert.equal(await rich.isEditable(), false)
+  assert.equal(await page.getByRole('toolbar', { name: 'Markdown 格式' }).count(), 0)
+  await click('关闭 guide.md')
+  await tab('guide.md').waitFor({ state: 'detached' })
+  await session('A')
+  await click('展开右侧详情边栏')
+  await rich.getByRole('heading', { name: 'Notes updated' }).waitFor()
+  await click('源码')
+  await editor().waitFor()
+  await editor().locator('.cm-line').first().waitFor()
+  assert.match(await sourceText(), /^# Notes updated/)
+  await click('预览')
+  await rich.getByRole('link', { name: 'next' }).click({ modifiers: ['ControlOrMeta'] })
+  await page.getByRole('heading', { name: 'Linked document' }).waitFor()
+  await tab('next.md').click({ button: 'middle' })
+  await tab('next.md').waitFor({ state: 'detached' })
+  assert.equal(await tab('guide.md').getAttribute('aria-selected'), 'true')
+  await click('关闭 guide.md')
+  await tab('guide.md').waitFor({ state: 'detached' })
+  const savedMd = await readFile(join(root, 'docs', 'guide.md'), 'utf8')
+  assert.match(savedMd, /^# Notes updated/)
+  assert.ok(savedMd.includes('[next](./next.md)'))
+  assert.match(savedMd, /\*\*OK\*\*/)
+  assert.match(savedMd, /- \[x\] 核对自动保存/)
+  manifest.markdown = savedMd
+  await click('../outside.txt')
+  await editor().waitFor()
+  assert.equal(await sourceText(), 'outside')
+  await replaceCode('edited outside')
+  await click('关闭 outside.txt')
+  await tab('outside.txt').waitFor({ state: 'detached' })
+  assert.equal(await readFile(join(run, 'outside.txt'), 'utf8'), 'edited outside')
+  await tab('sample.txt').click()
+  for (const id of ['B', 'C']) {
+    await session(id)
+    await page.getByTitle('sample.txt:2', { exact: true }).first().click()
+    await editor().waitFor()
+    assert.equal(await writable(), false)
+    await page.getByTitle('关闭只读提示').waitFor()
+    if (id === 'B') {
+      await page
+        .getByRole('status')
+        .filter({ hasText: '其他会话' })
+        .screenshot({ path: join(run, 'locked.png'), animations: 'disabled' })
+      await click('关闭只读提示')
+      assert.equal(await writable(), false)
+    }
+  }
+  await session('A')
+  await replaceCode('changed')
+  await disk('changed')
+  await session('B')
+  const refresh = page.getByRole('status').getByRole('button', { name: '刷新', exact: true })
+  await refresh.waitFor()
+  assert.equal(await sourceText(), 'one\ntwo')
+  await page.getByTitle('sample.txt:2', { exact: true }).first().waitFor()
+  const box = await editor().boundingBox()
+  assert.ok(box)
+  const toast = await refresh.boundingBox()
+  assert.ok(toast && toast.y > box.y + box.height - 100 && toast.y < box.y + box.height)
+  await page.screenshot({
+    path: join(run, 'preview.png'),
+    animations: 'disabled',
+    clip: { ...box, y: box.y - 82, height: box.height + 82 }
+  })
+  await page.screenshot({
+    path: join(run, 'notification.png'),
+    animations: 'disabled',
+    scale: 'css',
+    clip: { x: box.x, y: box.y + box.height - 84, width: box.width, height: 84 }
+  })
+  await refresh.click()
+  await refresh.waitFor({ state: 'hidden' })
+  assert.deepEqual(await editor().boundingBox(), box)
+  manifest.refresh = await sourceText()
+  await editor().waitFor()
+  assert.equal(await writable(), false)
+  await session('A')
+  await click('关闭 sample.txt')
+  await session('B')
+  await page.locator('[aria-label="文件编辑器"][contenteditable="true"]').waitFor()
+  assert.equal(await sourceText(), 'changed')
+  manifest.owner = 'B'
+  await session('C')
+  await refresh.waitFor()
+  assert.equal(await sourceText(), 'one\ntwo')
+  await click('关闭 sample.txt')
+  await click('展开右侧详情边栏')
+  await page.getByRole('button', { name: '查看 Diff' }).click()
+  await page
+    .getByRole('button', { name: /sample\.txt/ })
+    .filter({ hasText: '??' })
+    .click()
+  await page.getByText('+changed', { exact: true }).waitFor()
+  await page.screenshot({ path: join(run, 'diff.png'), scale: 'css' })
+  await click('打开 sample.txt')
+  await editor().waitFor()
+  assert.equal(await writable(), false)
+  await session('A')
+  await tab('Sidecar demo').click()
+  await guestVisible(true)
+  manifest.form = await app!.evaluate(
+    ({ webContents }, id) =>
+      webContents.fromId(id)!.executeJavaScript('document.querySelector("input").value'),
+    guest
+  )
+  assert.equal(manifest.form, 'preserved')
+  await click('关闭 Sidecar demo')
+  await guestVisible(false)
+  assert.equal(loads, 1)
+  manifest.loads = loads
+  await page.getByText('Session C', { exact: true }).first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '删除会话' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: '删除会话' }).click()
+  await page.getByText('Session C', { exact: true }).first().waitFor({ state: 'detached' })
+  await tab('repo').waitFor()
+  await session('B')
+  await writeFile(file, 'agent change')
+  await replaceCode('unsaved draft')
+  await page.getByText('磁盘文件已被修改', { exact: false }).waitFor()
+  assert.equal(await readFile(file, 'utf8'), 'agent change')
+  assert.equal(await sourceText(), 'unsaved draft')
+  await writeFile(file, 'changed')
+  await page.getByText('重试保存').click()
+  await disk('unsaved draft')
+  await replaceCode('last change')
+  await app!.close()
+  app = null
+  await disk('last change')
+  manifest.saved = await readFile(file, 'utf8')
+  await start()
+  await session('B')
+  await click('展开右侧详情边栏')
+  await page.getByRole('button', { name: '打开当前工作区' }).waitFor()
+  manifest.restored = await page.getByRole('tab').count()
+  assert.equal(manifest.restored, 0)
+  await writeFile(join(run, 'manifest.json'), JSON.stringify(manifest, null, 2))
+  console.log(manifest)
+} catch (error) {
+  if (page && !page.isClosed()) {
+    await page.screenshot({ path: join(run, 'failed.png') })
+    console.error((await page.locator('body').innerText()).slice(-520))
+  }
+  throw error
+} finally {
+  server.close()
+  await (app as ElectronApplication | null)?.close()
+}

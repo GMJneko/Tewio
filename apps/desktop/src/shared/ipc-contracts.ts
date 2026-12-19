@@ -8,6 +8,15 @@ export const IPC_CHANNELS = {
   RUNTIME_RESTART: 'tewio:runtime:restart',
   RUNTIME_GET_LOGS: 'tewio:runtime:get-logs',
   PLUGIN_PICK_SOURCE: 'tewio:plugin:pick-source',
+  FILE_RESOLVE: 'tewio:file:resolve',
+  HTML_PREVIEW: 'tewio:html:preview',
+  FILE_READ: 'tewio:file:read',
+  FILE_SAVE: 'tewio:file:save',
+  BROWSER_COMMAND: 'tewio:browser:command',
+  BROWSER_SHOW: 'tewio:browser:show',
+  BROWSER_STATE: 'tewio:browser:state',
+  PREPARE_CLOSE: 'tewio:window:prepare-close',
+  CLOSE_RESULT: 'tewio:window:close-result',
   WORKSPACE_PICK_DIR: 'tewio:workspace:pick-dir',
   WORKSPACE_GIT_SUMMARY: 'tewio:workspace:git-summary',
   WORKSPACE_GIT_DIFF: 'tewio:workspace:git-diff',
@@ -54,7 +63,45 @@ export interface WorkspaceFileContent {
   truncated: boolean
 }
 
+export interface FileSnapshot {
+  text: string
+  version: string
+}
+export type FileResult<T> =
+  | { ok: true; value: T }
+  | {
+      ok: false
+      code: 'missing' | 'denied' | 'conflict' | 'unsupported' | 'io' | 'invalid'
+      message: string
+    }
+export type BrowserAction =
+  { type: 'navigate'; url: string } | { type: 'back' | 'forward' | 'reload' | 'stop' | 'close' }
+export interface BrowserPage {
+  tabId: string
+  title: string
+  url: string
+  loading: boolean
+  back: boolean
+  forward: boolean
+  error?: string
+}
+export type BrowserViewport = {
+  tabId: string
+  x: number
+  y: number
+  width: number
+  height: number
+} | null
+
 export interface TewioDesktopBridge {
+  previewHtml: (source: string) => Promise<string>
+  resolveFile: (path: string, baseDir?: string) => Promise<FileResult<string>>
+  readFile: (fileKey: string) => Promise<FileResult<FileSnapshot>>
+  saveFile: (fileKey: string, text: string, expectedVersion: string) => Promise<FileResult<string>>
+  browserCommand: (id: string, action: BrowserAction) => Promise<void>
+  showBrowser: (viewport: BrowserViewport) => Promise<void>
+  onBrowserState: (listener: (page: BrowserPage) => void) => () => void
+  onPrepareClose: (prepare: () => Promise<boolean>) => () => void
   platform: NodeJS.Platform
   /** 返回用户提供的本地文件路径；截图等内存文件返回空字符串。 */
   getPathForFile: (file: File) => string

@@ -64,7 +64,7 @@
 | :--- | :--- |
 | Sidebar | 可折叠、可拖拽调宽（有最小/最大值，宽度持久化）。本地一级入口为 **新建任务 / Skill / MCP / 插件**；下方是 `项目` 分组树和 `最近` 会话；左下角放空间卡与设置入口；通知铃铛放在侧栏顶行。 |
 | 主画布 | 内容区最大宽度 `768px` 居中；空态页居中展示品牌标语 + Composer + 项目目录胶囊。 |
-| Inspector | 三态 `closed / floating / panel`。`floating` 是约 280px 的悬浮卡，按 Widget 垂直堆叠；打开详情（Diff、文件预览、产物）时切到 `panel`，原地拉宽到 560–720px（可拖拽），顶部 `← 返回概览` 回到 `floating`。任何状态都不能遮挡对话流。 |
+| Inspector | 保留 `closed / floating / panel` 互斥和宽度动画。悬浮概览展示状态，右侧栏显示当前会话的标签。点击「＋」选择浏览器、工作区或 Diff，无标签时展开显示同一组入口。标签可用中键关闭，溢出时支持方向按钮和滚轮横向滚动。收起保留标签，关闭当前会话面板的末页才自动收起。 |
 | 标题栏 | macOS 用 `hiddenInset` 融合标题栏，可拖拽区域显式声明 `app-region: drag`，交互控件设为 `no-drag`。 |
 
 ### 3.2 对话交互
@@ -100,7 +100,7 @@
 - 遵守 `prefers-reduced-motion`，开启时关闭位移与逐字动画。
 - **浮层动效**：锚定控件的浮层（DropdownMenu、Select、Popover）统一使用 `.tewio-menu`，以 Radix `transform-origin` 为原点按 `data-side` 方向做小幅位移（6px）+ 缩放淡入（`160ms / 220ms`）；光标触发的右键菜单（ContextMenu）统一使用 `.tewio-context-menu`，复用同样的向下轻展淡入节奏（不做横向滑出），收口在 `ui/Menu.tsx`。下拉选择统一用 `ui/primitives/Select`（Radix Select），禁止原生 `<select>` 或自写弹出层。
 - **Dialog** 统一使用 `.tewio-dialog` 和 `.tewio-overlay`。面板无描边和外阴影，从中心展开（`96% → 100%`，`280ms`），关闭时收拢（`100% → 97.5%`，`180ms`）。静止时通过布局居中，不保留 `transform`。遮罩在 `240ms` 内淡入，应用 `10px` 背景模糊。由 Radix 控制退场和卸载。
-- **界面/组件入场不做上浮（translateY）动画**：页面切换、设置页分区与右侧详情区统一使用 `CrossfadeView` 交叉淡化（旧页短暂留底、新页带不透明底色叠层淡入 ~150ms，消除白底闪烁）；内联卡片使用淡入配合轻微缩放（scale）；折叠展开（`.tewio-collapsible`）保留高度展开 + 淡入淡出 + 模糊过渡。位移只允许出现在“跟随触发点方向”的浮层弹出上。
+- **界面/组件入场不做上浮（translateY）动画**：页面切换与设置页分区统一使用 `CrossfadeView` 交叉淡化（旧页短暂留底、新页带不透明底色叠层淡入 ~150ms，消除白底闪烁）；内联卡片使用淡入配合轻微缩放（scale）；折叠展开（`.tewio-collapsible`）保留高度展开 + 淡入淡出 + 模糊过渡。位移只允许出现在“跟随触发点方向”的浮层弹出上。
 - **流式文本做逐字动画**：新增字符以短淡入（约 120ms）呈现，按 `requestAnimationFrame` 合批推进，不重复解析已渲染部分的 Markdown；轮次完成后移除动画包装，历史消息直接渲染。
 
 ### 3.5 可访问性
@@ -186,7 +186,8 @@ apps/desktop/src/
 ├── shared/              # 三进程共享：纯类型 + 常量，零运行时依赖（IPC 契约、shell 与 stores 共用的类型；可 import type React）
 ├── main/                # Electron 主进程：应用生命周期与窗口（index.ts）
 │   ├── sidecar/         # agent-runtime 子进程的定位与守护
-│   ├── workspace/       # 本地能力：Git、文件预览、外部打开
+│   ├── browser/         # 每个浏览器标签的 WebContentsView 与窗口生命周期
+│   ├── workspace/       # 本地文件读写、Git、外部打开
 │   └── ipc/             # IPC handler 注册
 ├── preload/             # contextBridge 暴露 window.tewioDesktop
 └── renderer/src/
@@ -195,7 +196,10 @@ apps/desktop/src/
     ├── shell/           # 工作台骨架：布局、Sidebar、TopBar、InspectorDrawer、注册表与契约
     ├── features/        # 业务模块，一个 feature 一个目录，互不 import
     │   ├── chat/        # 会话与输入
-    │   ├── inspector-widgets/ # 右侧抽屉内容
+    │   ├── browser/     # 地址栏、导航、原生网页可见范围
+    │   ├── file-preview/ # 文件引用、CodeMirror 源码、Markdown 所见即所得编辑与 HTML 实时预览
+    │   ├── workspace/   # 工作目录树和 Git Diff
+    │   ├── inspector-widgets/ # 悬浮概览卡片
     │   ├── mcp/         # MCP Server
     │   ├── notifications/ # 通知
     │   ├── plugins/     # 本地 Pi 插件管理与资源启停
@@ -225,7 +229,7 @@ apps/desktop/src/
 - **【整改】** `App.tsx` 现在直接 import `features/settings/SettingsDialog` 和 `features/notifications/NotificationsDialog`。弹窗类功能要新增 `OverlayContribution` 注册表，由 `bootstrap.ts` 注册，`App` 只渲染注册表内容。
 - **【整改】** `shell/contracts.ts` 依赖了 `sdk/event-projection` 的 `ProjectedToolCall`。允许这种依赖（shell → sdk 合法），但契约文件只能 `import type`。
 - **【整改】** `bootstrap.ts` 里的 `installAutoHideScrollbars` 是 UI 行为，要移到 `ui/scrollbar.ts`，由 bootstrap 调用；bootstrap 只做装配。
-- `shell` 与 `stores` 都要用的类型（如 `InspectorDetailDescriptor`）放在 `src/shared/`，不放进 `shell/contracts`。
+- `shell` 与 `stores` 都要用的类型（如 `SidebarTab`）放在 `src/shared/`，不放进 `shell/contracts`。
 - 跨 feature 共享的逻辑如果是纯 UI，下沉到 `ui/`；如果是数据，下沉到 `stores/` 或 `sdk/`。不允许复制粘贴。
 
 ### 5.3 扩展点（注册表）
@@ -235,7 +239,8 @@ apps/desktop/src/
 | 注册表 | 契约 | 用途 |
 | :--- | :--- | :--- |
 | `pageRegistry` | `PageContribution` | 侧栏一级入口与主视图；`onSelect` 可选，用于“新建任务”这类动作 |
-| `inspectorWidgetRegistry` | `InspectorWidgetContribution` | 右侧抽屉卡片；通过注入的 `openDetail/closeDetail` 打开详情视图 |
+| `inspectorWidgetRegistry` | `InspectorWidgetContribution` | 概览卡片通过 `openTab` 发出打开请求 |
+| `sidebarRegistry` | `SidebarContribution` | 在组装根注册文件、浏览器、工作区和 Diff 视图。启动页与菜单共用后三者。 |
 | `toolRendererRegistry` | `ToolRendererContribution` | 按 `matches(toolCall)` 选专用工具卡片，没有匹配时用默认渲染 |
 | `overlayRegistry`【新增】 | `OverlayContribution { id; order; Component }` | 全局弹窗（设置、通知等） |
 
@@ -256,7 +261,10 @@ apps/desktop/src/
 
 | Store | 职责 | 是否持久化 |
 | :--- | :--- | :--- |
-| `layout-store` | 侧栏开合与宽度、Inspector 模式/宽度/当前详情 | 宽度持久化 |
+| `layout-store` | 侧栏开合与宽度、Inspector 模式和宽度，目前由 workbench-store 管理 | 宽度持久化 |
+| `sidebar-store` | 按会话 ID 管理标签列表和选中项，工作区与 Diff 在会话中各自唯一 | 否 |
+| `document-store` | 按文件真实路径管理标签打开顺序、各自快照、唯一编辑草稿和保存结果 | 否 |
+| `git-store` | 当前目录的 Git 摘要、刷新进度和错误 | 否 |
 | `navigation-store` | 当前页面、搜索、弹窗开关（settings / notifications） | 否 |
 | `workspace-store` | 已保存的工作区、当前选中的工作区 | 是 |
 | `composer-prefs-store` | 选中的模型、思考级别、agent 模式 | 是 |
@@ -398,9 +406,9 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 ### 7.5 桌面桥接
 
-**【整改】** 现在组件里直接调用 `window.tewioDesktop.getGitFileDiff(...)`（如 `widgets.tsx`）。规范要求：
+右侧栏和环境概览统一通过桌面桥接调用本地能力。其他模块按相同规则迁移。
 
-- `sdk/desktop-bridge.ts` 导出 `desktop`（即 `window.tewioDesktop` 的类型化引用）和错误归一化函数，**这是 Renderer 访问桥接对象的唯一入口**；
+- `sdk/desktop-bridge.ts` 导出类型化的 `desktop()`，**这是 Renderer 访问桥接对象的唯一入口**；
 - 组件不能直接 `await` 桥接调用并手写 `cancelled` 标志，要封装成 feature 内的 hook（如 `useGitSummary(workspaceDir)`），返回 `{ data, loading, error, reload }`。
 
 ---
@@ -410,7 +418,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 ### 8.1 窗口安全
 
 - `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`（现状已满足，属于硬性要求）。
-- `setWindowOpenHandler` 一律 `deny`；只有 `http(s)` 协议的链接才交给 `shell.openExternal`。**【整改】** 现在没有校验协议。
+- `setWindowOpenHandler` 一律 `deny`；只有主窗口的 `http(s)` 外链才交给 `shell.openExternal`。浏览器使用独立分区和沙箱，不加载工作台 Preload。
 - 禁止 `webSecurity: false`、`allowRunningInsecureContent`，也不能关闭 CSP；`index.html` 必须设置 CSP，`connect-src` 只放行 `http://127.0.0.1:*`。
 
 ### 8.2 IPC
@@ -418,13 +426,20 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 - 通道名在 `shared/ipc-contracts.ts` 的 `IPC_CHANNELS` 中集中定义，格式为 `tewio:<domain>:<action>`。
 - 只用 `invoke/handle` 这种请求-响应模式；需要推送时，用 `webContents.send` 加 Preload 中带退订函数的 `on*` 方法。
 - Preload 只暴露 `TewioDesktopBridge` 里声明的方法，**不能透传 `ipcRenderer`**。
-- **【整改】** Main 端 handler 现在直接信任 Renderer 传来的参数。所有 handler 都要先校验入参类型（字符串、长度、枚举），再执行。工作区路径还要校验是否是用户已选择或已登记的目录。
+- **【整改】** Main 端 handler 现在直接信任 Renderer 传来的参数。所有 handler 都要先校验入参类型（字符串、长度、枚举），再执行。工作区目录和 Git 操作使用会话目录。独立文件编辑器允许工作目录外的路径，遵循本机文件系统权限。
 - handler 抛出的错误统一转成 `{ code, message }`，不能把堆栈或本机绝对路径之外的敏感信息带给 Renderer。
 
 ### 8.3 本地能力
 
 - `git` 等外部命令一律 `execFile(cmd, args, { cwd })`，禁止用 `exec` 拼字符串。
-- 文件读取先经过 `path-guard.ts`：`resolve(workspaceDir, rel)` 之后必须仍在 `workspaceDir` 内（还要防符号链接逃逸，用 `realpath` 比对）；单文件预览上限 256 KiB，超出时返回 `truncated: true`。
+- 工作区目录和 Git 以工作目录为基准，Git 对未跟踪文件的预览最多读取前 256 KiB 用于展示。编辑器通过独立的文件接口读取完整 UTF-8 文本，支持工作目录外的绝对路径。相对引用以会话目录或所属 Markdown 文件目录为基准。
+- 正文路径、行内代码、Markdown 本地链接经文件核实后显示引用。围栏代码、公式和普通网址保留原行为。同一个会话内按规范路径复用标签，行号只用于定位。
+- Markdown 在「预览」中直接编辑标题、段落、表格、列表和任务项。通过「格式工具」展开排版选项，编辑时用 Cmd/Ctrl 加点击打开嵌套链接。切换到源码可检查序列化后的 Markdown。保留前置元数据和文件末尾换行，富文本修改可能规范化表格、列表和空白。带行号的引用优先定位源码。
+- 源码使用 CodeMirror，按文件名加载语言包。Markdown 与源码编辑器按需加载。HTML 默认打开预览，另提供源码和上下分栏模式。预览读取当前标签内容，停笔 180 ms 后更新，无需等待自动保存。
+- 主进程通过 `tewio-preview:` 提供一次性 HTML 文档，只接受工作台主框架提交的正文。预览在沙箱 iframe 内使用独立内容安全策略，可执行内联样式和脚本，无工作台桥接，不读取相邻文件、不加载远程资源。主窗口 `script-src` 保持不变。
+- 同一文件最先打开的标签可以编辑，其余标签保留各自磁盘快照。停笔 400 ms 后自动保存，或通过 Cmd/Ctrl+S 立即保存。主进程核对版本后替换文件，保留 BOM、换行和权限。保存失败保留草稿，成功后其他旧预览可点击刷新。关闭编辑标签并完成保存后顺序交接，旧快照刷新后方可输入。
+- 隐藏页面时保留网页实例，关闭标签、删除会话成功或销毁窗口才释放。工作台关窗与退出共用保存检查。重启不恢复标签。
+
 - **【整改】** `local-tools.ts` 按能力拆成 `git.ts`、`files.ts`、`external-open.ts`、`path-guard.ts`。
 
 ### 8.4 Sidecar
@@ -542,6 +557,6 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 ## 12. 已确认决策
 
 1. 当前本地工作台的侧栏一级入口为 **新建任务 / Skill / MCP / 插件**；通知放在顶行铃铛，设置放在左下角空间卡；以后的新页面通过 `pageRegistry` 扩展。插件页显示完整包内清单，Skill 页只显示当前工作区实际合并结果。市场链接由系统浏览器打开；本地插件通过 `pickPluginSource` 选择，代码只在 Runtime 中加载。
-2. 右侧抽屉的详情视图在原地拉宽（`panel` 模式），通过 `← 返回概览` 回到悬浮卡，不遮挡对话。
+2. 顶栏切换概览和右侧栏，保留动画、已选标签和网页实例。执行 `pnpm build:desktop` 后运行 `pnpm --filter @tewio/desktop test:e2e`，在隔离目录检查真实会话、Markdown 引用、编辑权交接、磁盘冲突、退出写盘与网页显隐。
 3. 暂不拆分 `packages/sdk-client` / `packages/ui-core`；`sdk/` 和 `ui/` 保持零业务依赖，等出现第二个消费端时再平移出去。
 4. 桌面与 TypeScript Runtime 的协议只通过 `@tewio/protocol` 共享，不走代码生成。

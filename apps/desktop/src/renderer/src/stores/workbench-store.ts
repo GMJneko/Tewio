@@ -1,7 +1,6 @@
 import { ThinkingLevelSchema, type ThinkingLevel } from '@tewio/protocol'
 import { create } from 'zustand'
 import type { ModelRef } from '@renderer/sdk/runtime-types'
-import type { InspectorDetailDescriptor } from '@shared/inspector'
 
 const WORKSPACES_STORAGE_KEY = 'tewio.desktop.saved_workspaces'
 const LAST_WORKSPACE_KEY = 'tewio.desktop.selected_workspace'
@@ -83,7 +82,6 @@ interface WorkbenchStoreState {
   sidebarWidth: number
   inspectorMode: InspectorMode
   rightPanelWidth: number
-  inspectorDetail: InspectorDetailDescriptor | null
   settingsOpen: boolean
   settingsTab: SettingsTab
   notificationsOpen: boolean
@@ -102,8 +100,6 @@ interface WorkbenchStoreState {
   toggleRightPanel: () => void
   setRightPanelWidth: (width: number) => void
   setInspectorMode: (mode: InspectorMode) => void
-  openInspectorDetail: (detail: InspectorDetailDescriptor) => void
-  closeInspectorDetail: () => void
   setSettingsOpen: (open: boolean) => void
   setSettingsTab: (tab: SettingsTab) => void
   openSettings: (tab?: SettingsTab) => void
@@ -135,7 +131,6 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     MIN_RIGHT_PANEL_WIDTH,
     MAX_RIGHT_PANEL_WIDTH
   ),
-  inspectorDetail: null,
   settingsOpen: false,
   settingsTab: 'models',
   notificationsOpen: false,
@@ -147,7 +142,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   selectedModel: null,
   selectedThinkingLevel: loadThinkingLevel(),
 
-  setActivePage: (pageId) => set({ activePageId: pageId, inspectorDetail: null }),
+  setActivePage: (pageId) => set({ activePageId: pageId }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   setSidebarWidth: (width) => {
     const clamped = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(width)))
@@ -156,8 +151,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   },
   toggleFloatingInspector: () =>
     set((s) => ({
-      inspectorMode: s.inspectorMode === 'floating' ? 'closed' : 'floating',
-      inspectorDetail: null
+      inspectorMode: s.inspectorMode === 'floating' ? 'closed' : 'floating'
     })),
   toggleRightPanel: () =>
     set((s) => ({
@@ -171,13 +165,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     persistNumberSetting(RIGHT_PANEL_WIDTH_KEY, clamped)
     set({ rightPanelWidth: clamped })
   },
-  setInspectorMode: (mode) =>
-    set((s) => ({
-      inspectorMode: mode,
-      inspectorDetail: mode === 'panel' ? s.inspectorDetail : null
-    })),
-  openInspectorDetail: (detail) => set({ inspectorMode: 'panel', inspectorDetail: detail }),
-  closeInspectorDetail: () => set({ inspectorMode: 'floating', inspectorDetail: null }),
+  setInspectorMode: (mode) => set({ inspectorMode: mode }),
   setSettingsOpen: (open) => set({ settingsOpen: open }),
   setSettingsTab: (settingsTab) => set({ settingsTab }),
   openSettings: (tab) => set((s) => ({ settingsOpen: true, settingsTab: tab ?? s.settingsTab })),

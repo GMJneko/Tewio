@@ -2,7 +2,7 @@ import { createContext } from 'react'
 import type { ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { ProjectedToolCall } from '@renderer/sdk/event-projection'
-import type { InspectorDetailDescriptor } from '@shared/inspector'
+import type { SidebarTab } from '@shared/inspector'
 
 export interface WorkbenchContext {
   mode: 'local' | 'enterprise'
@@ -29,8 +29,6 @@ export interface PageContribution {
 export interface InspectorWidgetProps {
   sessionId: string | null
   workspaceDir: string | null
-  openDetail: (detail: InspectorDetailDescriptor) => void
-  closeDetail: () => void
 }
 
 /**
@@ -60,3 +58,16 @@ export interface ToolRendererContribution {
 
 /** 由组装根注入的工具渲染器查找函数；features 通过 useContext 读取，不直接依赖注册表实例。 */
 export const ToolRendererContext = createContext<() => ToolRendererContribution[]>(() => [])
+
+export interface SidebarViewProps {
+  tab: SidebarTab
+  workspaceDir: string | null
+}
+export interface SidebarContribution {
+  id: SidebarTab['kind']
+  order: number
+  label: string
+  icon: LucideIcon
+  iconClass?: string
+  Component: ComponentType<SidebarViewProps>
+}

@@ -1,12 +1,15 @@
-import type { ReactNode } from 'react'
+import type { BrowserPage } from './ipc-contracts'
+/** 只传递打开意图与资源标识。视图由 bootstrap 注册，标签 ID 在窗口内唯一。 */
+export type OpenTarget =
+  | { kind: 'file'; path: string; line?: number; baseDir?: string }
+  | { kind: 'workspace' | 'diff' | 'browser' }
 
-/**
- * Detail view descriptor rendered when any right-drawer widget expands in place.
- * 放在 shared 而非 shell/contracts，是为了让 stores 持有它时不依赖 shell；仅 `import type` React，无运行时依赖。
- */
-export interface InspectorDetailDescriptor {
-  id: string
-  title: string
-  subtitle?: string
-  render: () => ReactNode
+export type SidebarTab = { id: string } & (
+  | { kind: 'file'; fileKey: string; displayPath: string; jump?: { line: number } }
+  | { kind: 'workspace' | 'diff' }
+  | { kind: 'browser'; page?: BrowserPage }
+)
+
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() || path
 }

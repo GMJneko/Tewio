@@ -2,6 +2,7 @@ import { useRef, useState, type ReactElement } from 'react'
 import { AlertDialog } from 'radix-ui'
 import { Pencil, Trash2 } from 'lucide-react'
 import type { SessionSummary } from '@renderer/sdk/runtime-types'
+import { deleteWithTabs } from '@renderer/stores/sidebar-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 import {
@@ -52,7 +53,7 @@ export function SessionActions({
   const remove = async (): Promise<void> => {
     setSaving(true)
     try {
-      await useSessionStore.getState().deleteSession(id)
+      await deleteWithTabs(id)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setSaving(false)

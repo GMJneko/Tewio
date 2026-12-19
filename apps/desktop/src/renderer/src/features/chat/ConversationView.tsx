@@ -17,6 +17,7 @@ import {
 } from '@renderer/sdk/event-projection'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
+import { MessageText } from './MessageText'
 import { MarkdownRenderer } from '@renderer/ui/markdown/MarkdownRenderer'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { ComposerCard } from './ComposerCard'
@@ -157,7 +158,7 @@ const UserMessageBubble = memo(function UserMessageBubble({
         ) : null}
         {text && (
           <div className="break-words rounded-dialog bg-bubble px-4 py-2.5 text-body text-black [-webkit-font-smoothing:auto] whitespace-pre-wrap select-text">
-            {text}
+            <MessageText text={text} />
           </div>
         )}
         <div

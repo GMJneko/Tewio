@@ -184,9 +184,9 @@ export function GeneralSection(): React.JSX.Element {
       <section className="overflow-hidden rounded-card border border-card bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div>
-            <div className="text-ui font-medium text-fg">右侧检查器样式</div>
+            <div className="text-ui font-medium text-fg">右侧栏布局</div>
             <div className="mt-0.5 text-caption text-fg-muted">
-              切换会话页右侧环境信息与文件抽屉的默认呈现方式。
+              切换悬浮概览和右侧栏，保留已打开的标签。
             </div>
           </div>
           <div className="inline-flex rounded-panel bg-subtle concentric-p-1">

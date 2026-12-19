@@ -1,4 +1,5 @@
 import type {
+  SidebarContribution,
   InspectorWidgetContribution,
   PageContribution,
   ToolRendererContribution,
@@ -48,3 +49,5 @@ export function getVisiblePages(
 export function getVisibleInspectorWidgets(ctx: WorkbenchContext): InspectorWidgetContribution[] {
   return inspectorWidgetRegistry.list().filter((widget) => (widget.when ? widget.when(ctx) : true))
 }
+
+export const sidebarRegistry = new ContributionRegistry<SidebarContribution>()

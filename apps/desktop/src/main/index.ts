@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerIpcHandlers } from './ipc/register-handlers'
+import { attachWorkbench, flushWindow, registerWorkbenchIpc } from './ipc/workbench'
 import { SidecarManager } from './sidecar/sidecar-manager'
 
 const sidecar = new SidecarManager()
@@ -29,12 +30,14 @@ function createWindow(): void {
     }
   })
 
+  attachWorkbench(mainWindow)
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault())
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    if (/^https?:\/\//i.test(details.url)) void shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
@@ -68,6 +71,7 @@ if (!gotSingleInstanceLock) {
     })
 
     registerIpcHandlers(sidecar)
+    registerWorkbenchIpc()
     void sidecar.ensureStarted()
     createWindow()
 
@@ -77,13 +81,20 @@ if (!gotSingleInstanceLock) {
   })
 }
 
-let isQuitting = false
+let quitting = false
 app.on('before-quit', (event) => {
-  if (isQuitting) return
+  if (!gotSingleInstanceLock) return
   event.preventDefault()
-  isQuitting = true
-  void sidecar.stop().finally(() => {
-    app.quit()
+  if (quitting) return
+  quitting = true
+  void flushWindow().then(async (ok) => {
+    if (!ok) {
+      quitting = false
+      return
+    }
+    for (const win of BrowserWindow.getAllWindows()) win.destroy()
+    await sidecar.stop()
+    app.exit(0)
   })
 })
 

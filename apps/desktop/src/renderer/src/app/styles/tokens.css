@@ -109,6 +109,10 @@
   --color-accent: var(--accent-primary);
   --color-accent-fg: var(--accent-primary-fg);
   --color-brand: var(--accent-brand);
+  --color-prose-link: var(--prose-link);
+  --color-browser-icon: var(--color-sky-600);
+  --color-directory-icon: var(--color-amber-600);
+  --color-diff-icon: var(--color-emerald-600);
   --color-focus-ring: var(--focus-ring);
 
   --color-success: var(--status-success);
@@ -163,6 +167,7 @@
   --accent-primary: #18181b;
   --accent-primary-fg: #ffffff;
   --accent-brand: #0ea5e9;
+  --prose-link: #0284c7;
   --focus-ring: rgba(24, 24, 27, 0.28);
   --status-success: #16a34a;
   --status-danger: #dc2626;
@@ -936,7 +941,7 @@ body,
 }
 
 .tewio-prose a {
-  color: #0284c7;
+  color: var(--prose-link);
   text-decoration: none;
   text-underline-offset: 2px;
 }

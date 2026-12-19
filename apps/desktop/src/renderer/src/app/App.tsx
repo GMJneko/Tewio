@@ -1,3 +1,5 @@
+import { FileReferenceContext } from '@renderer/ui/markdown/file-references'
+import { FileReference } from '@renderer/features/file-preview/FileReference'
 import { useEffect } from 'react'
 import { Tooltip } from 'radix-ui'
 import { NotificationsDialog } from '@renderer/features/notifications/NotificationsDialog'
@@ -31,17 +33,19 @@ export function App(): React.JSX.Element {
   }, [client, refreshSessions])
 
   return (
-    <ToolRendererContext.Provider value={listToolRenderers}>
-      <Tooltip.Provider delayDuration={300}>
-        <WorkbenchShell
-          overlays={
-            <>
-              <SettingsDialog />
-              <NotificationsDialog />
-            </>
-          }
-        />
-      </Tooltip.Provider>
-    </ToolRendererContext.Provider>
+    <FileReferenceContext.Provider value={FileReference}>
+      <ToolRendererContext.Provider value={listToolRenderers}>
+        <Tooltip.Provider delayDuration={300}>
+          <WorkbenchShell
+            overlays={
+              <>
+                <SettingsDialog />
+                <NotificationsDialog />
+              </>
+            }
+          />
+        </Tooltip.Provider>
+      </ToolRendererContext.Provider>
+    </FileReferenceContext.Provider>
   )
 }
