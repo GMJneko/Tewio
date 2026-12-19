@@ -3,7 +3,7 @@ import { Collapsible } from 'radix-ui'
 import { ChevronRight, Copy, Loader2, MoreHorizontal } from 'lucide-react'
 import {
   formatDurationZh,
-  projectSessionToTimeline,
+  createTimelineProjector,
   type ProjectedTurn,
   type ProjectedTurnItem
 } from '@renderer/sdk/event-projection'
@@ -243,10 +243,11 @@ export function ConversationView(): React.JSX.Element {
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const positionedSessionRef = useRef<string | null>(null)
+  const [projectSessionToTimeline] = useState(createTimelineProjector)
   const timeline = useMemo(
     () =>
       projectSessionToTimeline(messages, isStreaming && !awaitingTurn, pendingInteractions, notice),
-    [messages, isStreaming, awaitingTurn, pendingInteractions, notice]
+    [projectSessionToTimeline, messages, isStreaming, awaitingTurn, pendingInteractions, notice]
   )
 
   const isRunning = isStreaming || timeline.isRunning

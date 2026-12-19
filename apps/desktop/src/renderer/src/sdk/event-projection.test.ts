@@ -1,6 +1,6 @@
 import { applyTranscriptEvent } from '@tewio/protocol'
 import { describe, expect, it } from 'vitest'
-import { classifyTool, projectSessionToTimeline } from './event-projection'
+import { classifyTool, createTimelineProjector } from './event-projection'
 import type { AgentEvent, RuntimeEvent, SessionMessage } from './runtime-types'
 
 function makeEvent(seq: number, event: AgentEvent): RuntimeEvent {
@@ -8,6 +8,8 @@ function makeEvent(seq: number, event: AgentEvent): RuntimeEvent {
 }
 
 const BASE_MS = Date.parse('2026-12-01T07:00:00.000Z')
+
+const projectSessionToTimeline = createTimelineProjector()
 
 describe('event-projection', () => {
   it('switches from startup to thinking before the first reasoning delta, only while live', () => {
@@ -266,4 +268,37 @@ describe('event-projection', () => {
     expect(classifyTool('write')).toBe('action')
     expect(classifyTool('edit')).toBe('action')
   })
+})
+
+it('keeps settled turns stable during deltas and invalidates them for corrected or regrouped history', () => {
+  const question: SessionMessage = { id: 'q', type: 'user', created: 1, text: 'first' }
+  const answer: SessionMessage = {
+    id: 'a',
+    type: 'assistant',
+    created: 2,
+    completed: 3,
+    content: [{ type: 'text', text: 'old' }]
+  }
+  const followUp: SessionMessage = { id: 'q2', type: 'user', created: 4, text: 'next' }
+  const messages: SessionMessage[] = [question, answer, followUp]
+  const first = projectSessionToTimeline(messages, true)
+  applyTranscriptEvent(messages, {
+    type: 'session.text.delta',
+    created: 5,
+    data: { sessionId: 's', messageId: 'a2', ordinal: 0, delta: 'new' }
+  })
+  const next = projectSessionToTimeline(messages, true)
+  expect(next.turns[0]).toBe(first.turns[0])
+  expect(next.turns[1].items[0]).toMatchObject({ text: 'new', streaming: true })
+  const settled = projectSessionToTimeline(messages)
+  expect(settled.turns[1].status).toBe('completed')
+  expect(next.turns[1].status).toBe('running')
+  const corrected = projectSessionToTimeline([
+    question,
+    { ...answer, content: [{ type: 'text', text: 'corrected' }] },
+    followUp
+  ])
+  expect(corrected.turns[0].items[0]).toMatchObject({ text: 'corrected' })
+  expect(projectSessionToTimeline([question, followUp]).turns[0].items).toEqual([])
+  expect(projectSessionToTimeline([]).turns).toEqual([])
 })

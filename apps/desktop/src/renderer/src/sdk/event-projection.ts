@@ -159,53 +159,68 @@ function pushToolCall(
   return item
 }
 
-export function projectSessionToTimeline(
-  messages: readonly SessionMessage[],
-  isRunning = false,
-  pendingInteractions: InteractionRequest[] = [],
-  notice: Extract<ProjectedTurnItem, { kind: 'notice' }> | null = null
-): ProjectedTimeline {
-  const turns: ProjectedTurn[] = []
-  let latestUsage: ProjectedUsage | null = null
-  let currentTurn: ProjectedTurn | null = null
+type Notice = Extract<ProjectedTurnItem, { kind: 'notice' }>
 
-  const ensurePersistedTurn = (id: string, startedAt: string): ProjectedTurn => {
-    if (!currentTurn) {
-      currentTurn = {
-        id,
-        user: null,
-        items: [],
-        status: 'completed',
-        startedAt,
-        completedAt: startedAt,
-        durationMs: null,
-        usage: null,
-        error: null
+/** 每个视图独立复用已完成的轮次。消息引用或分组边界变化后重新投影。 */
+export function createTimelineProjector() {
+  const completed = new WeakMap<
+    SessionMessage,
+    { messages: SessionMessage[]; turn: ProjectedTurn }
+  >()
+  return function projectSessionToTimeline(
+    messages: readonly SessionMessage[],
+    isRunning = false,
+    pendingInteractions: InteractionRequest[] = [],
+    notice: Notice | null = null
+  ): ProjectedTimeline {
+    const turns: ProjectedTurn[] = []
+    let latestUsage: ProjectedUsage | null = null
+    for (let start = 0; start < messages.length;) {
+      const first = messages[start]!
+      let end = start + 1
+      while (end < messages.length && messages[end]?.type !== 'user') end++
+      const live = isRunning && end === messages.length
+      const cached = live ? undefined : completed.get(first)
+      let turn: ProjectedTurn
+      if (
+        cached &&
+        cached.messages.length === end - start &&
+        cached.messages.every((msg, i) => msg === messages[start + i])
+      ) {
+        turn = cached.turn
+      } else {
+        const group = messages.slice(start, end)
+        turn = projectTurn(first, group, live, notice)
+        if (!live) completed.set(first, { messages: group, turn })
       }
-      turns.push(currentTurn)
+      turns.push(turn)
+      if (turn.usage) latestUsage = turn.usage
+      start = end
     }
-    return currentTurn
+    return { turns, pendingInteractions, latestUsage, isRunning }
   }
+}
 
+function projectTurn(
+  first: SessionMessage,
+  messages: readonly SessionMessage[],
+  isRunning: boolean,
+  notice: Notice | null
+): ProjectedTurn {
+  const startedAt = toIso(first.created)
+  const turn: ProjectedTurn = {
+    id: 'msg:' + first.id,
+    user: first.type === 'user' ? first : null,
+    items: [],
+    status: 'completed',
+    startedAt,
+    completedAt: startedAt,
+    durationMs: null,
+    usage: null,
+    error: null
+  }
   for (const msg of messages) {
-    if (msg.type === 'user') {
-      const ts = toIso(msg.created)
-      currentTurn = {
-        id: `msg:${msg.id}`,
-        user: msg,
-        items: [],
-        status: 'completed',
-        startedAt: ts,
-        completedAt: ts,
-        durationMs: null,
-        usage: null,
-        error: null
-      }
-      turns.push(currentTurn)
-    } else if (msg.type === 'assistant') {
-      const createdAt = toIso(msg.created)
-      const turn = ensurePersistedTurn(`msg:${msg.id}`, createdAt)
-
+    if (msg.type === 'assistant') {
       let thinkOrdinal = 0
       let textOrdinal = 0
       msg.content.forEach((part, idx) => {
@@ -244,7 +259,6 @@ export function projectSessionToTimeline(
       const usage = toProjectedUsage(msg.tokens)
       if (usage) {
         turn.usage = usage
-        latestUsage = usage
       }
 
       const completedMs = msg.completed ?? msg.created
@@ -261,7 +275,6 @@ export function projectSessionToTimeline(
         turn.status = 'aborted'
       }
     } else if (msg.type === 'compaction') {
-      const turn = ensurePersistedTurn(`msg:${msg.id}`, toIso(msg.created))
       turn.items.push({
         id: `${msg.id}:compaction`,
         kind: 'notice',
@@ -271,12 +284,11 @@ export function projectSessionToTimeline(
     }
   }
 
-  const last = turns.at(-1)
-  if (isRunning && last) {
-    last.status = 'running'
-    last.completedAt = null
-    last.durationMs = null
-    if (notice) last.items.push(notice)
+  if (isRunning) {
+    turn.status = 'running'
+    turn.completedAt = null
+    turn.durationMs = null
+    if (notice) turn.items.push(notice)
   }
-  return { turns, pendingInteractions, latestUsage, isRunning }
+  return turn
 }

@@ -3,7 +3,7 @@ import { useNavigationStore } from '@renderer/stores/navigation-store'
 import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { projectSessionToTimeline } from '@renderer/sdk/event-projection'
+import { createTimelineProjector } from '@renderer/sdk/event-projection'
 import { RuntimeClient } from '@renderer/sdk/runtime-client'
 import type {
   AgentEvent,
@@ -158,6 +158,8 @@ const png = {
   mimeType: 'image/png',
   data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 } as const
+
+const projectSessionToTimeline = createTimelineProjector()
 
 describe('useSessionStore async races, session switching, and live stream sync', () => {
   const originalFetch = globalThis.fetch
