@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react'
 import type { SessionSummary } from '@renderer/sdk/runtime-types'
+import { useSessionNotifications } from '@renderer/stores/notification-store'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
@@ -92,13 +93,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
     return Array.from(map.entries())
   }, [savedWorkspaces, filteredSessions])
 
-  const attentionCount = useMemo(
-    () =>
-      sessions.filter(
-        (s) => s.status === 'waiting_interaction' || s.status === 'failed' || s.status === 'aborted'
-      ).length,
-    [sessions]
-  )
+  const { unread } = useSessionNotifications()
 
   const handlePickProject = async (): Promise<void> => {
     const dir = await window.tewioDesktop.pickWorkspaceDirectory()
@@ -337,6 +332,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                                 <SessionRow
                                   key={s.session_id}
                                   session={s}
+                                  unread={unread.has(s.session_id)}
                                   active={
                                     activePageId === 'chat' && activeSessionId === s.session_id
                                   }
@@ -362,6 +358,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                     <SessionRow
                       key={`recent-${s.session_id}`}
                       session={s}
+                      unread={unread.has(s.session_id)}
                       active={activePageId === 'chat' && activeSessionId === s.session_id}
                       showBullet
                       onSelect={() => void openSession(s)}
@@ -398,10 +395,11 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
           type="button"
           onClick={() => setNotificationsOpen(true)}
           title="待办与提醒"
+          aria-label={unread.size ? `待办与提醒，${unread.size} 条未读` : '待办与提醒'}
           className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
         >
           <Bell className="h-4 w-4" strokeWidth={1.7} />
-          {attentionCount > 0 && (
+          {unread.size > 0 && (
             <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-danger" />
           )}
         </button>
@@ -412,11 +410,13 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
 
 function SessionRow({
   session,
+  unread,
   active,
   showBullet = false,
   onSelect
 }: {
   session: SessionSummary
+  unread: boolean
   active: boolean
   showBullet?: boolean
   onSelect: () => void
@@ -441,8 +441,8 @@ function SessionRow({
         {session.status === 'waiting_interaction' && (
           <span title="等待你的确认或输入" className="h-2 w-2 shrink-0 rounded-full bg-warning" />
         )}
-        {(session.status === 'failed' || session.status === 'aborted') && (
-          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-danger" />
+        {unread && session.status === 'failed' && (
+          <AlertCircle aria-label="未读错误" className="h-3.5 w-3.5 shrink-0 text-danger" />
         )}
       </button>
     </SessionActions>

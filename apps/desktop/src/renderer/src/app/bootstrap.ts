@@ -8,6 +8,7 @@ import { WorkspaceView, DiffView } from '@renderer/features/workspace/WorkspaceV
 import { FileView } from '@renderer/features/file-preview/FileView'
 import { Globe, FolderOpen, FileDiff, FileText } from 'lucide-react'
 import { desktop } from '@renderer/sdk/desktop-bridge'
+import { trackSessionNotifications } from '@renderer/stores/notification-store'
 import { browserState, prepareClose } from '@renderer/stores/sidebar-store'
 import { sidebarRegistry, inspectorWidgetRegistry, pageRegistry } from '@renderer/shell/registries'
 
@@ -82,9 +83,11 @@ export function bootstrapWorkbench(): () => void {
     icon: FileText,
     Component: FileView
   })
+  const unsubscribeNotifications = trackSessionNotifications()
   const unsubscribeBrowser = desktop().onBrowserState(browserState)
   const unsubscribeClose = desktop().onPrepareClose(prepareClose)
   return () => {
+    unsubscribeNotifications()
     unsubscribeBrowser()
     unsubscribeClose()
     sidebarRegistry.clear()
