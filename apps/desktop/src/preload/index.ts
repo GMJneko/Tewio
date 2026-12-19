@@ -50,8 +50,6 @@ const bridge: TewioDesktopBridge = {
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GIT_DIFF, workspaceDir, filePath),
   listWorkspaceFiles: (workspaceDir: string, relativePath?: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_LIST_FILES, workspaceDir, relativePath),
-  readWorkspaceFile: (workspaceDir: string, relativePath: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_READ_FILE, workspaceDir, relativePath),
   openInExternalApp: (workspaceDir: string, app: ExternalAppKind) =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN_EXTERNAL, workspaceDir, app)
 }

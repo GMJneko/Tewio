@@ -195,6 +195,7 @@ apps/desktop/src/
 ├── preload/             # contextBridge 暴露 window.tewioDesktop
 └── renderer/src/
     ├── app/             # 组装根：App、bootstrap（唯一注册点）、全局样式与 Token
+    │   ├── styles/      # 语义 Token、全局基础样式与动效
     │   └── assets/      # 样式引用的字体等静态资源
     ├── shell/           # 工作台骨架：布局、Sidebar、TopBar、InspectorDrawer、注册表与契约
     ├── features/        # 业务模块，一个 feature 一个目录，互不 import
@@ -231,9 +232,8 @@ apps/desktop/src/
 
 补充规定：
 
-- **【整改】** `App.tsx` 现在直接 import `features/settings/SettingsDialog` 和 `features/notifications/NotificationsDialog`。弹窗类功能要新增 `OverlayContribution` 注册表，由 `bootstrap.ts` 注册，`App` 只渲染注册表内容。
-- **【整改】** `shell/contracts.ts` 依赖了 `sdk/event-projection` 的 `ProjectedToolCall`。允许这种依赖（shell → sdk 合法），但契约文件只能 `import type`。
-- **【整改】** `bootstrap.ts` 里的 `installAutoHideScrollbars` 是 UI 行为，要移到 `ui/scrollbar.ts`，由 bootstrap 调用；bootstrap 只做装配。
+- 设置和通知两个固定弹窗由 App 直接装配。页面、概览和侧栏视图由 bootstrap 注册，滚动条行为由 UI 层实现。
+- Shell 契约只通过类型引用依赖 SDK 的投影结构。
 - `shell` 与 `stores` 都要用的类型（如 `SidebarTab`）放在 `src/shared/`，不放进 `shell/contracts`。
 - 跨 feature 共享的逻辑如果是纯 UI，下沉到 `ui/`；如果是数据，下沉到 `stores/` 或 `sdk/`。不允许复制粘贴。
 
@@ -247,7 +247,6 @@ apps/desktop/src/
 | `inspectorWidgetRegistry` | `InspectorWidgetContribution` | 概览卡片通过 `openTab` 发出打开请求 |
 | `sidebarRegistry` | `SidebarContribution` | 在组装根注册文件、浏览器、工作区和 Diff 视图。启动页与菜单共用后三者。 |
 | `toolRendererRegistry` | `ToolRendererContribution` | 按 `matches(toolCall)` 选专用工具卡片，没有匹配时用默认渲染 |
-| `overlayRegistry`【新增】 | `OverlayContribution { id; order; Component }` | 全局弹窗（设置、通知等） |
 
 规则：
 
@@ -376,7 +375,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 ### 7.5 桌面桥接
 
-右侧栏和环境概览统一通过桌面桥接调用本地能力。其他模块按相同规则迁移。
+所有渲染层模块统一通过桌面桥接调用本地能力。欢迎页、概览和 Diff 共用 Git 摘要。
 
 - `sdk/desktop-bridge.ts` 导出类型化的 `desktop()`，**这是 Renderer 访问桥接对象的唯一入口**；
 - 组件不能直接 `await` 桥接调用并手写 `cancelled` 标志，要封装成 feature 内的 hook（如 `useGitSummary(workspaceDir)`），返回 `{ data, loading, error, reload }`。
@@ -396,7 +395,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 - 通道名在 `shared/ipc-contracts.ts` 的 `IPC_CHANNELS` 中集中定义，格式为 `tewio:<domain>:<action>`。
 - 只用 `invoke/handle` 这种请求-响应模式；需要推送时，用 `webContents.send` 加 Preload 中带退订函数的 `on*` 方法。
 - Preload 只暴露 `TewioDesktopBridge` 里声明的方法，**不能透传 `ipcRenderer`**。
-- **【整改】** Main 端 handler 现在直接信任 Renderer 传来的参数。所有 handler 都要先校验入参类型（字符串、长度、枚举），再执行。工作区目录和 Git 操作使用会话目录。独立文件编辑器允许工作目录外的路径，遵循本机文件系统权限。
+- Main 统一校验发送窗口和主框架。所有 handler 都要先校验入参类型（字符串、长度、枚举），再执行。工作区目录和 Git 操作使用会话目录。独立文件编辑器允许工作目录外的路径，遵循本机文件系统权限。
 - handler 抛出的错误统一转成 `{ code, message }`，不能把堆栈或本机绝对路径之外的敏感信息带给 Renderer。
 
 ### 8.3 本地能力
@@ -410,7 +409,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 - 同一文件最先打开的标签可以编辑，其余标签保留各自磁盘快照。停笔 400 ms 后自动保存，或通过 Cmd/Ctrl+S 立即保存。主进程核对版本后替换文件，保留 BOM、换行和权限。保存失败保留草稿，成功后其他旧预览可点击刷新。关闭编辑标签并完成保存后顺序交接，旧快照刷新后方可输入。
 - 隐藏页面时保留网页实例，关闭标签、删除会话成功或销毁窗口才释放。工作台关窗与退出共用保存检查。重启不恢复标签。
 
-- **【整改】** `local-tools.ts` 按能力拆成 `git.ts`、`files.ts`、`external-open.ts`、`path-guard.ts`。
+- 工作区目录与未跟踪文件预览解析真实路径，拒绝越出工作区的符号链接。Git 对已删除的文件仍可通过相对路径查看差异。
 
 ### 8.4 Sidecar
 
@@ -501,10 +500,6 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 | :---: | :--- | :--- |
 | 1 | 增加 Oxlint 边界规则与样式禁用规则，接入 CI | `oxlint.config.mts` |
 | 2 | 颜色映射为 Tailwind 主题色，批量替换 `[var(--…)]` 和硬编码色值 / 字号；Main 进程色值收敛到 `shared/theme.ts` | `tokens.css`、各组件、`main/index.ts` |
-| 4 | 新增 `sdk/desktop-bridge.ts` 与数据 hook，组件不直接访问桥接 | `features/inspector-widgets`、`features/settings` |
-| 5 | IPC 入参校验、`openExternal` 协议校验、CSP | `main/`、`renderer/index.html` |
-| 7 | `overlayRegistry` 替代 App 直接 import 弹窗；滚动条逻辑移出 bootstrap | `app/`、`shell/` |
-| 8 | `local-tools.ts` 按能力拆分（`git.ts`、`files.ts`、`external-open.ts`、`path-guard.ts`），并补充 `path-guard` 符号链接校验 | `main/workspace/` |
 
 ---
 

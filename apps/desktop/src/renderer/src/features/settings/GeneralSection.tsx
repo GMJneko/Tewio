@@ -1,3 +1,5 @@
+import { toast } from '@renderer/ui/toast'
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useComposerPrefsStore } from '@renderer/stores/composer-prefs-store'
 import {
   useLayoutStore,
@@ -53,7 +55,7 @@ export function GeneralSection(): React.JSX.Element {
     sidebarWidth === DEFAULT_SIDEBAR_WIDTH && rightPanelWidth === DEFAULT_RIGHT_PANEL_WIDTH
 
   const handleAddWorkspace = async (): Promise<void> => {
-    const dir = await window.tewioDesktop.pickWorkspaceDirectory()
+    const dir = await desktop().pickWorkspaceDirectory()
     if (dir) addWorkspace(dir)
   }
 
@@ -111,7 +113,7 @@ export function GeneralSection(): React.JSX.Element {
           </div>
           <button
             type="button"
-            onClick={() => void handleAddWorkspace()}
+            onClick={() => void handleAddWorkspace().catch(toast.error)}
             className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-card bg-surface px-3 text-ui font-medium text-fg transition-colors hover:bg-hover"
           >
             <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.75} />

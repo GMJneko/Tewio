@@ -1,20 +1,16 @@
-import { dialog, ipcMain } from 'electron'
-import { IPC_CHANNELS, type ExternalAppKind } from '@shared/ipc-contracts'
+import { handleWorkbench } from './workbench'
+import { dialog } from 'electron'
+import { IPC_CHANNELS } from '@shared/ipc-contracts'
 import type { SidecarManager } from '../sidecar/sidecar-manager'
-import {
-  getGitFileDiff,
-  getGitSummary,
-  listWorkspaceFiles,
-  openInExternalApp,
-  pickWorkspaceDirectory,
-  readWorkspaceFile
-} from '../workspace/local-tools'
+import { getGitFileDiff, getGitSummary } from '../workspace/git'
+import { pickWorkspaceDirectory, listWorkspaceFiles } from '../workspace/files'
+import { openInExternalApp } from '../workspace/external-open'
 
 export function registerIpcHandlers(sidecar: SidecarManager): void {
-  ipcMain.handle(IPC_CHANNELS.RUNTIME_GET_CONNECTION, () => sidecar.ensureStarted())
-  ipcMain.handle(IPC_CHANNELS.RUNTIME_RESTART, () => sidecar.restart())
-  ipcMain.handle(IPC_CHANNELS.RUNTIME_GET_LOGS, () => sidecar.getLogs())
-  ipcMain.handle(IPC_CHANNELS.PLUGIN_PICK_SOURCE, async (_event, kind: unknown) => {
+  handleWorkbench(IPC_CHANNELS.RUNTIME_GET_CONNECTION, () => sidecar.ensureStarted())
+  handleWorkbench(IPC_CHANNELS.RUNTIME_RESTART, () => sidecar.restart())
+  handleWorkbench(IPC_CHANNELS.RUNTIME_GET_LOGS, () => sidecar.getLogs())
+  handleWorkbench(IPC_CHANNELS.PLUGIN_PICK_SOURCE, async (kind: unknown) => {
     if (kind !== 'file' && kind !== 'directory') throw new Error('无效的插件来源')
     const result = await dialog.showOpenDialog({
       title: kind === 'file' ? '选择 Pi 扩展' : '选择 Pi 插件包目录',
@@ -24,26 +20,9 @@ export function registerIpcHandlers(sidecar: SidecarManager): void {
     return result.canceled ? null : result.filePaths[0]
   })
 
-  ipcMain.handle(IPC_CHANNELS.WORKSPACE_PICK_DIR, () => pickWorkspaceDirectory())
-  ipcMain.handle(IPC_CHANNELS.WORKSPACE_GIT_SUMMARY, (_event, workspaceDir: string) =>
-    getGitSummary(workspaceDir)
-  )
-  ipcMain.handle(
-    IPC_CHANNELS.WORKSPACE_GIT_DIFF,
-    (_event, workspaceDir: string, filePath: string) => getGitFileDiff(workspaceDir, filePath)
-  )
-  ipcMain.handle(
-    IPC_CHANNELS.WORKSPACE_LIST_FILES,
-    (_event, workspaceDir: string, relativePath?: string) =>
-      listWorkspaceFiles(workspaceDir, relativePath)
-  )
-  ipcMain.handle(
-    IPC_CHANNELS.WORKSPACE_READ_FILE,
-    (_event, workspaceDir: string, relativePath: string) =>
-      readWorkspaceFile(workspaceDir, relativePath)
-  )
-  ipcMain.handle(
-    IPC_CHANNELS.WORKSPACE_OPEN_EXTERNAL,
-    (_event, workspaceDir: string, app: ExternalAppKind) => openInExternalApp(workspaceDir, app)
-  )
+  handleWorkbench(IPC_CHANNELS.WORKSPACE_PICK_DIR, pickWorkspaceDirectory)
+  handleWorkbench(IPC_CHANNELS.WORKSPACE_GIT_SUMMARY, getGitSummary)
+  handleWorkbench(IPC_CHANNELS.WORKSPACE_GIT_DIFF, getGitFileDiff)
+  handleWorkbench(IPC_CHANNELS.WORKSPACE_LIST_FILES, listWorkspaceFiles)
+  handleWorkbench(IPC_CHANNELS.WORKSPACE_OPEN_EXTERNAL, openInExternalApp)
 }

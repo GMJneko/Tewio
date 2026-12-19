@@ -1,3 +1,5 @@
+import { toast } from '@renderer/ui/toast'
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useNavigationStore } from '@renderer/stores/navigation-store'
 import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useMemo, useState } from 'react'
@@ -62,7 +64,7 @@ export function ProjectList({
   }, [savedWorkspaces, filteredSessions])
 
   const handlePickProject = async (): Promise<void> => {
-    const dir = await window.tewioDesktop.pickWorkspaceDirectory()
+    const dir = await desktop().pickWorkspaceDirectory()
     if (dir) {
       addWorkspace(dir)
     }
@@ -78,7 +80,7 @@ export function ProjectList({
         <span className="text-label font-medium text-fg-muted">项目</span>
         <button
           type="button"
-          onClick={() => void handlePickProject()}
+          onClick={() => void handlePickProject().catch(toast.error)}
           title="添加本地项目目录"
           aria-label="添加本地项目目录"
           className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-hover hover:text-fg"
@@ -91,7 +93,7 @@ export function ProjectList({
         {groupedByWorkspace.length === 0 ? (
           <button
             type="button"
-            onClick={() => void handlePickProject()}
+            onClick={() => void handlePickProject().catch(toast.error)}
             className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-ui text-fg-muted transition-colors hover:bg-hover hover:text-fg-secondary"
           >
             <FolderPlus className="h-4 w-4" />

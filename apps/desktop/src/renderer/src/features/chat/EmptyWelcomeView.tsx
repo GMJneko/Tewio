@@ -1,6 +1,8 @@
+import { toast } from '@renderer/ui/toast'
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
-import { useEffect, useState } from 'react'
+import { useGitStore, refreshGit } from '@renderer/stores/git-store'
 import { DropdownMenu } from 'radix-ui'
 import { ChevronDown, Folder, FolderPlus, GitBranch, Laptop } from 'lucide-react'
 import { useSessionStore } from '@renderer/stores/session-store'
@@ -18,11 +20,6 @@ function baseName(dirPath: string): string {
  * Clean centered welcome page with flush double-layer composer tray and live workspace strip.
  */
 export function EmptyWelcomeView(): React.JSX.Element {
-  const [branchState, setBranchState] = useState<{ dir: string | null; branch: string | null }>({
-    dir: null,
-    branch: null
-  })
-
   const savedWorkspaces = useWorkspaceStore((s) => s.savedWorkspaces)
   const selectedWorkspaceDir = useWorkspaceStore((s) => s.selectedWorkspaceDir)
   const addWorkspace = useWorkspaceStore((s) => s.addWorkspace)
@@ -33,29 +30,13 @@ export function EmptyWelcomeView(): React.JSX.Element {
   const sessionError = useSessionStore((s) => s.error)
   const clearError = useSessionStore((s) => s.clearError)
 
-  useEffect(() => {
-    if (!selectedWorkspaceDir) return
-    let cancelled = false
-    void window.tewioDesktop
-      .getGitSummary(selectedWorkspaceDir)
-      .then((res) => {
-        if (!cancelled) {
-          setBranchState({ dir: selectedWorkspaceDir, branch: res.isGitRepo ? res.branch : null })
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setBranchState({ dir: selectedWorkspaceDir, branch: null })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [selectedWorkspaceDir])
-
-  const activeBranch =
-    selectedWorkspaceDir && branchState.dir === selectedWorkspaceDir ? branchState.branch : null
+  const activeBranch = useGitStore((s) =>
+    s.dir === selectedWorkspaceDir ? s.summary?.branch : null
+  )
+  const gitError = useGitStore((s) => (s.dir === selectedWorkspaceDir ? s.error : null))
 
   const handlePickDir = async (): Promise<void> => {
-    const dir = await window.tewioDesktop.pickWorkspaceDirectory()
+    const dir = await desktop().pickWorkspaceDirectory()
     if (dir) {
       addWorkspace(dir)
       clearError()
@@ -81,6 +62,11 @@ export function EmptyWelcomeView(): React.JSX.Element {
           )}
         </InlineNotice>
 
+        <InlineNotice message={gitError} className="mb-3">
+          <NoticeAction onClick={() => refreshGit(selectedWorkspaceDir)}>
+            重试读取 Git 状态
+          </NoticeAction>
+        </InlineNotice>
         {/* Flush double-layer tray: white ComposerCard aligned edge-to-edge on top/left/right, soft gray strip below */}
         <div className="rounded-composer bg-subtle/80">
           <ComposerCard />
@@ -118,7 +104,7 @@ export function EmptyWelcomeView(): React.JSX.Element {
                 <MenuItem
                   icon={<FolderPlus className="h-4 w-4" strokeWidth={1.65} />}
                   label="浏览并添加本地目录..."
-                  onSelect={() => void handlePickDir()}
+                  onSelect={() => void handlePickDir().catch(toast.error)}
                 />
               </MenuContent>
             </DropdownMenu.Root>

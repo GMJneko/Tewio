@@ -1,3 +1,4 @@
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import {
   ImageMimeTypeSchema,
   MAX_IMAGE_BYTES,
@@ -59,7 +60,7 @@ export async function readAttachments(files: File[]): Promise<{
     if (mime.success) {
       photos.push({ file, mimeType: mime.data })
     } else {
-      const path = window.tewioDesktop.getPathForFile(file)
+      const path = desktop().getPathForFile(file)
       if (!path) throw new Error(`无法获取本地文件路径：${file.name}`)
       localFiles.push({ path, size: file.size })
     }

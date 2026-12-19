@@ -1,3 +1,4 @@
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useSkillsStore } from '@renderer/stores/skills-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import { useState } from 'react'
@@ -55,7 +56,7 @@ export function SkillsSection(): React.JSX.Element {
   }
 
   const handleAddSkillDir = async (): Promise<void> => {
-    const dir = await window.tewioDesktop.pickWorkspaceDirectory()
+    const dir = await desktop().pickWorkspaceDirectory()
     if (!dir) return
     if (configuredPaths.includes(dir)) {
       toast.success('该技能目录已在配置列表中')
@@ -94,7 +95,7 @@ export function SkillsSection(): React.JSX.Element {
           <button
             type="button"
             disabled={saving || !settings || !!settingsError || refreshing}
-            onClick={() => void handleAddSkillDir()}
+            onClick={() => void handleAddSkillDir().catch(toast.error)}
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-3.5 text-ui font-medium text-accent-fg transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />

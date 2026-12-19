@@ -40,7 +40,12 @@ export function flushWindow(): Promise<boolean> {
       finish(true)
     }
     const receive = (event: Electron.IpcMainEvent, reply: number, ok: boolean): void => {
-      if (event.sender === win.webContents && reply === id) finish(ok === true)
+      if (
+        event.sender === win.webContents &&
+        event.senderFrame === win.webContents.mainFrame &&
+        reply === id
+      )
+        finish(ok === true)
     }
     ipcMain.on(IPC.CLOSE_RESULT, receive)
     win.once('closed', gone)
@@ -52,20 +57,28 @@ export function flushWindow(): Promise<boolean> {
   return pending
 }
 
-function sender(event: IpcMainInvokeEvent): BrowserTabs {
+// 桥接能力仅供唯一工作台的主框架使用。
+export function handleWorkbench<Args extends unknown[]>(
+  channel: string,
+  handle: (...args: Args) => unknown
+): void {
+  ipcMain.handle(channel, (event, ...args: Args) => {
+    assertWorkbench(event)
+    return handle(...args)
+  })
+}
+function assertWorkbench(event: IpcMainInvokeEvent): void {
   if (
     !browser ||
     event.sender !== workbench?.webContents ||
     event.senderFrame !== event.sender.mainFrame
   )
     throw Error('无效的工作台请求')
-  return browser
 }
 export function registerWorkbenchIpc(): void {
   // 独立来源，只提供当前预览的一次性文档，不能按 URL 访问本地文件。
   let preview: { url: string; source: string } | undefined
-  ipcMain.handle(IPC.HTML_PREVIEW, (event, source) => {
-    sender(event)
+  handleWorkbench(IPC.HTML_PREVIEW, (source: unknown) => {
     if (typeof source !== 'string') throw Error('无效的 HTML')
     preview = { url: 'tewio-preview://document/' + randomUUID(), source }
     return preview.url
@@ -83,18 +96,18 @@ export function registerWorkbenchIpc(): void {
       }
     })
   })
-  ipcMain.handle(IPC.FILE_RESOLVE, (event, path, base) => {
-    sender(event)
-    return fileResult(() => resolveFile(path, base))
-  })
-  ipcMain.handle(IPC.FILE_READ, (event, key) => {
-    sender(event)
-    return fileResult(() => loadText(key))
-  })
-  ipcMain.handle(IPC.FILE_SAVE, (event, key, text, version) => {
-    sender(event)
-    return fileResult(() => saveText(key, text, version))
-  })
-  ipcMain.handle(IPC.BROWSER_COMMAND, (event, id, action) => sender(event).command(id, action))
-  ipcMain.handle(IPC.BROWSER_SHOW, (event, view) => sender(event).show(view))
+  handleWorkbench(IPC.FILE_RESOLVE, (...args: Parameters<typeof resolveFile>) =>
+    fileResult(() => resolveFile(...args))
+  )
+  handleWorkbench(IPC.FILE_READ, (key: string) => fileResult(() => loadText(key)))
+  handleWorkbench(IPC.FILE_SAVE, (...args: Parameters<typeof saveText>) =>
+    fileResult(() => saveText(...args))
+  )
+  // handleWorkbench 已检查当前窗口及其浏览器实例。
+  handleWorkbench(IPC.BROWSER_COMMAND, (...args: Parameters<BrowserTabs['command']>) =>
+    browser!.command(...args)
+  )
+  handleWorkbench(IPC.BROWSER_SHOW, (...args: Parameters<BrowserTabs['show']>) =>
+    browser!.show(...args)
+  )
 }

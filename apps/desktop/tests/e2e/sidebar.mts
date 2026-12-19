@@ -10,7 +10,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
-import { SseFrameParser } from '../../src/renderer/src/sdk/sse-parser.ts'
+import { checkToasts } from './toasts.mts'
+import { checkNotifications } from './notifications.mts'
+import { checkPromptSubmission } from './prompts.mts'
 
 const run = await mkdtemp(join(tmpdir(), 'tewio-sidebar-'))
 console.log('Artifacts', run)
@@ -337,57 +339,7 @@ try {
   await guestVisible(true)
   await click('打开工作台设置')
   await guestVisible(false)
-  // Feedback must sit above the modal without pushing its contents or closing it on click.
-  const settings = page.getByRole('dialog')
-  const reload = settings.getByRole('button', { name: '重新加载', exact: true })
-  const provider = settings.getByRole('heading', { name: 'Fixture', exact: true })
-  await provider.waitFor()
-  await settings.evaluate(async (el) => {
-    await Promise.all(el.getAnimations().map((animation) => animation.finished))
-  })
-  const providerBox = await provider.boundingBox()
-  const toasts = page.getByRole('region', { name: /操作通知/ }).getByRole('listitem')
-  await reload.click()
-  await toasts.first().waitFor()
-  manifest.toastCorners = await toasts.first().evaluate((el) => {
-    const style = getComputedStyle(el)
-    return [style.borderRadius, style.getPropertyValue('corner-shape')].join(' ')
-  })
-  await page.screenshot({ path: join(run, 'toast.png'), animations: 'disabled', scale: 'css' })
-  const first = await toasts.first().boundingBox()
-  const width = await page.evaluate(() => window.innerWidth)
-  assert.ok(
-    first && first.y >= 0 && first.y < 50 && Math.abs(first.x + first.width / 2 - width / 2) < 2
-  )
-  assert.deepEqual(await provider.boundingBox(), providerBox)
-  await reload.click()
-  await settings.getByRole('button', { name: '重新加载', exact: true, disabled: false }).waitFor()
-  assert.equal(await toasts.count(), 1)
-  await page.route('**/providers/reload', (route) => route.abort('connectionfailed'), { times: 1 })
-  await reload.click()
-  await toasts.nth(1).waitFor()
-  await page.screenshot({ path: join(run, 'toasts.png'), animations: 'disabled', scale: 'css' })
-  const second = await toasts.nth(1).boundingBox()
-  assert.ok(second && second.y >= first.y + first.height)
-  await page.mouse.move(5, 5)
-  await toasts.nth(1).waitFor({ state: 'detached', timeout: 4500 })
-  assert.equal(await toasts.count(), 1)
-  await toasts.getByRole('button', { name: '关闭通知' }).click()
-  await toasts.waitFor({ state: 'detached' })
-  assert.ok(await settings.isVisible())
-  // A fresh error survives the initiating dialog and expires even with animations disabled.
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.route('**/providers/reload', (route) => route.abort('connectionfailed'), { times: 1 })
-  await reload.click()
-  await toasts.waitFor()
-  const errorShownAt = Date.now()
-  await settings.getByRole('button', { name: '关闭设置' }).click()
-  await settings.waitFor({ state: 'detached' })
-  assert.ok(await toasts.isVisible())
-  await toasts.waitFor({ state: 'detached', timeout: 8000 })
-  assert.ok(Date.now() - errorShownAt > 5000)
-  await page.emulateMedia({ reducedMotion: null })
-  manifest.toasts = 'centered, deduplicated, stacked, dismissible, auto-expire across dialogs'
+  await checkToasts(page, run, manifest)
   await guestVisible(true)
   await click('显示悬浮概览卡')
   await guestVisible(false)
@@ -567,186 +519,10 @@ try {
   manifest.restored = await page.getByRole('tab').count()
   assert.equal(manifest.restored, 0)
 
-  // A failed /compact has no assistant message. Show the original Pi error exactly once.
-  const input = page.locator('[data-chat-input]')
-  await input.fill('/compact')
-  const stream = page.waitForResponse(/\/sessions\/test-B\/stream\?/)
-  await input.press('Enter')
-  const frames = new SseFrameParser().feed(await (await stream).text())
-  const failure = frames.find((frame) => frame.event === 'session.execution.failed')
-  assert.ok(failure)
-  const compactError = JSON.parse(failure.data).event.data.error.message
-  const notice = page.getByRole('alert')
-  await notice.waitFor()
-  assert.equal(await notice.textContent(), compactError)
-  await notice.screenshot({ path: join(run, 'compact.png'), animations: 'disabled' })
-  manifest.compact = 'original error'
-
-  const dialog = page.getByRole('dialog')
-  async function expectEmptyInbox(): Promise<void> {
-    await click('待办与提醒')
-    await dialog.waitFor()
-    assert.equal(await dialog.getByRole('button', { name: /Session [AB]/ }).count(), 0)
-    await page.keyboard.press('Escape')
-    await dialog.waitFor({ state: 'hidden' })
-  }
-  await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
-  await expectEmptyInbox()
-
-  await input.fill('Invalid request')
-  await input.press('Enter')
-  const diagnostic = notice.filter({ hasText: requestId })
-  await diagnostic.waitFor()
-  assert.ok(await diagnostic.evaluate((el) => el.scrollWidth <= el.clientWidth))
-  await diagnostic.screenshot({ path: join(run, 'long-error.png'), animations: 'disabled' })
-  manifest.diagnostic = 'wrapped'
-
-  // A different command failure must still appear alongside the persisted turn error.
-  await input.fill('/compact')
-  await input.press('Enter')
-  await notice.filter({ hasText: compactError }).waitFor()
-  await diagnostic.waitFor()
-  manifest.distinctErrors = await notice.count()
-  assert.equal(manifest.distinctErrors, 2)
-
-  // A foreground error stays in the conversation without becoming unread on navigation.
-  const sidebar = page.locator('aside').first()
-  const alerts = sidebar.getByLabel('未读错误')
-  await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
-  assert.equal(await alerts.count(), 0)
-  await session('A')
-  assert.equal(await alerts.count(), 0)
-
-  // Keep the provider pending until we switch views or abort through the composer.
-  async function startPendingRequest(): Promise<() => void> {
-    const gate = Promise.withResolvers<void>()
-    holdFailure = gate.promise
-    await input.fill('Invalid request')
-    await input.press('Enter')
-    await page.getByTitle('中止当前执行').waitFor()
-    return gate.resolve
-  }
-  async function failInBackground(id: string, destination: string): Promise<void> {
-    const release = await startPendingRequest()
-    await sidebar.getByRole('button', { name: destination, exact: true }).click()
-    release()
-    const rows = sidebar.getByRole('button', { name: 'Session ' + id })
-    await rows.getByLabel('未读错误').nth(1).waitFor()
-  }
-  const release = await startPendingRequest()
-  const aborted = page.waitForResponse(/\/sessions\/test-A\/abort$/)
-  await click('中止当前执行')
-  assert.equal((await aborted).status(), 204)
-  release()
-  await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
-  await sidebar.getByRole('button', { name: '新建任务' }).click()
-  assert.equal(await alerts.count(), 0)
-  await expectEmptyInbox()
-  await page.reload()
-  await sidebar.getByText('Session A', { exact: true }).first().waitFor()
-  await expectEmptyInbox()
-  await session('A')
-  await failInBackground('A', '新建任务')
-  await session('A')
-  await diagnostic.first().waitFor()
-  assert.equal(await alerts.count(), 0)
-  await failInBackground('A', '新建任务')
-  await session('B')
-  await failInBackground('B', 'Skill')
-  await sidebar.getByRole('button', { name: /2 条未读/ }).waitFor()
-  await click('待办与提醒')
-  await dialog.screenshot({ path: join(run, 'notifications.png'), animations: 'disabled' })
-  await dialog.getByRole('button', { name: /Session B/ }).click()
-  await diagnostic.first().waitFor()
-  assert.equal(await alerts.count(), 2)
-  await failInBackground('B', '新建任务')
-  assert.equal(await alerts.count(), 4)
-  await click('待办与提醒')
-  const markAll = dialog.getByRole('button', { name: '全部已读' })
-  await markAll.click()
-  assert.ok(await markAll.isDisabled())
-  assert.equal(await alerts.count(), 0)
-  await dialog.screenshot({ path: join(run, 'all-read.png'), animations: 'disabled' })
-  await page.reload()
-  await sidebar.getByText('Session B', { exact: true }).first().waitFor()
-  await sidebar.getByRole('button', { name: '待办与提醒', exact: true }).waitFor()
-  assert.equal(await alerts.count(), 0)
-  await click('待办与提醒')
-  assert.ok(await markAll.isDisabled())
-  assert.equal(await dialog.getByRole('button', { name: /Session [AB]/ }).count(), 2)
-  manifest.notifications = 'foreground excluded, background rearmed, read cards restored'
-  await page.keyboard.press('Escape')
-  await dialog.waitFor({ state: 'hidden' })
-  await sidebar.getByRole('button', { name: '新建任务' }).click()
-
-  // Stall the browser transport before acceptance, then disconnect once and retry for real.
-  const prompt = '检查示例文件'
-  const bubbles = page.locator('main').getByText(prompt, { exact: true }).and(page.locator('div'))
-  const startup = page.getByText('正在启动任务', { exact: true })
-  const network = Promise.withResolvers<void>()
-  const startUrl = '**/sessions/*/start'
-  await page.route(
-    startUrl,
-    async (route) => {
-      await network.promise
-      await route.abort('connectionfailed')
-    },
-    { times: 1 }
-  )
-  await input.fill(prompt)
-  await input.press('Enter')
-  await startup.waitFor()
-  assert.equal(await bubbles.count(), 1)
-  assert.equal(await input.inputValue(), '')
-  const bubbleBox = await bubbles.boundingBox()
-  const startupBox = await startup.boundingBox()
-  assert.ok(bubbleBox && startupBox && bubbleBox.y + bubbleBox.height <= startupBox.y)
-  await page.screenshot({ path: join(run, 'sending.png'), scale: 'css' })
-  network.resolve()
-  const retry = page.getByRole('button', { name: '重试发送' })
-  await retry.waitFor()
-  assert.equal(await input.inputValue(), prompt)
-  assert.equal(await bubbles.count(), 1)
-  assert.equal(await startup.count(), 0)
-  await page.screenshot({ path: join(run, 'rejected.png'), scale: 'css' })
-
-  // HTTP acceptance alone must not remove the bubble before the first SSE message.
-  const streamGate = Promise.withResolvers<void>()
-  const streamUrl = '**/sessions/*/stream?*'
-  await page.route(
-    streamUrl,
-    async (route) => {
-      await streamGate.promise
-      await route.continue()
-    },
-    { times: 1 }
-  )
-  const subscribed = page.waitForRequest(streamUrl)
-  await retry.click()
-  await subscribed
-  assert.equal(await bubbles.count(), 1)
-  assert.equal(await input.inputValue(), '')
-  streamGate.resolve()
-  await page.getByTitle('sample.txt:2', { exact: true }).first().waitFor()
-  await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
-  assert.equal(await bubbles.count(), 1)
-  await input.fill(prompt)
-  await input.press('Enter')
-  await page.getByTitle('sample.txt:2', { exact: true }).nth(1).waitFor()
-  await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
-  assert.equal(await bubbles.count(), 2)
-  // A rejected follow-up is editable. Editing invalidates retry for the original draft.
-  await page.route(startUrl, (route) => route.abort('connectionfailed'), { times: 1 })
-  await input.fill(prompt)
-  await input.press('Enter')
-  await retry.waitFor()
-  assert.equal(await bubbles.count(), 3)
-  assert.equal(await input.inputValue(), prompt)
-  await input.fill('修改后的内容')
-  await retry.waitFor({ state: 'detached' })
-  assert.equal(await bubbles.count(), 2)
-  assert.equal(await input.inputValue(), '修改后的内容')
-  manifest.prompt = 'bubble before startup, retry, identical turns, edit after rejection'
+  await checkNotifications(page, run, manifest, requestId, (pending) => {
+    holdFailure = pending
+  })
+  await checkPromptSubmission(page, run, manifest)
   await checkInteractionRetry(page)
   manifest.interaction = 'failed reply retained and retried'
   await checkRuntimeRestart(page, root)

@@ -21,7 +21,6 @@ export const IPC_CHANNELS = {
   WORKSPACE_GIT_SUMMARY: 'tewio:workspace:git-summary',
   WORKSPACE_GIT_DIFF: 'tewio:workspace:git-diff',
   WORKSPACE_LIST_FILES: 'tewio:workspace:list-files',
-  WORKSPACE_READ_FILE: 'tewio:workspace:read-file',
   WORKSPACE_OPEN_EXTERNAL: 'tewio:workspace:open-external'
 } as const
 
@@ -35,7 +34,8 @@ export interface RuntimeConnectionInfo {
   error: string | null
 }
 
-export type ExternalAppKind = 'finder' | 'terminal' | 'vscode' | 'cursor' | 'idea'
+export const EXTERNAL_APPS = ['finder', 'terminal', 'vscode', 'cursor', 'idea'] as const
+export type ExternalAppKind = (typeof EXTERNAL_APPS)[number]
 
 export interface GitFileChange {
   path: string
@@ -56,11 +56,6 @@ export interface WorkspaceFileEntry {
   name: string
   relativePath: string
   isDirectory: boolean
-}
-
-export interface WorkspaceFileContent {
-  content: string
-  truncated: boolean
 }
 
 export interface FileSnapshot {
@@ -114,6 +109,5 @@ export interface TewioDesktopBridge {
   getGitSummary: (workspaceDir: string) => Promise<GitWorkspaceSummary>
   getGitFileDiff: (workspaceDir: string, filePath: string) => Promise<string>
   listWorkspaceFiles: (workspaceDir: string, relativePath?: string) => Promise<WorkspaceFileEntry[]>
-  readWorkspaceFile: (workspaceDir: string, relativePath: string) => Promise<WorkspaceFileContent>
   openInExternalApp: (workspaceDir: string, app: ExternalAppKind) => Promise<void>
 }

@@ -1,6 +1,4 @@
-import { useEffect } from 'react'
 import { useGitStore, refreshGit } from '@renderer/stores/git-store'
-import { useSessionStore } from '@renderer/stores/session-store'
 import { openTab } from '@renderer/stores/sidebar-store'
 import { ChevronRight, FileDiff, GitBranch, Globe, Laptop, Package, RefreshCw } from 'lucide-react'
 
@@ -10,12 +8,9 @@ import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 
 export function EnvironmentWidget({ workspaceDir }: InspectorWidgetProps): React.JSX.Element {
-  const { dir, summary: loaded, refreshing, error } = useGitStore()
-  const summary = dir === workspaceDir ? loaded : undefined
-  const streaming = useSessionStore((state) => state.isStreaming)
-  useEffect(() => {
-    refreshGit(workspaceDir)
-  }, [workspaceDir, streaming])
+  const summary = useGitStore((s) => (s.dir === workspaceDir ? s.summary : undefined))
+  const refreshing = useGitStore((s) => s.refreshing)
+  const error = useGitStore((s) => (s.dir === workspaceDir ? s.error : undefined))
   const handleManualRefresh = (): void => refreshGit(workspaceDir)
   const handleOpenDiff = (): void => openTab({ kind: 'diff' })
   return (

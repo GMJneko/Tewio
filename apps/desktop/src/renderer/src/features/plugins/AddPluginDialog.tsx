@@ -1,3 +1,4 @@
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { FileCode2, FolderOpen, LoaderCircle, X } from 'lucide-react'
@@ -22,7 +23,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
   async function pick(type: 'file' | 'directory'): Promise<void> {
     setError('')
     try {
-      const path = await window.tewioDesktop.pickPluginSource(type)
+      const path = await desktop().pickPluginSource(type)
       if (path) setSource(path)
     } catch (err) {
       setError(String(err))

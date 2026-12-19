@@ -1,10 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { refreshGit, refreshGitOnOpen } from '@renderer/stores/git-store'
+import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { ConversationView } from './ConversationView'
 import { EmptyWelcomeView } from './EmptyWelcomeView'
 
 export function ChatPage(): React.JSX.Element {
   const activeSessionId = useSessionStore((s) => s.activeSessionId)
+  const selected = useWorkspaceStore((s) => s.selectedWorkspaceDir)
+  const workspace = useSessionStore((s) => s.activeWorkspaceDir) ?? selected
+  const streaming = useSessionStore((s) => s.isStreaming)
+  // 欢迎页、概览和 Diff 共用当前工作区，避免多个视图在同一帧重复读取。
+  useEffect(() => {
+    if (streaming) refreshGitOnOpen(workspace)
+    else refreshGit(workspace)
+  }, [workspace, streaming])
   const addAttachments = useSessionStore((s) => s.addAttachments)
   const [dragging, setDragging] = useState(false)
 

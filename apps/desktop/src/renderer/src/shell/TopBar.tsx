@@ -1,3 +1,4 @@
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useNavigationStore } from '@renderer/stores/navigation-store'
 import { useLayoutStore } from '@renderer/stores/layout-store'
 import { useWorkspaceStore } from '@renderer/stores/workspace-store'
@@ -61,12 +62,12 @@ export function TopBar(): React.JSX.Element {
   const activeSession = sessions.find((s) => s.session_id === activeSessionId) ?? null
   const activePage = pageRegistry.get(activePageId)
   const workspaceDir = activeWorkspaceDir || selectedWorkspaceDir
-  const isMac = window.tewioDesktop?.platform === 'darwin'
+  const isMac = desktop().platform === 'darwin'
   const showChatHeader = activePageId === 'chat' && Boolean(activeSessionId)
 
   const handleOpenExternal = (app: ExternalAppKind): void => {
     if (!workspaceDir) return
-    void window.tewioDesktop.openInExternalApp(workspaceDir, app).catch(toast.error)
+    void desktop().openInExternalApp(workspaceDir, app).catch(toast.error)
   }
 
   return (

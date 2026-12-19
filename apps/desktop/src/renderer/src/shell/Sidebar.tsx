@@ -1,3 +1,4 @@
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useNavigationStore } from '@renderer/stores/navigation-store'
 import { useLayoutStore } from '@renderer/stores/layout-store'
 import { ProjectList } from './ProjectList'
@@ -24,7 +25,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
 
   const [hostTab, setHostTab] = useState<'local' | 'cloud'>('local')
 
-  const isMac = window.tewioDesktop?.platform === 'darwin'
+  const isMac = desktop().platform === 'darwin'
 
   const ctx: WorkbenchContext = useMemo(
     () => ({

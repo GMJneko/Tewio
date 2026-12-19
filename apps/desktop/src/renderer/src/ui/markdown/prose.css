@@ -1,0 +1,275 @@
+/* Clean Markdown typography inside assistant messages */
+.tewio-prose {
+  color: #000000;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  word-break: break-word;
+  -webkit-font-smoothing: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.tewio-prose > :first-child {
+  margin-top: 0;
+}
+
+.tewio-prose > :last-child {
+  margin-bottom: 0;
+}
+
+.tewio-prose h1,
+.tewio-prose h2,
+.tewio-prose h3,
+.tewio-prose h4 {
+  font-weight: 600;
+  color: #000000;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+  line-height: 1.35;
+}
+
+.tewio-prose h1 {
+  font-size: 1.25em;
+}
+
+.tewio-prose h2 {
+  font-size: var(--text-heading);
+}
+
+.tewio-prose h3 {
+  font-size: 1.02em;
+}
+
+.tewio-prose p {
+  margin: 0.6em 0;
+}
+
+.tewio-prose strong {
+  font-weight: 600;
+}
+
+.tewio-prose del {
+  color: var(--text-muted);
+}
+
+.tewio-prose a {
+  color: var(--prose-link);
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+
+.tewio-prose a:hover {
+  text-decoration: underline;
+}
+
+.tewio-prose ul,
+.tewio-prose ol {
+  margin: 0.6em 0;
+  padding-left: 1.5em;
+}
+
+.tewio-prose ul {
+  list-style-type: disc;
+}
+
+.tewio-prose ul ul {
+  list-style-type: circle;
+}
+
+.tewio-prose ul ul ul {
+  list-style-type: square;
+}
+
+.tewio-prose ol {
+  list-style-type: decimal;
+}
+
+.tewio-prose ul.contains-task-list {
+  list-style-type: none;
+  padding-left: 0.2em;
+}
+
+.tewio-prose li.task-list-item input[type='checkbox'] {
+  margin-right: 0.45em;
+  vertical-align: -1px;
+}
+
+.tewio-prose li {
+  margin: 0.25em 0;
+}
+
+.tewio-prose li > ul,
+.tewio-prose li > ol {
+  margin: 0.25em 0;
+}
+
+.tewio-prose img {
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  corner-shape: var(--tewio-corner-shape);
+  margin: 0.75em 0;
+}
+
+.tewio-prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  background-color: var(--bg-subtle);
+  padding: 0.12em 0.38em;
+  border-radius: var(--radius-chip);
+  corner-shape: var(--tewio-corner-shape);
+}
+
+.tewio-prose pre code {
+  font-family: var(--font-mono);
+  background: transparent;
+  padding: 0;
+  font-size: var(--text-code);
+  line-height: var(--text-code--line-height);
+}
+
+.tewio-prose blockquote {
+  margin: 0.75em 0;
+  padding-left: 0.9em;
+  border-left: 2.5px solid var(--border-card);
+  color: var(--text-secondary);
+}
+
+.tewio-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+  margin: 1.25em 0;
+}
+
+.tewio-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+  font-size: var(--text-ui);
+}
+
+.tewio-prose th,
+.tewio-prose td {
+  border-bottom: 1px solid var(--border-hairline);
+  border-right: 1px solid var(--border-hairline);
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.tewio-prose th:last-child,
+.tewio-prose td:last-child {
+  border-right: 0;
+}
+
+.tewio-prose tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.tewio-prose th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+
+/* KaTeX math display block scrolling & vertical rhythm */
+.tewio-prose .katex-display {
+  margin: 0.9em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2em 0;
+}
+
+/* Crisp light syntax highlighting theme (GitHub Light inspired) for rehype-highlight */
+.tewio-prose .hljs {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.tewio-prose .hljs-comment,
+.tewio-prose .hljs-quote,
+.tewio-prose .hljs-meta {
+  color: #6e7781;
+}
+
+.tewio-prose .hljs-keyword,
+.tewio-prose .hljs-selector-tag,
+.tewio-prose .hljs-subst,
+.tewio-prose .hljs-doctag,
+.tewio-prose .hljs-template-tag,
+.tewio-prose .hljs-template-variable,
+.tewio-prose .hljs-type {
+  color: #cf222e;
+}
+
+.tewio-prose .hljs-string,
+.tewio-prose .hljs-regexp,
+.tewio-prose .hljs-addition,
+.tewio-prose .hljs-attribute,
+.tewio-prose .hljs-meta .hljs-string {
+  color: #0a3069;
+}
+
+.tewio-prose .hljs-number,
+.tewio-prose .hljs-literal,
+.tewio-prose .hljs-variable,
+.tewio-prose .hljs-attr,
+.tewio-prose .hljs-selector-attr,
+.tewio-prose .hljs-selector-pseudo,
+.tewio-prose .hljs-bullet,
+.tewio-prose .hljs-symbol {
+  color: #0550ae;
+}
+
+.tewio-prose .hljs-title,
+.tewio-prose .hljs-title.class_,
+.tewio-prose .hljs-title.function_,
+.tewio-prose .hljs-section {
+  color: #8250df;
+}
+
+.tewio-prose .hljs-built_in,
+.tewio-prose .hljs-name,
+.tewio-prose .hljs-tag {
+  color: #116329;
+}
+
+.tewio-prose .hljs-params,
+.tewio-prose .hljs-property {
+  color: #24292f;
+}
+
+.tewio-prose .hljs-deletion {
+  color: #82071e;
+  background-color: #ffebe9;
+}
+
+.tewio-prose .hljs-addition {
+  color: #116329;
+  background-color: #dafbe1;
+}
+
+.tewio-prose .hljs-emphasis {
+  font-style: italic;
+}
+
+.tewio-prose .hljs-strong {
+  font-weight: 600;
+}
+
+/* 流式文本逐字淡入：只作用于本帧新增的字符 */
+@keyframes tewio-stream-fresh {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tewio-stream-fresh {
+  animation: tewio-stream-fresh 120ms var(--tewio-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tewio-stream-fresh {
+    animation: none;
+  }
+}

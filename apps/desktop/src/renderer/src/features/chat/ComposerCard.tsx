@@ -1,3 +1,4 @@
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { openTab } from '@renderer/stores/sidebar-store'
 import { useRef } from 'react'
@@ -119,7 +120,7 @@ export function ComposerCard({
     // 表格等富文本可能同时提供位图。Finder 则会在复制文件时附带纯文本文件名。
     if (
       clipboard.getData('text/plain').trim() &&
-      !files.some((file) => window.tewioDesktop.getPathForFile(file))
+      !files.some((file) => desktop().getPathForFile(file))
     )
       return
     event.preventDefault()

@@ -1,5 +1,5 @@
 import { useConnectionStore } from '@renderer/stores/connection-store'
-import { useCallback, useEffect, useState } from 'react'
+import { useSidecarLogs } from './use-sidecar-logs'
 import { Copy, RefreshCw, Terminal } from 'lucide-react'
 import type { SidecarStatus } from '@shared/ipc-contracts'
 import { copyText } from '@renderer/ui/clipboard'
@@ -21,39 +21,11 @@ export function RuntimeSection(): React.JSX.Element {
   const initializing = useConnectionStore((s) => s.initializing)
   const restartSidecar = useConnectionStore((s) => s.restartSidecar)
 
-  const [logs, setLogs] = useState<string[]>([])
-  const [loadingLogs, setLoadingLogs] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    void window.tewioDesktop
-      .getSidecarLogs()
-      .then((lines) => {
-        if (!cancelled) setLogs(lines)
-      })
-      .catch(() => {
-        if (!cancelled) setLogs([])
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const handleRefreshLogs = useCallback(async () => {
-    setLoadingLogs(true)
-    try {
-      const lines = await window.tewioDesktop.getSidecarLogs()
-      setLogs(lines)
-    } catch {
-      setLogs([])
-    } finally {
-      setLoadingLogs(false)
-    }
-  }, [])
+  const { logs, logsError, loadingLogs, handleRefreshLogs } = useSidecarLogs()
 
   const handleRestart = async (): Promise<void> => {
     await restartSidecar()
-    await handleRefreshLogs()
+    handleRefreshLogs()
   }
 
   const statusInfo = connection ? STATUS_META[connection.status] : STATUS_META.stopped
@@ -154,8 +126,9 @@ export function RuntimeSection(): React.JSX.Element {
           </div>
         </div>
 
+        <InlineNotice message={logsError} />
         <pre className="mt-3 max-h-[260px] overflow-auto rounded-panel border border-hairline bg-sidebar p-3 font-mono text-code text-fg-secondary whitespace-pre-wrap break-all select-text">
-          {logs.length > 0 ? logs.join('\n') : '暂无日志输出'}
+          {logs.length > 0 ? logs.join('\n') : logsError ? '' : '暂无日志输出'}
         </pre>
       </section>
     </div>

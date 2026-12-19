@@ -10,6 +10,11 @@ interface GitState {
 }
 export const useGitStore = create<GitState>(() => ({ dir: null, refreshing: false }))
 let sequence = 0
+export function refreshGitOnOpen(dir: string | null): void {
+  const current = useGitStore.getState()
+  if (current.dir !== dir || !current.refreshing) refreshGit(dir)
+}
+
 export function refreshGit(dir: string | null): void {
   const token = ++sequence
   const current = useGitStore.getState()

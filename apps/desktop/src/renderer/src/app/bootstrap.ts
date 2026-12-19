@@ -1,3 +1,4 @@
+import { installAutoHideScrollbars } from '@renderer/ui/scrollbar'
 import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useSessionStore } from '@renderer/stores/session-store'
@@ -10,39 +11,14 @@ import { mcpPageContribution } from '@renderer/features/mcp'
 import { pluginsPageContribution } from '@renderer/features/plugins'
 import { skillsPageContribution } from '@renderer/features/skills'
 import { BrowserView } from '@renderer/features/browser/BrowserView'
-import { WorkspaceView, DiffView } from '@renderer/features/workspace/WorkspaceView'
+import { DiffView } from '@renderer/features/workspace/DiffView'
+import { WorkspaceView } from '@renderer/features/workspace/WorkspaceView'
 import { FileView } from '@renderer/features/file-preview/FileView'
 import { Globe, FolderOpen, FileDiff, FileText } from 'lucide-react'
 import { desktop } from '@renderer/sdk/desktop-bridge'
 import { trackSessionNotifications } from '@renderer/stores/notification-store'
 import { browserState, prepareClose } from '@renderer/stores/sidebar-store'
 import { sidebarRegistry, inspectorWidgetRegistry, pageRegistry } from '@renderer/shell/registries'
-
-const SCROLL_IDLE_HIDE_MS = 900
-
-function installAutoHideScrollbars(signal: AbortSignal): void {
-  const timers = new WeakMap<HTMLElement, number>()
-
-  window.addEventListener(
-    'scroll',
-    (event) => {
-      const target = event.target
-      if (!(target instanceof HTMLElement)) return
-      if (target.dataset.noOverflow === 'true') return
-
-      target.dataset.scrolling = 'true'
-      const prev = timers.get(target)
-      if (prev !== undefined) window.clearTimeout(prev)
-
-      const timer = window.setTimeout(() => {
-        target.dataset.scrolling = 'false'
-        timers.delete(target)
-      }, SCROLL_IDLE_HIDE_MS)
-      timers.set(target, timer)
-    },
-    { capture: true, passive: true, signal }
-  )
-}
 
 /** 注册工作台页面、Inspector Widget 和滚动监听器，返回用于 HMR 的清理函数。 */
 export function bootstrapWorkbench(): () => void {
