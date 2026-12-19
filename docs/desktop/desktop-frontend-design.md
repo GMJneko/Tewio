@@ -207,6 +207,7 @@ apps/desktop/src/
     │   ├── notifications/ # 通知
     │   ├── plugins/     # 本地 Pi 插件管理与资源启停
     │   ├── settings/    # 设置
+    │   │   └── models/  # 内置与自定义供应商、模型编辑与发现、表单校验
     │   └── skills/      # 当前工作区合并后的技能列表
     ├── stores/          # 按领域划分的 Zustand store
     │   └── session/     # 会话列表与轮询、草稿与附件、视图快照与流缓冲，共用单一 store
@@ -439,7 +440,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 - 一律用命名导出，不用 `export default`（配置文件除外）。
 - 导入路径：跨层用别名 `@renderer/*`、`@shared/*`，同一 feature 内用相对路径；禁止 `../../..` 跨层。
-- **【整改】文件体量上限**：组件文件 ≤ 300 行，其他模块 ≤ 400 行。超标的 `ModelsSection.tsx`（1831 行）、`CustomProviderEditors.tsx`（968 行）、`InteractionBanner.tsx`（623 行）、`Sidebar.tsx`（451 行）、`ComposerCard.tsx`（428 行）要优先拆分：先把数据逻辑抽成 hook，再按 UI 区块拆子组件。
+- 组件文件目标 ≤ 300 行，其他模块 ≤ 400 行。优先按数据生命周期、交互区块和调用方拆分。
 
 ### 9.2 TypeScript
 
@@ -502,7 +503,6 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 | 2 | 颜色映射为 Tailwind 主题色，批量替换 `[var(--…)]` 和硬编码色值 / 字号；Main 进程色值收敛到 `shared/theme.ts` | `tokens.css`、各组件、`main/index.ts` |
 | 4 | 新增 `sdk/desktop-bridge.ts` 与数据 hook，组件不直接访问桥接 | `features/inspector-widgets`、`features/settings` |
 | 5 | IPC 入参校验、`openExternal` 协议校验、CSP | `main/`、`renderer/index.html` |
-| 6 | 拆分超大文件：ModelsSection 拆到 `settings/models/`，`widgets.tsx` 按 Widget 拆成 `environment/`、`artifacts/`、`references/`，`BrowserWindow` 配置从 `main/index.ts` 拆到 `main/window.ts`；另有 CustomProviderEditors、InteractionBanner、event-projection | `features/settings`、`features/inspector-widgets`、`features/chat`、`sdk/`、`main/` |
 | 7 | `overlayRegistry` 替代 App 直接 import 弹窗；滚动条逻辑移出 bootstrap | `app/`、`shell/` |
 | 8 | `local-tools.ts` 按能力拆分（`git.ts`、`files.ts`、`external-open.ts`、`path-guard.ts`），并补充 `path-guard` 符号链接校验 | `main/workspace/` |
 

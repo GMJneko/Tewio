@@ -9,7 +9,7 @@ import { CrossfadeView } from '@renderer/ui/CrossfadeView'
 import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { GeneralSection } from './GeneralSection'
-import { ModelsSection } from './ModelsSection'
+import { ModelsSection } from './models/ModelsSection'
 import { RuntimeSection } from './RuntimeSection'
 import { SkillsSection } from './SkillsSection'
 

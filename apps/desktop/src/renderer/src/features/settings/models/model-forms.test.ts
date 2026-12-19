@@ -1,3 +1,4 @@
+import { formatVariantLabel } from '@renderer/sdk/model-format'
 import { describe, expect, it } from 'vitest'
 import type { ProviderInfo } from '@renderer/sdk/runtime-types'
 import {
@@ -10,12 +11,11 @@ import {
   formatContextLimit,
   formatExtraInputModalitiesSummary,
   formatThinkingLevelsSummary,
-  formatVariantLabel,
   parseCustomModelDraft,
   providerModelToCustomModel,
   toggleInputModality,
   toggleThinkingLevel
-} from './model-format'
+} from './model-forms'
 
 const SAMPLE_CUSTOM_PROVIDER: ProviderInfo = {
   id: 'company-gw',
@@ -52,7 +52,7 @@ const SAMPLE_CUSTOM_PROVIDER: ProviderInfo = {
   ]
 }
 
-describe('model-format', () => {
+describe('model forms', () => {
   it('derives a non-colliding slug and builds a custom provider payload', () => {
     const draft = createEmptyCustomProviderDraft()
     draft.name = 'Local Ollama'
