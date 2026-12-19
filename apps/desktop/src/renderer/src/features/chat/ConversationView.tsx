@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Collapsible } from 'radix-ui'
-import { Check, ChevronRight, Copy, Loader2, MoreHorizontal, Pencil } from 'lucide-react'
+import { Check, ChevronRight, Copy, Loader2, MoreHorizontal } from 'lucide-react'
 import {
   formatDurationZh,
   projectSessionToTimeline,
@@ -10,11 +10,10 @@ import {
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
-import { MessageText } from './MessageText'
 import { MarkdownRenderer } from '@renderer/ui/markdown/MarkdownRenderer'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { ComposerCard } from './ComposerCard'
-import { ImagePreview } from './ImagePreview'
+import { OutgoingPrompt, UserMessageBubble } from './UserMessageBubble'
 import { InteractionBanner } from './InteractionBanner'
 import { ActivityCluster, type ActivityStep } from './ToolGroupSummary'
 
@@ -94,105 +93,6 @@ function TurnItemList({
     </div>
   )
 }
-
-function formatMessageTime(iso: string): string {
-  const ms = Date.parse(iso)
-  if (!Number.isFinite(ms)) return ''
-  const d = new Date(ms)
-  const hh = String(d.getHours()).padStart(2, '0')
-  const mm = String(d.getMinutes()).padStart(2, '0')
-  return `${hh}:${mm}`
-}
-
-const UserMessageBubble = memo(function UserMessageBubble({
-  user: { text, images },
-  startedAt,
-  canEdit
-}: {
-  user: NonNullable<ProjectedTurn['user']>
-  startedAt: string
-  canEdit: boolean
-}): React.JSX.Element {
-  const [copied, setCopied] = useState(false)
-  const timerRef = useRef<number | null>(null)
-  const timeLabel = useMemo(() => formatMessageTime(startedAt), [startedAt])
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    }
-  }, [])
-
-  const handleCopy = (): void => {
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true)
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-      timerRef.current = window.setTimeout(() => {
-        setCopied(false)
-        timerRef.current = null
-      }, 1600)
-    })
-  }
-
-  return (
-    <div className="flex justify-end">
-      <div className="group/user flex max-w-[78%] flex-col items-end">
-        {images?.length ? (
-          <div className="flex flex-wrap justify-end gap-2 pb-1">
-            {images.map((image, index) => (
-              <ImagePreview
-                key={index}
-                image={image}
-                index={index}
-                className="max-h-48 max-w-full rounded-panel bg-subtle object-contain ring-1 ring-hairline"
-              />
-            ))}
-          </div>
-        ) : null}
-        {text && (
-          <div className="break-words rounded-dialog bg-bubble px-4 py-2.5 text-body text-black [-webkit-font-smoothing:auto] whitespace-pre-wrap select-text">
-            <MessageText text={text} />
-          </div>
-        )}
-        <div
-          className={cn(
-            'flex items-center gap-0.5 pt-1 pr-0.5 text-caption text-fg-secondary transition-opacity duration-150',
-            copied
-              ? 'opacity-100'
-              : 'opacity-0 group-hover/user:opacity-100 focus-within:opacity-100'
-          )}
-        >
-          {timeLabel && <span className="mr-1.5 tabular-nums select-none">{timeLabel}</span>}
-          {text && (
-            <button
-              type="button"
-              onClick={handleCopy}
-              title={copied ? '已复制' : '复制'}
-              aria-label={copied ? '已复制' : '复制'}
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
-            >
-              {copied ? (
-                <Check className="h-4 w-4 text-fg" strokeWidth={1.85} />
-              ) : (
-                <Copy className="h-4 w-4" strokeWidth={1.85} />
-              )}
-            </button>
-          )}
-          {canEdit && (
-            <button
-              type="button"
-              title="编辑消息"
-              aria-label="编辑消息"
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
-            >
-              <Pencil className="h-4 w-4" strokeWidth={1.85} />
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-})
 
 function ReplyActionBar({
   content,
@@ -359,7 +259,8 @@ export function ConversationView(): React.JSX.Element {
   const pendingInteractions = useSessionStore((state) => state.pendingInteractions)
   const notice = useSessionStore((state) => state.notice)
   const isStreaming = useSessionStore((s) => s.isStreaming)
-  const awaitingTurn = useSessionStore((s) => s.awaitingTurn)
+  const outgoing = useSessionStore((s) => s.outgoingPrompt)
+  const awaitingTurn = outgoing?.failure === null
   const loadingSession = useSessionStore((s) => s.loadingSession)
   const error = useSessionStore((s) => s.error)
 
@@ -391,7 +292,7 @@ export function ConversationView(): React.JSX.Element {
       positionedSessionRef.current = null
       return
     }
-    if (positionedSessionRef.current !== activeSessionId) {
+    if (positionedSessionRef.current !== activeSessionId || outgoing) {
       el.scrollTop = el.scrollHeight
       positionedSessionRef.current = activeSessionId
       return
@@ -401,7 +302,14 @@ export function ConversationView(): React.JSX.Element {
     if (distanceFromBottom > 2 && distanceFromBottom < 180) {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     }
-  }, [activeSessionId, loadingSession, messages, showStartup, timeline.pendingInteractions.length])
+  }, [
+    activeSessionId,
+    loadingSession,
+    messages,
+    outgoing,
+    showStartup,
+    timeline.pendingInteractions.length
+  ])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -425,7 +333,12 @@ export function ConversationView(): React.JSX.Element {
           ))
         )}
 
-        {showStartup && <TurnItemList items={notice ? [notice] : []} streaming />}
+        {(outgoing || showStartup) && (
+          <div className="space-y-2">
+            <OutgoingPrompt />
+            {showStartup && <TurnItemList items={notice ? [notice] : []} streaming />}
+          </div>
+        )}
 
         {/* 同一次失败可能同时来自最后一条回复和会话终态，只补充回复中未显示的错误。 */}
         {error !== timeline.turns.at(-1)?.error && <InlineNotice message={error} />}

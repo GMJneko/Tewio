@@ -7,6 +7,7 @@ import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
 import { MenuContent, MenuItem, MenuSeparator } from '@renderer/ui/Menu'
 import { ComposerCard } from './ComposerCard'
+import { OutgoingPrompt } from './UserMessageBubble'
 
 function baseName(dirPath: string): string {
   const parts = dirPath.replace(/[\\/]+$/, '').split(/[\\/]/)
@@ -71,6 +72,9 @@ export function EmptyWelcomeView(): React.JSX.Element {
           </h1>
         </div>
 
+        <div className="mb-3 empty:hidden">
+          <OutgoingPrompt />
+        </div>
         <InlineNotice message={sessionError || runtimeError} className="mb-3">
           {runtimeError && (
             <NoticeAction onClick={() => void restartSidecar()}>重试连接</NoticeAction>

@@ -207,10 +207,10 @@ describe('useSessionStore async races, session switching, and live stream sync',
       .fn()
       .mockResolvedValue(jsonResponse({ error: { message: 'No history' } }, 400))
     await useSessionStore.getState().submitPrompt()
-    const { activeSessionId, drafts, error } = useSessionStore.getState()
+    const { activeSessionId, drafts, outgoingPrompt } = useSessionStore.getState()
     expect(activeSessionId).toBeNull()
     expect(drafts).toEqual({ '': { text: '/compact ' } })
-    expect(error).toBe('No history')
+    expect(outgoingPrompt?.failure).toBe('No history')
   })
 
   it('sends local files alone or alongside text and images, retaining rejected attachments', async () => {
@@ -254,7 +254,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     expect(useSessionStore.getState()).toMatchObject({
       activeSessionId: null,
       drafts: { '': { text: '', images: [png] } },
-      error: 'Text only'
+      outgoingPrompt: { user: { images: [png] }, failure: 'Text only' }
     })
   })
 
@@ -288,7 +288,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     await flushMicrotasks()
     expect(useSessionStore.getState().error).toBe('Too short')
     expect(useSessionStore.getState().isStreaming).toBe(false)
-    expect(useSessionStore.getState().awaitingTurn).toBe(false)
+    expect(useSessionStore.getState().outgoingPrompt).toBeNull()
   })
 
   it('waits for the new turn across HTTP acceptance without reopening the previous reply', async () => {
@@ -310,7 +310,11 @@ describe('useSessionStore async races, session switching, and live stream sync',
     const store = useSessionStore.getState()
     store.setDraft({ text: 'next' })
     const sending = store.submitPrompt()
-    expect(useSessionStore.getState().awaitingTurn).toBe(true)
+    expect(useSessionStore.getState()).toMatchObject({
+      outgoingPrompt: { user: { text: 'next' }, failure: null },
+      drafts: { startup: { text: '' } },
+      messages: previous
+    })
     start.resolve(jsonResponse({ session_id: 'startup', runId: 'run', status: 'running' }, 202))
     await sending
     channel.push(
@@ -321,7 +325,10 @@ describe('useSessionStore async races, session switching, and live stream sync',
       })
     )
     await flushMicrotasks()
-    expect(useSessionStore.getState()).toMatchObject({ awaitingTurn: true, messages: previous })
+    expect(useSessionStore.getState()).toMatchObject({
+      outgoingPrompt: { user: { text: 'next' } },
+      messages: previous
+    })
     channel.push(
       makeEvent(2, {
         type: 'session.user.submitted',
@@ -330,7 +337,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
       })
     )
     await flushMicrotasks()
-    expect(useSessionStore.getState().awaitingTurn).toBe(false)
+    expect(useSessionStore.getState().outgoingPrompt).toBeNull()
     const { messages, isStreaming } = useSessionStore.getState()
     expect(projectSessionToTimeline(messages, isStreaming).turns.at(-1)).toMatchObject({
       status: 'running',
@@ -381,7 +388,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
 
     await useSessionStore.getState().openSession(makeSummary('ses_B'))
     expect(useSessionStore.getState().activeSessionId).toBe('ses_B')
-    expect(useSessionStore.getState().awaitingTurn).toBe(false)
+    expect(useSessionStore.getState().outgoingPrompt).toBeNull()
     expect(useSessionStore.getState().messages).toEqual(messagesB)
 
     promptADeferred.resolve(jsonResponse({ session_id: 'ses_A', status: 'running' }, 202))

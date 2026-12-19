@@ -18,7 +18,8 @@ import type {
   RuntimeEvent,
   SessionMessage,
   SessionStatus,
-  SessionSummary
+  SessionSummary,
+  UserInput
 } from '@renderer/sdk/runtime-types'
 import { useRuntimeStore } from './runtime-store'
 import { useWorkbenchStore } from './workbench-store'
@@ -40,8 +41,8 @@ interface SessionStoreState {
   activeSessionId: string | null
   activeWorkspaceDir: string | null
   isStreaming: boolean
-  /** 已发起 start，尚未收到本轮的消息。此时历史中的最后一轮仍是已结束状态。 */
-  awaitingTurn: boolean
+  /** 当前视图的临时气泡。只有 Runtime 确认的消息才进入 messages。 */
+  outgoingPrompt: { user: UserInput; startedAt: string; failure: string | null } | null
   messages: SessionMessage[]
   queue: PendingQueue
   pendingInteractions: InteractionRequest[]
@@ -170,7 +171,11 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     })
   }
   const updateDraft = (key: string, patch: Partial<MessageDraft>): void => {
-    set(({ drafts }) => ({
+    set(({ drafts, activeSessionId, outgoingPrompt }) => ({
+      // 用户开始修改退回的草稿后，旧气泡上的重试操作不再代表当前输入。
+      ...(key === (activeSessionId ?? '') && outgoingPrompt && outgoingPrompt.failure !== null
+        ? { outgoingPrompt: null }
+        : {}),
       drafts: { ...drafts, [key]: { ...(drafts[key] ?? { text: '' }), ...patch } }
     }))
   }
@@ -310,11 +315,20 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         nextMessages.length !== state.messages.length ||
         nextMessages.some((item, index) => item !== state.messages[index])
       const messages = messagesChanged ? nextMessages : state.messages
-      const awaitingTurn =
-        state.awaitingTurn &&
-        messages.length === state.messages.length &&
-        !batch.some(({ event }) => TERMINAL_EVENT_TYPES.has(event.type))
-      return { messages, queue, pendingInteractions, notice, error, awaitingTurn }
+      // HTTP 202 和 execution.started 只表示运行已创建。命令也可能直接结束，不产生用户消息。
+      const confirmed = batch.some(
+        ({ event }) =>
+          (event.type === 'session.user.submitted' && event.data.delivery === 'prompt') ||
+          TERMINAL_EVENT_TYPES.has(event.type)
+      )
+      return {
+        messages,
+        queue,
+        pendingInteractions,
+        notice,
+        error,
+        outgoingPrompt: confirmed ? null : state.outgoingPrompt
+      }
     })
     for (const { event } of batch)
       if (event.type === 'session.queue.returned') restore(sessionId, event.data.queue)
@@ -373,7 +387,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       set({
         loadingSession: false,
         isStreaming: false,
-        awaitingTurn: false,
+        outgoingPrompt: null,
         error: error instanceof Error ? error.message : String(error)
       })
       void fetchSessions(false)
@@ -423,7 +437,13 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         notice: null,
         loadingSession: false,
         isStreaming: !!runId,
-        awaitingTurn: false,
+        // 游标重同步时，若仍在准备输入且快照尚无本轮消息，继续显示临时气泡。
+        outgoingPrompt:
+          runId &&
+          state.outgoingPrompt &&
+          !messages.slice(state.messages.length).some((m) => m.type === 'user')
+            ? state.outgoingPrompt
+            : null,
         // 重命名期间返回的旧快照仍可恢复消息和游标，但不能回写旧标题。
         sessions:
           beforeRename !== renameSeq && state.sessions.some((item) => item.session_id === sessionId)
@@ -509,7 +529,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     activeSessionId: null,
     activeWorkspaceDir: null,
     isStreaming: false,
-    awaitingTurn: false,
+    outgoingPrompt: null,
     messages: [],
     queue: [],
     pendingInteractions: [],
@@ -518,7 +538,11 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     submittingSessionIds: {},
     error: null,
 
-    clearError: () => set({ error: null }),
+    clearError: () =>
+      set((s) => ({
+        error: null,
+        outgoingPrompt: s.outgoingPrompt?.failure === null ? s.outgoingPrompt : null
+      })),
 
     refreshSessions: () => fetchSessions(true),
 
@@ -559,7 +583,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         activeSessionId: null,
         activeWorkspaceDir: null,
         isStreaming: false,
-        awaitingTurn: false,
+        outgoingPrompt: null,
         loadingSession: false,
         messages: [],
         queue: [],
@@ -585,7 +609,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         activeSessionId: session.session_id,
         activeWorkspaceDir: session.workspace_dir,
         isStreaming: isActiveStatus(session.status),
-        awaitingTurn: false,
+        outgoingPrompt: null,
         loadingSession: true,
         messages: [],
         queue: [],
@@ -599,7 +623,8 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
 
     submitPrompt: async () => {
       const state = get()
-      const draft = state.drafts[state.activeSessionId ?? '']
+      const draftKey = state.activeSessionId ?? ''
+      const draft = state.drafts[draftKey]
       if (!draft || draft.reading) return
       const prompt = draftText(draft)
       if (!prompt && !draft.images?.length) return
@@ -626,14 +651,19 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         cancelActiveStream()
       }
       const epoch = viewEpoch
-
+      const outgoingPrompt = {
+        user: { text: prompt, images: draft.images },
+        startedAt: new Date().toISOString(),
+        failure: null
+      }
+      const emptyDraft = { text: '' }
       set((s) => ({
         submittingSessionIds: { ...s.submittingSessionIds, [sessionId]: true },
         error: null,
         activeSessionId: sessionId,
         activeWorkspaceDir: workspaceDir,
-        awaitingTurn: true,
-        ...(isNewSession ? { drafts: { ...s.drafts, '': { text: '' }, [sessionId]: draft } } : {}),
+        outgoingPrompt,
+        drafts: { ...s.drafts, [draftKey]: emptyDraft },
         ...(isNewSession
           ? {
               messages: [],
@@ -659,44 +689,45 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           ? wb.selectedThinkingLevel
           : null
         : wb.selectedThinkingLevel
+      let runId: string
       try {
-        const { runId } = await client.startSession(sessionId, {
+        const started = await client.startSession(sessionId, {
           prompt,
           images: draft.images,
           workspace_dir: workspaceDir,
           model: resolvedModel?.ref ?? wb.selectedModel,
           thinking_level: effectiveThinkingLevel
         })
-        clearSent(sessionId, draft)
-        wb.registerWorkspaces([workspaceDir])
-        set((s) => ({
-          submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId)
-        }))
-        if (isCurrentView(epoch, sessionId)) {
-          // Slash 命令可能在首次快照前就已结束，从本轮开头重放 SSE 才能收到失败事件。
-          set({ isStreaming: true })
-          sessionReader(sessionId, epoch)?.watch(runId, 0)
-        }
-        void fetchSessions(false)
+        runId = started.runId
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         set((s) => {
           const submittingSessionIds = omitSessionFlag(s.submittingSessionIds, sessionId)
-          if (!isCurrentView(epoch, sessionId)) return { submittingSessionIds }
-          if (!isNewSession) return { submittingSessionIds, awaitingTurn: false, error: message }
-          const drafts: Record<string, MessageDraft> = { ...s.drafts, '': s.drafts[sessionId] }
-          delete drafts[sessionId]
+          // 请求期间可能已切换视图并输入新草稿。只还原本次提交清空的草稿。
+          const drafts =
+            s.drafts[draftKey] === emptyDraft ? { ...s.drafts, [draftKey]: draft } : s.drafts
+          if (!isCurrentView(epoch, sessionId)) return { submittingSessionIds, drafts }
           return {
             submittingSessionIds,
-            awaitingTurn: false,
-            error: message,
-            activeSessionId: null,
-            activeWorkspaceDir: null,
-            drafts
+            drafts,
+            outgoingPrompt: { ...outgoingPrompt, failure: message },
+            ...(isNewSession ? { activeSessionId: null, activeWorkspaceDir: null } : {})
           }
         })
         syncBackgroundPolling()
+        return
       }
+
+      wb.registerWorkspaces([workspaceDir])
+      set((s) => ({
+        submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId)
+      }))
+      if (isCurrentView(epoch, sessionId)) {
+        // Slash 命令可能在首次快照前就已结束，从本轮开头重放 SSE 才能收到失败事件。
+        set({ isStreaming: true })
+        sessionReader(sessionId, epoch)?.watch(runId, 0)
+      }
+      void fetchSessions(false)
     },
 
     queueDraft: () => sendQueued('pending'),
