@@ -8,12 +8,14 @@ import { closeTab, openTab, selectTab } from '@renderer/stores/sidebar-store'
 import { cn } from '@renderer/ui/cn'
 import { FileTypeIcon } from '@renderer/ui/FileTypeIcon'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
-import { sidebarRegistry } from './registries'
+import { sidebarLaunchers, sidebarRegistry } from './registries'
 
 function labelFor(tab: SidebarTab, root: string | null): string {
   switch (tab.kind) {
     case 'file':
       return fileName(tab.fileKey)
+    case 'side-chat':
+      return 'Side Chat'
     case 'workspace':
       return root ? fileName(root) : '当前工作区'
     case 'diff':
@@ -142,11 +144,13 @@ export function SidebarTabBar({
                     type="button"
                     onClick={() => selectTab(sessionId, tab.id)}
                     title={
-                      tab.kind === 'file'
-                        ? tab.fileKey
-                        : tab.kind === 'browser'
-                          ? tab.page?.url || label
-                          : (workspaceDir ?? label)
+                      tab.kind === 'side-chat'
+                        ? tab.excerpt
+                        : tab.kind === 'file'
+                          ? tab.fileKey
+                          : tab.kind === 'browser'
+                            ? tab.page?.url || label
+                            : (workspaceDir ?? label)
                     }
                     className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
                   >
@@ -181,20 +185,15 @@ export function SidebarTabBar({
             <Plus className="size-4" strokeWidth={1.75} />
           </DropdownMenu.Trigger>
           <MenuContent align="end">
-            {sidebarRegistry
-              .list()
-              .map(
-                ({ id, label, icon: Icon, iconClass }) =>
-                  id !== 'file' && (
-                    <MenuItem
-                      key={id}
-                      label={label}
-                      icon={<Icon className={cn('size-4', iconClass)} />}
-                      disabled={!workspaceDir && id !== 'browser'}
-                      onSelect={() => openTab({ kind: id })}
-                    />
-                  )
-              )}
+            {sidebarLaunchers().map(({ id, label, icon: Icon, iconClass }) => (
+              <MenuItem
+                key={id}
+                label={label}
+                icon={<Icon className={cn('size-4', iconClass)} />}
+                disabled={!workspaceDir && id !== 'browser'}
+                onSelect={() => openTab({ kind: id })}
+              />
+            ))}
           </MenuContent>
         </DropdownMenu.Root>
       </div>

@@ -5,7 +5,7 @@ import type {
   InteractionRequest,
   QuestionInteractionRequest
 } from '@renderer/sdk/runtime-types'
-import { useSessionStore } from '@renderer/stores/session-store'
+import { useChatStore } from './chat-store'
 import { QuickQuestion } from './QuickQuestion'
 import { QuestionForm } from './QuestionForm'
 
@@ -92,8 +92,9 @@ function QuestionCard({
 }): React.JSX.Element | null {
   const [activeIdx, setActiveSelection] = useState(0)
   const [submitting, setSubmitting] = useState(false)
-  const reply = useSessionStore((s) => s.replyInteraction)
-  const cancel = useSessionStore((s) => s.cancelInteraction)
+  const side = useChatStore((s) => !!s.afterMessageId)
+  const reply = useChatStore((s) => s.replyInteraction)
+  const cancel = useChatStore((s) => s.cancelInteraction)
   const first = interaction.questions[0]
   const quick = interaction.questions.length === 1 && first?.type !== 'multi_select'
   const options =
@@ -133,6 +134,10 @@ function QuestionCard({
       )
         return
       const target = event.target
+      // 两个视图可能同时等待用户输入。只让焦点所属的对话处理快捷键。
+      const inSideChat =
+        target instanceof HTMLElement && !!target.closest('[data-chat-view="side"]')
+      if (side !== inSideChat) return
       if (
         target instanceof HTMLElement &&
         target.closest('[role="dialog"],[role="listbox"],[role="menu"]')

@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
-import type { SessionSummary } from '@tewio/protocol'
+import type { SessionKind, SessionSummary } from '@tewio/protocol'
+import { sessionKind } from '../shared/session-kind.ts'
 import { NotFoundError } from '../shared/errors.ts'
 import type {
     NewSessionRecord,
@@ -11,15 +12,19 @@ import type {
 } from './session-store.ts'
 import type { TewioSqliteDb } from './sqlite-db.ts'
 
-/** 基于 tewio.db 的 SessionStore：批量追加 Pi 原生 JSON 条目及关联的 Tewio 消息 ID。 */
+/** 按会话 ID 选择独立的 SQLite 数据库，普通列表只查持久库。 */
 export class SqliteSessionStore implements SessionStore {
-    constructor(private readonly sqlite: TewioSqliteDb) {}
+    constructor(private readonly databases: Record<SessionKind, TewioSqliteDb>) {}
+
+    private database(sessionId: string): TewioSqliteDb {
+        return this.databases[sessionKind(sessionId)]
+    }
 
     async list(options: SessionListOptions = {}): Promise<SessionSummary[]> {
         const limit = Math.max(1, Math.min(200, options.limit ?? 50))
         const workspace = options.workspaceDir && resolve(options.workspaceDir)
-        const query = this.sqlite.db.prepare(
-            'SELECT session_id, workspace_dir, title, status, created_at, updated_at FROM sessions ' +
+        const query = this.databases.normal.db.prepare(
+            "SELECT 'normal' AS kind, session_id, workspace_dir, title, status, created_at, updated_at FROM sessions " +
                 (workspace ? 'WHERE workspace_dir = ? ' : '') +
                 'ORDER BY updated_at DESC, rowid DESC LIMIT ?'
         )
@@ -30,18 +35,19 @@ export class SqliteSessionStore implements SessionStore {
 
     async get(sessionId: string): Promise<SessionSummary | null> {
         return (
-            (this.sqlite.db
+            (this.database(sessionId).db
                 .prepare(
-                    'SELECT session_id, workspace_dir, title, status, created_at, updated_at FROM sessions WHERE session_id = ?'
+                    'SELECT ? AS kind, session_id, workspace_dir, title, status, created_at, updated_at FROM sessions WHERE session_id = ?'
                 )
-                .get(sessionId) as unknown as SessionSummary | undefined) ?? null
+                .get(sessionKind(sessionId), sessionId) as unknown as SessionSummary | undefined) ?? null
         )
     }
 
     async create(session: NewSessionRecord): Promise<void> {
         const now = new Date().toISOString()
-        this.sqlite.transaction(() => {
-            this.sqlite.db
+        const sqlite = this.database(session.sessionId)
+        sqlite.transaction(() => {
+            sqlite.db
                 .prepare(
                     'INSERT INTO sessions (session_id, workspace_dir, title, header_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
                 )
@@ -59,11 +65,12 @@ export class SqliteSessionStore implements SessionStore {
     }
 
     async loadEntries(sessionId: string): Promise<StoredSessionEntries> {
-        const row = this.sqlite.db
+        const { db } = this.database(sessionId)
+        const row = db
             .prepare('SELECT header_json FROM sessions WHERE session_id = ?')
             .get(sessionId)
         if (!row) throw new NotFoundError('Session not found')
-        const entries = this.sqlite.db
+        const entries = db
             .prepare(
                 `SELECT entry_id AS id, parent_id AS parentId, entry_type AS type, entry_json AS payload,
                     message_id AS messageId, created_at AS timestamp
@@ -74,10 +81,11 @@ export class SqliteSessionStore implements SessionStore {
     }
 
     async appendEntries(sessionId: string, entries: readonly StoredSessionEntry[]): Promise<void> {
-        this.sqlite.transaction(() => {
+        const sqlite = this.database(sessionId)
+        sqlite.transaction(() => {
             const { title, updatedAt } = this.insert(sessionId, entries)
             if (updatedAt) {
-                this.sqlite.db
+                sqlite.db
                     .prepare('UPDATE sessions SET title = COALESCE(?, title), updated_at = ? WHERE session_id = ?')
                     .run(title, updatedAt, sessionId)
             }
@@ -87,7 +95,7 @@ export class SqliteSessionStore implements SessionStore {
     private insert(sessionId: string, entries: readonly StoredSessionEntry[]) {
         let title: string | null = null
         let updatedAt: string | undefined
-        const statement = this.sqlite.db.prepare(
+        const statement = this.database(sessionId).db.prepare(
             `INSERT INTO session_entries (session_id, entry_id, parent_id, entry_type, entry_json, created_at, message_id)
              VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, entry_id) DO NOTHING`
         )
@@ -110,22 +118,22 @@ export class SqliteSessionStore implements SessionStore {
 
     async rename(sessionId: string, title: string, expectedTitle?: string): Promise<SessionSummary | null> {
         // 在同一条 SQL 内比对并写入。改名不算会话活动，不更新 updated_at。
-        const row = this.sqlite.db.prepare(
+        const row = this.database(sessionId).db.prepare(
             `UPDATE sessions SET title = ? WHERE session_id = ? AND (? IS NULL OR title = ?)
-             RETURNING session_id, workspace_dir, title, status, created_at, updated_at`
-        ).get(title, sessionId, expectedTitle ?? null, expectedTitle ?? null)
+             RETURNING ? AS kind, session_id, workspace_dir, title, status, created_at, updated_at`
+        ).get(title, sessionId, expectedTitle ?? null, expectedTitle ?? null, sessionKind(sessionId))
         return (row as unknown as SessionSummary | undefined) ?? null
     }
 
     async updateStatus(sessionId: string, status: PersistedSessionStatus): Promise<void> {
-        this.sqlite.db
+        this.database(sessionId).db
             .prepare('UPDATE sessions SET status = ?, updated_at = ? WHERE session_id = ?')
             .run(status, new Date().toISOString(), sessionId)
     }
 
     async delete(sessionId: string): Promise<boolean> {
         return Boolean(
-            this.sqlite.db.prepare('DELETE FROM sessions WHERE session_id = ?').run(sessionId)
+            this.database(sessionId).db.prepare('DELETE FROM sessions WHERE session_id = ?').run(sessionId)
                 .changes
         )
     }

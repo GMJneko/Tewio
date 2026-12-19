@@ -2,7 +2,7 @@ import { memo, useContext, useMemo } from 'react'
 import { Copy, Pencil } from 'lucide-react'
 import { matchSlashCommand } from '@tewio/protocol'
 import type { UserInput } from '@renderer/sdk/runtime-types'
-import { useSessionStore } from '@renderer/stores/session-store'
+import { useChatStore } from './chat-store'
 import { copyText } from '@renderer/ui/clipboard'
 import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
 import { ImagePreview } from './ImagePreview'
@@ -85,8 +85,8 @@ export const UserMessageBubble = memo(function UserMessageBubble({
 
 /** 发送前后的临时气泡。请求被拒绝时原始草稿已退回，重试仍走正常提交流程。 */
 export function OutgoingPrompt(): React.JSX.Element | null {
-  const prompt = useSessionStore((s) => s.outgoingPrompt)
-  const submit = useSessionStore((s) => s.submitPrompt)
+  const prompt = useChatStore((s) => s.outgoingPrompt)
+  const submit = useChatStore((s) => s.submitPrompt)
   const catalog = useContext(CommandCatalog)
   if (!prompt) return null
   const command = catalog && matchSlashCommand(prompt.user.text, catalog.commands)

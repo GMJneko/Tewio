@@ -43,8 +43,8 @@ export function sessionRoutes(sessions: SessionService, options: { sseKeepaliveM
 
     app.post('/:sessionId/fork', async (c) => {
         const raw = await readOptionalJsonBody(c)
-        const { message_id } = ForkSessionRequestSchema.parse(raw === undefined ? {} : raw)
-        return c.json(await sessions.fork(c.req.param('sessionId'), message_id), 201)
+        const request = ForkSessionRequestSchema.parse(raw === undefined ? {} : raw)
+        return c.json(await sessions.fork(c.req.param('sessionId'), request), 201)
     })
 
     app.get('/:sessionId/messages', async (c) =>

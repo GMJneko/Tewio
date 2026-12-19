@@ -1,14 +1,15 @@
-/** 会话操作的统一入口。列表、草稿和流读取共享单个 Zustand store。 */
+/** 每个对话视图独享消息、草稿和 SSE 读取者。主视图还负责导航和会话列表。 */
 import { useComposerPrefsStore } from '@renderer/stores/composer-prefs-store'
 import { useNavigationStore } from '@renderer/stores/navigation-store'
 import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import { useProvidersStore } from '@renderer/stores/providers-store'
 import { useConnectionStore, isConnected } from '@renderer/stores/connection-store'
-import { create } from 'zustand'
+import { create, createStore, type StateCreator } from 'zustand'
+import type { SessionSummary } from '@renderer/sdk/runtime-types'
 import { assertImageCount, draftText } from '@renderer/sdk/attachments'
 import type { RuntimeClient } from '@renderer/sdk/runtime-client'
-import { isActiveStatus, type SessionStoreState } from './session/state'
+import { emptyView, isActiveStatus, type SessionStoreState } from './session/state'
 import { createSessionList } from './session/list'
 import { createSessionDrafts } from './session/drafts'
 import { createSessionStream } from './session/stream'
@@ -24,7 +25,7 @@ function omitSessionFlag(flags: Record<string, true>, sessionId: string): Record
   return next
 }
 
-export const useSessionStore = create<SessionStoreState>((set, get) => {
+const sessionState: StateCreator<SessionStoreState> = (set, get) => {
   const access = { set, get }
   const drafts = createSessionDrafts(access)
   const list = createSessionList(access)
@@ -90,49 +91,25 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     }
   }
 
-  const emptyView = {
-    activeSessionId: null,
-    activeWorkspaceDir: null,
-    isStreaming: false,
-    outgoingPrompt: null,
-    messages: [],
-    queue: [],
-    pendingInteractions: [],
-    notice: null,
-    loadingSession: false,
-    error: null
-  }
   return {
     sessions: [],
     drafts: {},
     submittingSessionIds: {},
     ...list.actions,
     ...drafts.actions,
-    ...emptyView,
+    ...emptyView(),
     clearError: () =>
       set((s) => ({
         error: null,
         outgoingPrompt: s.outgoingPrompt?.failure === null ? s.outgoingPrompt : null
       })),
 
-    connectionChanged: () => {
-      stream.reset()
-      list.invalidate()
-      const { activeSessionId } = get()
-      if (!useConnectionStore.getState().client) {
-        set({ isStreaming: false, loadingSession: false })
-        return
-      }
-      void fetchSessions(true)
-      if (activeSessionId) {
-        set({ loadingSession: true, error: null })
-        void syncSession(activeSessionId, stream.epoch)
-      }
-    },
+    disconnect: stream.disconnect,
+    connectionChanged: stream.connectionChanged,
     startNewTask: () => {
       stream.reset()
       useNavigationStore.getState().setActivePage('chat')
-      set(emptyView)
+      set(emptyView())
       syncBackgroundPolling()
     },
 
@@ -146,7 +123,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       useWorkspaceStore.getState().setSelectedWorkspace(session.workspace_dir)
 
       set({
-        ...emptyView,
+        ...emptyView(),
         activeSessionId: session.session_id,
         activeWorkspaceDir: session.workspace_dir,
         isStreaming: isActiveStatus(session.status),
@@ -206,7 +183,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       }
       const emptyDraft = { text: '' }
       set((s) => ({
-        ...(isNewSession ? emptyView : {}),
+        ...(isNewSession ? emptyView() : {}),
         submittingSessionIds: { ...s.submittingSessionIds, [sessionId]: true },
         error: null,
         activeSessionId: sessionId,
@@ -305,4 +282,17 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     cancelInteraction: (id, body) =>
       respond(id, (client, session) => client.cancelInteraction(session, id, body))
   }
-})
+}
+
+export const useSessionStore = create(sessionState)
+
+/** 从刚创建的临时分支开始。此时没有新增消息，首次发送可直接订阅自己的事件流。 */
+export function createSideChatStore(session: SessionSummary, afterMessageId: string) {
+  const store = createStore(sessionState)
+  store.setState({
+    activeSessionId: session.session_id,
+    activeWorkspaceDir: session.workspace_dir,
+    afterMessageId
+  })
+  return store
+}

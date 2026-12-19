@@ -34,6 +34,7 @@ const BASE_MS = Date.parse('2026-12-01T10:00:00.000Z')
 
 function makeSummary(sessionId: string, overrides: Partial<SessionSummary> = {}): SessionSummary {
   return {
+    kind: 'normal',
     session_id: sessionId,
     workspace_dir: overrides.workspace_dir ?? `/workspace/${sessionId}`,
     title: overrides.title ?? `Task ${sessionId}`,

@@ -5,7 +5,9 @@ import type { BrowserPage } from '@shared/ipc-contracts'
 import type { OpenTarget, SidebarTab } from '@shared/inspector'
 import { desktop } from '@renderer/sdk/desktop-bridge'
 import { attachDocument, prepareDocuments, releaseDocument } from './document-store'
-import { useSessionStore } from './session-store'
+import { createSideChatStore, useSessionStore } from './session-store'
+import { isConnected, requireClient } from './connection-store'
+import { RuntimeApiError } from '@renderer/sdk/runtime-client'
 
 interface Group {
   tabs: SidebarTab[]
@@ -14,6 +16,7 @@ interface Group {
 }
 export const emptyGroup: Group = { tabs: [], activeId: null }
 export const useSidebar = create<ReadonlyMap<string, Group>>(() => new Map())
+const sideChats = new Map<string, ReturnType<typeof createSideChatStore>>()
 const deleting = new Set<string>()
 const closing = new Set<string>()
 let quitting = false
@@ -83,6 +86,58 @@ export function openTab(target: OpenTarget): void {
     .catch((error) => report(session, error))
 }
 
+/** 同一条回复再次打开时复用标签。收起面板、切换主会话都保留独立的草稿和订阅。 */
+export function openSideChat(messageId: string, content: string): void {
+  const session = useSessionStore.getState().activeSessionId
+  if (!session || deleting.has(session) || quitting) return
+  useLayoutStore.getState().setInspectorMode('panel')
+  opening = opening
+    .then(async () => {
+      const existing = group(session).tabs.find(
+        (tab) => tab.kind === 'side-chat' && tab.messageId === messageId
+      )
+      if (existing) return selectTab(session, existing.id)
+      const client = requireClient()
+      const branch = await client.forkSession(session, {
+        kind: 'ephemeral',
+        message_id: messageId,
+        initial_message:
+          '当前是 Side Chat 模式，仅用于讨论、分析和解答问题。禁止使用任何编辑、写入工具，也禁止通过命令行或其他方式修改工作区。'
+      })
+      if (!isConnected(client)) throw Error('连接已变更，请重新打开 Side Chat')
+      const id = branch.session_id
+      sideChats.set(id, createSideChatStore(branch, messageId))
+      activate(session, {
+        kind: 'side-chat',
+        id,
+        messageId,
+        excerpt: content.replace(/\s+/g, ' ').trim().slice(0, 120)
+      })
+    })
+    .catch((error) => report(session, error))
+}
+
+export function sideChatStore(id: string) {
+  const store = sideChats.get(id)
+  if (!store) throw Error('临时会话已关闭')
+  return store
+}
+
+/** 切换 Runtime 时释放旧进程中的临时会话视图，保留文件、浏览器等其余标签。 */
+export function resetSideChats(): void {
+  if (!sideChats.size) return
+  for (const store of sideChats.values()) store.getState().disconnect()
+  sideChats.clear()
+  for (const [session, group] of useSidebar.getState()) {
+    const tabs = group.tabs.filter((t) => t.kind !== 'side-chat')
+    if (tabs.length === group.tabs.length) continue
+    const activeId = tabs.some((t) => t.id === group.activeId)
+      ? group.activeId
+      : (tabs[0]?.id ?? null)
+    update(session, { tabs, activeId })
+  }
+}
+
 export function browserState(page: BrowserPage): void {
   for (const [session, { tabs }] of useSidebar.getState()) {
     if (!tabs.some((t) => t.id === page.tabId)) continue
@@ -91,7 +146,19 @@ export function browserState(page: BrowserPage): void {
   }
 }
 
+async function discardSideChat(id: string): Promise<void> {
+  try {
+    await requireClient().deleteSession(id)
+  } catch (error) {
+    // Runtime 可能已经释放了临时会话，此时只需回收本地订阅。
+    if (!(error instanceof RuntimeApiError && error.status === 404)) throw error
+  }
+  sideChats.get(id)?.getState().disconnect()
+  sideChats.delete(id)
+}
+
 async function release(tab: SidebarTab): Promise<void> {
+  if (tab.kind === 'side-chat') await discardSideChat(tab.id)
   if (tab.kind === 'file') releaseDocument(tab.fileKey, tab.id)
   if (tab.kind === 'browser') await desktop().browserCommand(tab.id, { type: 'close' })
 }
@@ -145,11 +212,17 @@ export async function deleteWithTabs(session: string): Promise<void> {
 export async function prepareClose(): Promise<boolean> {
   quitting = true
   try {
+    await opening
     await prepareDocuments()
-    return true
   } catch (error) {
     quitting = false
     window.alert('保存失败，窗口已保留。请处理未保存的文件后重试。\n' + String(error))
     return false
   }
+  // macOS 关闭最后一个窗口和外接 Runtime 都可能保留进程，必须显式丢弃临时对话。
+  const results = await Promise.allSettled([...sideChats.keys()].map(discardSideChat))
+  const failure = results.find((r) => r.status === 'rejected')
+  if (failure)
+    window.alert('未能清理全部侧聊，剩余内容将在 Runtime 退出时释放。\n' + String(failure.reason))
+  return true
 }

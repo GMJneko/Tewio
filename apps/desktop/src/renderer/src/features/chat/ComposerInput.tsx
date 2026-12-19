@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { matchSlashCommand } from '@tewio/protocol'
 import type { CommandInfo } from '@renderer/sdk/runtime-types'
-import { useSessionStore } from '@renderer/stores/session-store'
+import { useChatStore } from './chat-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { menuItemClass } from '@renderer/ui/menu-styles'
 import { Popover, PopoverAnchor, PopoverContent } from '@renderer/ui/primitives/Popover'
@@ -41,9 +41,9 @@ export function ComposerInput({
   const pendingCaret = useRef<number | null>(null)
   const listId = useId()
   const result = useContext(CommandCatalog)
-  const inSession = useSessionStore((s) => s.activeSessionId !== null)
-  const text = useSessionStore((s) => s.drafts[s.activeSessionId ?? '']?.text ?? '')
-  const setDraft = useSessionStore((s) => s.setDraft)
+  const inSession = useChatStore((s) => s.activeSessionId !== null)
+  const text = useChatStore((s) => s.drafts[s.activeSessionId ?? '']?.text ?? '')
+  const setDraft = useChatStore((s) => s.setDraft)
   const [caret, setCaret] = useState<number | null>(null)
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState(false)

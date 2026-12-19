@@ -12,7 +12,7 @@
 1. **进程内 Pi 宿主（零子进程胶水）**：单 Node 进程内通过 `PiHost` 创建 `ModelRuntime` 与会话级 `AgentSession`，无子进程通信或外部 CLI 依赖。
 2. **引擎无关协议与归一化点分事件**：`@tewio/protocol` 仅依赖 `zod`（零引擎依赖）。`PiEventMapper` 将 Pi `AgentSessionEvent` 实时归一化为点分 `<domain>.<subject>.<action>` 事件（`session.execution.*`、`session.step.*`、`session.reasoning.*`、`session.text.*`、`session.tool.*`、`session.compaction.*`、`session.retry.*`、`interaction.*`），SSE 包裹 `{ executionId, seq, event: AgentEvent }` 支持 `Last-Event-ID` 断点续传。
 3. **SQLite 会话存储和本地配置文件**：
-   - 使用 Node 内置 `node:sqlite`（`DatabaseSync` + WAL）持久化会话元数据 `sessions` 与 Pi 会话树条目 `session_entries`；
+   - 普通会话使用 Node 内置 `node:sqlite`（`DatabaseSync` + WAL）持久化会话元数据 `sessions` 与 Pi 会话树条目 `session_entries`。临时会话在独立的 `:memory:` 数据库中复用同一套表与事务。
    - `models.json` 是模型配置的唯一来源。内置模型局部修改使用 `modelOverrides`，新增模型使用 `models`；未填写的参数由 Pi 决定。优先保留原生推理档位映射。`auth.json` 单独保存明文凭据，不提供加密。两份文件独立原子替换，不提供跨文件事务；部分写入失败时检查文件后重新加载。
    - 通过 `SessionManager.inMemory(cwd, { id }, fileEntries)` + 公开的 `getEntryCount()`、`getEntries()` 读取新增条目，按会话串行批量持久化；
    - `~/.tewio/settings.json` 保留为 Tewio 自身本地偏好（`default_model`、`skills`）。
@@ -52,7 +52,7 @@ services/agent-runtime/
 │   │   ├── mcp/             # MCP 注册
 │   │   ├── skills/          # 内置 Skill 注册及资源
 │   │   └── plugins/         # 内置 ExtensionFactory
-│   ├── storage/             # SQLite 会话存储与本地配置文件
+│   ├── storage/             # SQLite 磁盘与内存会话存储、本地配置文件
 │   ├── clients/             # 兼容服务的模型发现
 │   └── shared/              # 领域错误、供应商协议归一化、串行锁和跨层契约
 └── tests/e2e/               # 按工作流程组织的 HTTP/SSE 场景和独立打包测试
@@ -91,11 +91,11 @@ services/agent-runtime/
 | 方法与路径 | 说明 |
 | :--- | :--- |
 | `GET /healthz` | 健康探活（返回 `mode`、`version`、`engine: "pi-coding-agent"`） |
-| `GET /sessions` | 会话列表（支持 `workspace_dir`、`limit` 过滤） |
+| `GET /sessions` | 普通会话列表（支持 `workspace_dir`、`limit` 过滤） |
 | `GET /sessions/:sessionId` | 查询单个会话摘要 |
 | `PATCH /sessions/:sessionId` | 手动重命名，接收 `{title}`（去除首尾空白后为 1 至 80 个字符的单行文本），返回更新后的会话摘要。允许运行中改名，取消待生成的标题，不改变列表排序。 |
-| `DELETE /sessions/:sessionId` | 删除空闲会话 |
-| `POST /sessions/:sessionId/fork` | 空请求体或 `{}` 复制至当前叶子，`{message_id}` 复制至指定助手回复（含）。成功返回 `201` 和新会话的 `SessionSummary`。 |
+| `DELETE /sessions/:sessionId` | 普通会话需空闲才可删除。丢弃临时会话时中止其执行并等待收尾。 |
+| `POST /sessions/:sessionId/fork` | 接受 `{kind?, message_id?, initial_message?}`。`kind` 默认为 `normal`，可选 `ephemeral`。指定回复时包含该条回复，省略时复制至当前叶子。成功返回 `201` 和含 `kind` 的 `SessionSummary`。 |
 | `GET /sessions/:sessionId/messages` | 获取会话已持久化的归一化 `SessionMessage[]`（从 SQLite `session_entries` 投影） |
 | `GET /sessions/:sessionId/snapshot` | 返回同一游标下的会话摘要、历史及生成中的消息、待交互项、队列及退回草稿 |
 | `GET /sessions/:sessionId/stream?execution_id=…` | SSE 实时事件流，推送 `{ executionId, seq, event: AgentEvent }`，支持 `after_seq` / `Last-Event-ID` 断点续传 |
@@ -144,8 +144,10 @@ services/agent-runtime/
 - `thinking_level` 缺省或为 `null` 时由 Pi 选择新会话默认值或恢复历史等级，并按当前模型能力调整。新会话在创建时传入显式等级；续聊先恢复，再用 `session.setThinkingLevel()` 应用显式选择（包括 `off`），变更沿用原生会话条目持久化。
 - 打开会话时调用 `snapshot`，获得 `session, messages, executionId, seq, pendingInteractions, queue, returned`。空闲时 `executionId` 为 null。运行中携带 `execution_id` 与 `after_seq` 或 `Last-Event-ID` 订阅增量。每次执行的 `seq` 从 1 开始，最多保留 4000 条，最多缓存 16 条空闲会话流。游标超出范围或执行标识不符返回 HTTP 409 和 `resync_required`。客户端在游标失效、事件跳号或未收到终态就断流时重新获取快照。
 - 消息的 Tewio ID 在生成时确定，与 Pi 原生 entry ID 一起保存。服务端与桌面端共用 `applyTranscriptEvent`，按消息 ID 和内容位置合并增量，工具调用 ID 的作用域是所属助手消息。
-- 分支创建与源会话的启动、删除互斥。源会话有活跃执行（含准备、等待交互和收尾）时返回 409。指定消息时，按 Tewio 消息 ID 查找 Pi 条目，找不到返回 404，用户消息、工具调用中间步骤或未完成的回复返回 400。
-- Runtime 从 SQLite 恢复独立的内存 `SessionManager`，用 `createBranchedSession()` 生成新会话头和目标路径，按保留的 entry ID 关联消息 ID 和命令原文。新会话和历史副本在同一事务中写入，标题为 `[fork]` 紧接源标题，创建时间与排序时间取本次创建时间。分支与原会话共用工作目录，历史和后续写入彼此独立。创建时不发起模型请求，新会话处于 `idle`，不继承源会话的执行、游标、队列、草稿或等待中的交互。
+- 分支创建与源会话的启动、删除互斥。已有执行时仍可按 `message_id` 复制已提交的完整助手回复，未指定消息时返回 409。按 Tewio 消息 ID 查找已存储的 Pi 条目，找不到返回 404，用户消息、工具调用中间步骤或未完成的回复返回 400。
+- Runtime 从 SQLite 恢复独立的内存 `SessionManager`，用 `createBranchedSession()` 生成新会话头和目标路径，按保留的 entry ID 关联消息 ID 和命令原文。新会话和历史副本在同一事务中写入，普通分支的标题为 `[fork]` 紧接源标题，临时分支沿用源标题。创建时间与排序时间取本次创建时间。分支与原会话共用工作目录，历史和后续写入彼此独立。创建时不发起模型请求，新会话处于 `idle`，不继承源会话的执行、游标、队列、草稿或等待中的交互。
+- Runtime 通过临时 ID 的 `ephemeral.` 前缀路由到内存库。临时会话可以跨多次 Execution 续聊，列表只读普通库。删除或 Runtime 退出后，旧临时 ID 再次调用 `/start` 返回 404，防止内容误写磁盘。对临时会话发起普通 Fork 可以显式保存完整历史。
+- 临时分支可选传 `initial_message`。Runtime 保留它直到 Pi 首次构造含新用户问题的模型请求，通过 `context` 在问题前插入一条用户消息。初始化失败不会提前消费。它不会写入历史、快照或 SSE，后续模型调用也不会自动附加。会话类型本身不改变工具权限。
 - 引擎一次解码历史条目，Pi 会话树和完整时间线共用条目，按 entry ID 关联 Tewio ID。运行中首次快照才投影并缓存历史，与本轮实时增量合并，不用压缩后的模型上下文替代用户历史。`/messages` 仍只读取 SQLite。
 - `/queue` 将普通输入按提交顺序暂存在本轮 Runtime。快照和 `session.queue.updated` 中的 `state: pending` 表示可按 ID 引导、取回或删除。Extension 命令仍立即执行。Pi 正常触发 `agent_before_settle` 且无其他待处理消息或续跑请求时，Runtime 调用 `followUp()` 交出队首。输入钩子返回 `handled` 时移除该项并继续尝试下一条。手动引导使用 `steer()`，与自动投递和其他操作共用串行锁。已交给 Pi 或已移除的消息拒绝修改，返回 409。
 - `/steer` 和 `/follow-up` 直接交给 Pi。Pi 确认入队的消息标为 `state: queued`，只读，插话优先，同通道按实际入队顺序展示。Pi 1.10 在每条用户消息开始前通知通道缩短，Tewio 按通道 FIFO 交接 ID，不按文本匹配。只有实际消费才发布 `session.user.submitted`。中止清空不算消费，结束时 `session.queue.returned` 按原始提交顺序退回两个阶段的未消费项。Runtime 保留上一轮退回记录直到再次启动或删除，桌面按 ID 去重。草稿不跨进程持久化。

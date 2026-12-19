@@ -10,7 +10,8 @@ import { InteractionGate } from '../../engine/interaction-gate.ts'
 import type { PiHost } from '../../engine/pi/host.ts'
 import type { PiSession } from '../../engine/pi/session.ts'
 import { SessionStreamHub, type SessionStream } from '../../engine/session-stream.ts'
-import { StateConflictError } from '../../shared/errors.ts'
+import { NotFoundError, StateConflictError } from '../../shared/errors.ts'
+import { sessionKind } from '../../shared/session-kind.ts'
 import type { SessionStore } from '../../storage/session-store.ts'
 import type { SkillService } from '../skill-service.ts'
 import { resolveExecutionConfig } from './execution-config.ts'
@@ -46,6 +47,7 @@ export class SessionExecutions {
         string,
         Promise<ActiveExecution | undefined> | ActiveExecution
     >()
+    private readonly initialMessages = new Map<string, () => string | undefined>()
     private readonly returned = new Map<string, SessionQueue>()
     private shuttingDown = false
     readonly streams = new SessionStreamHub()
@@ -73,7 +75,15 @@ export class SessionExecutions {
         return this.returned.get(sessionId) ?? []
     }
 
+    /** 只在内存中等待首次模型调用。初始化失败、取消或本地命令不会提前消费。 */
+    setInitialMessage(sessionId: string, message: string): void {
+        this.initialMessages.set(sessionId, () =>
+            this.initialMessages.delete(sessionId) ? message : undefined
+        )
+    }
+
     forget(sessionId: string): void {
+        this.initialMessages.delete(sessionId)
         this.streams.delete(sessionId)
         this.returned.delete(sessionId)
     }
@@ -100,6 +110,9 @@ export class SessionExecutions {
         let session: PiSession | undefined
         try {
             const existing = await sessionStore.get(sessionId)
+            if (!existing && sessionKind(sessionId) === 'ephemeral') {
+                throw new NotFoundError('临时会话不存在或已失效')
+            }
             const { configuredSkills, ...config } = resolveExecutionConfig(
                 sessionId,
                 existing,
@@ -118,6 +131,7 @@ export class SessionExecutions {
                 sessionId,
                 ...config,
                 store: sessionStore,
+                takeInitialMessage: this.initialMessages.get(sessionId),
                 history: existing ? await sessionStore.loadEntries(sessionId) : undefined,
                 gate,
                 ...(await skills.resources(config.workspaceDir, configuredSkills))

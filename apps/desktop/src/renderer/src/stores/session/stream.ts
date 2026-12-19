@@ -143,7 +143,13 @@ export function createSessionStream(
       const beforeRename = list.renameSeq
       const snapshot = await client.snapshot(sessionId)
       if (!current()) return
-      const { session, executionId, seq, messages, queue, pendingInteractions, returned } = snapshot
+      const { session, executionId, seq, queue, pendingInteractions, returned } = snapshot
+      const { afterMessageId } = get()
+      const boundary = afterMessageId
+        ? snapshot.messages.findIndex((m) => m.id === afterMessageId)
+        : -1
+      if (afterMessageId && boundary < 0) throw Error('找不到临时会话的起始回复')
+      const messages = afterMessageId ? snapshot.messages.slice(boundary + 1) : snapshot.messages
       restore(sessionId, returned)
       set((state) => ({
         messages: reconcileMessages(state.messages, messages),
@@ -161,8 +167,9 @@ export function createSessionStream(
             : null,
         // 重命名期间返回的旧快照仍可恢复消息和游标，但不能回写旧标题。
         sessions:
-          beforeRename !== list.renameSeq &&
-          state.sessions.some((item) => item.session_id === sessionId)
+          session.kind === 'ephemeral' ||
+          (beforeRename !== list.renameSeq &&
+            state.sessions.some((item) => item.session_id === sessionId))
             ? state.sessions
             : upsertSessionSummary(state.sessions, session)
       }))
@@ -177,8 +184,29 @@ export function createSessionStream(
     viewEpoch++
     cancelActiveStream()
   }
+  function disconnect(): void {
+    reset()
+    list.invalidate()
+  }
+
+  function connectionChanged(): void {
+    disconnect()
+    const { activeSessionId } = get()
+    if (!useConnectionStore.getState().client) {
+      set({ isStreaming: false, loadingSession: false })
+      return
+    }
+    void fetchSessions(true)
+    if (activeSessionId) {
+      set({ loadingSession: true, error: null })
+      void syncSession(activeSessionId, viewEpoch)
+    }
+  }
+
   return {
     reset,
+    disconnect,
+    connectionChanged,
     isCurrentView,
     syncSession,
     sessionReader,

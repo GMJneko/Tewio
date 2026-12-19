@@ -1,6 +1,6 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Collapsible } from 'radix-ui'
-import { ChevronRight, Copy, GitBranch, Loader2 } from 'lucide-react'
+import { ChevronRight, Copy, GitBranch, Loader2, MessagesSquare, Quote } from 'lucide-react'
 import {
   formatDurationZh,
   createTimelineProjector,
@@ -9,6 +9,8 @@ import {
 } from '@renderer/sdk/event-projection'
 import { copyText } from '@renderer/ui/clipboard'
 import { useSessionStore } from '@renderer/stores/session-store'
+import { openSideChat } from '@renderer/stores/sidebar-store'
+import { useChatStore } from './chat-store'
 import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { toast } from '@renderer/ui/toast'
@@ -98,18 +100,36 @@ function TurnItemList({
 
 function ReplyActionBar({
   content,
+  question,
   messageId,
   visible
 }: {
   content: string
+  question?: string
   messageId?: string
   visible: boolean
 }): React.JSX.Element {
-  const sourceId = useSessionStore((s) =>
-    s.activeSessionId && !s.isStreaming && !s.submittingSessionIds[s.activeSessionId]
-      ? s.activeSessionId
-      : null
+  const side = useChatStore((s) => !!s.afterMessageId)
+  const sourceId = useChatStore((s) =>
+    s.activeSessionId && !s.submittingSessionIds[s.activeSessionId] ? s.activeSessionId : null
   )
+  const action =
+    'inline-flex size-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:pointer-events-none disabled:opacity-40'
+  function quoteReply(): void {
+    const main = useSessionStore.getState()
+    if (!main.activeSessionId) return
+    const draft = main.drafts[main.activeSessionId]?.text
+    const quote = content
+      .split('\n')
+      .map((line) => '> ' + line)
+      .join('\n')
+    main.setDraft({ text: [draft, quote].filter(Boolean).join('\n\n') + '\n\n' })
+    const input = document.querySelector<HTMLTextAreaElement>(
+      '[data-chat-view="main"] [data-chat-input]'
+    )
+    if (input) input.focus()
+    else toast.success('已引用到主会话草稿')
+  }
   return (
     <div
       aria-hidden={!visible}
@@ -125,25 +145,52 @@ function ReplyActionBar({
         onClick={() => void copyText(content)}
         title="复制"
         aria-label="复制"
-        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
+        className={action}
       >
         <Copy className="h-4 w-4" strokeWidth={1.85} />
       </button>
-      {messageId && (
-        <button
-          type="button"
-          disabled={!visible || !sourceId}
-          onClick={() => {
-            if (sourceId)
-              void useSessionStore.getState().forkSession(sourceId, messageId).catch(toast.error)
-          }}
-          title="从这里创建分支"
-          aria-label="从这里创建分支"
-          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:pointer-events-none disabled:opacity-40"
-        >
-          <GitBranch className="h-4 w-4" strokeWidth={1.85} />
-        </button>
-      )}
+      {messageId &&
+        (side ? (
+          <button
+            type="button"
+            className={action}
+            disabled={!visible}
+            onClick={quoteReply}
+            title="引用到主会话"
+            aria-label="引用到主会话"
+          >
+            <Quote className="size-4" strokeWidth={1.85} />
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={!visible || !sourceId}
+              onClick={() => {
+                if (sourceId)
+                  void useSessionStore
+                    .getState()
+                    .forkSession(sourceId, messageId)
+                    .catch(toast.error)
+              }}
+              title="从这里创建分支"
+              aria-label="从这里创建分支"
+              className={action}
+            >
+              <GitBranch className="size-4" strokeWidth={1.85} />
+            </button>
+            <button
+              type="button"
+              className={action}
+              disabled={!visible || !sourceId}
+              onClick={() => openSideChat(messageId, question?.trim() || content)}
+              title="在侧边提问"
+              aria-label="在侧边提问"
+            >
+              <MessagesSquare className="size-4" strokeWidth={1.85} />
+            </button>
+          </>
+        ))}
     </div>
   )
 }
@@ -240,6 +287,7 @@ const TurnItem = memo(function TurnItem({
         {reply && (
           <ReplyActionBar
             content={reply.text}
+            question={turn.user?.text}
             messageId={turn.status === 'completed' ? turn.replyMessageId : undefined}
             visible={!isRunning}
           />
@@ -251,16 +299,17 @@ const TurnItem = memo(function TurnItem({
   )
 })
 
-export function ConversationView(): React.JSX.Element {
-  const activeSessionId = useSessionStore((s) => s.activeSessionId)
-  const messages = useSessionStore((s) => s.messages)
-  const pendingInteractions = useSessionStore((state) => state.pendingInteractions)
-  const notice = useSessionStore((state) => state.notice)
-  const isStreaming = useSessionStore((s) => s.isStreaming)
-  const outgoing = useSessionStore((s) => s.outgoingPrompt)
+export function ConversationView({ header }: { header?: ReactNode }): React.JSX.Element {
+  const activeSessionId = useChatStore((s) => s.activeSessionId)
+  const side = useChatStore((s) => !!s.afterMessageId)
+  const messages = useChatStore((s) => s.messages)
+  const pendingInteractions = useChatStore((state) => state.pendingInteractions)
+  const notice = useChatStore((state) => state.notice)
+  const isStreaming = useChatStore((s) => s.isStreaming)
+  const outgoing = useChatStore((s) => s.outgoingPrompt)
   const awaitingTurn = outgoing?.failure === null
-  const loadingSession = useSessionStore((s) => s.loadingSession)
-  const error = useSessionStore((s) => s.error)
+  const loadingSession = useChatStore((s) => s.loadingSession)
+  const error = useChatStore((s) => s.error)
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const positionedSessionRef = useRef<string | null>(null)
@@ -315,9 +364,20 @@ export function ConversationView(): React.JSX.Element {
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <ScrollArea
         ref={scrollContainerRef}
-        className="flex-1 px-6 [scrollbar-gutter:stable_both-edges]"
-        contentClassName="mx-auto max-w-[760px] space-y-8 py-6"
+        className={cn(
+          'flex-1 [scrollbar-gutter:stable_both-edges]',
+          side ? 'scroll-pt-16 px-3' : 'px-6'
+        )}
+        contentClassName={cn('mx-auto max-w-[760px]', side ? 'space-y-5 py-4' : 'space-y-8 py-6')}
       >
+        {header}
+        {side && !loadingSession && !timeline.turns.length && !isRunning && !outgoing && !error && (
+          <div className="flex flex-col items-center gap-2 px-3 py-12 text-center">
+            <MessagesSquare className="mb-1 size-6 text-fg-muted" strokeWidth={1.5} />
+            <p className="text-body font-medium text-fg">围绕这条回复提问</p>
+            <p className="text-ui text-fg-muted">侧聊内容不会写入主会话。关闭标签后丢弃。</p>
+          </div>
+        )}
         {loadingSession ? (
           <div className="flex items-center justify-center gap-2 py-16 text-ui text-fg-muted">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -346,13 +406,16 @@ export function ConversationView(): React.JSX.Element {
         <div className="h-4" />
       </ScrollArea>
 
-      <div className="shrink-0 px-[30px] pb-4 pt-1">
+      <div className={cn('shrink-0 pb-4 pt-1', side ? 'px-3.5' : 'px-[30px]')}>
         <div className="mx-auto max-w-[760px]">
           <InteractionBanner
             key={activeSessionId ?? 'none'}
             pendingInteractions={timeline.pendingInteractions}
           >
-            <ComposerCard isRunning={isRunning} />
+            <ComposerCard
+              isRunning={isRunning}
+              placeholder={side && !isRunning ? '在 Side Chat 中提问' : undefined}
+            />
           </InteractionBanner>
         </div>
       </div>

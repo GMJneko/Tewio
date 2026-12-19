@@ -2,7 +2,7 @@ import { createContext, useEffect, useMemo, useState } from 'react'
 import { slashCommandToken } from '@tewio/protocol'
 import type { CommandInfo } from '@renderer/sdk/runtime-types'
 import { useConnectionStore } from '@renderer/stores/connection-store'
-import { useSessionStore } from '@renderer/stores/session-store'
+import { useChatStore } from './chat-store'
 
 interface Catalog {
   commands: CommandInfo[]
@@ -14,10 +14,10 @@ export const CommandCatalog = createContext<Catalog | undefined>(undefined)
 /** 补全、参数编辑和临时气泡共用一次查询。换工作区、切换运行状态或重新输入 / 时刷新。 */
 export function useCommandCatalog(workspace: string | null): Catalog | undefined {
   const client = useConnectionStore((s) => s.client)
-  const running = useSessionStore((s) =>
+  const running = useChatStore((s) =>
     s.isStreaming && !s.outgoingPrompt ? s.activeSessionId : null
   )
-  const enabled = useSessionStore((s) => {
+  const enabled = useChatStore((s) => {
     const text = s.outgoingPrompt?.user.text || s.drafts[s.activeSessionId ?? '']?.text
     return !!text && !!slashCommandToken(text)
   })

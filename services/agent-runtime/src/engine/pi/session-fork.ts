@@ -1,3 +1,5 @@
+import type { SessionKind } from '@tewio/protocol'
+import { forkId } from '../../shared/session-kind.ts'
 import { SessionManager } from '@earendil-works/pi-coding-agent'
 import { InvalidInputError, NotFoundError, StateConflictError } from '../../shared/errors.ts'
 import type { StoredSessionEntries } from '../../storage/session-store.ts'
@@ -10,6 +12,7 @@ import { decodeSessionEntries, encodeSessionEntry } from './message-mapper.ts'
 export function forkSession(
     workspaceDir: string,
     stored: StoredSessionEntries,
+    kind: SessionKind,
     messageId?: string
 ) {
     const { entries, messageIds, commands } = decodeSessionEntries(stored.entries)
@@ -38,9 +41,10 @@ export function forkSession(
     }
 
     manager.createBranchedSession(leaf)
+    const sessionId = forkId(manager.getSessionId(), kind)
     return {
-        sessionId: manager.getSessionId(),
-        header: JSON.stringify(manager.getHeader()),
+        sessionId,
+        header: JSON.stringify({ ...manager.getHeader(), id: sessionId }),
         entries: manager
             .getEntries()
             .map((entry) =>

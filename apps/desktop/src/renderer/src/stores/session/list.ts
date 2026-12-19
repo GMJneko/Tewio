@@ -27,7 +27,7 @@ export function createSessionList({ set, get }: SessionAccess) {
 
   const syncBackgroundPolling = (): void => {
     const client = useConnectionStore.getState().client
-    if (!client || !hasActiveSessions()) {
+    if (get().afterMessageId || !client || !hasActiveSessions()) {
       clearPollTimer()
       return
     }
@@ -40,7 +40,7 @@ export function createSessionList({ set, get }: SessionAccess) {
 
   const fetchSessions = async (reportError: boolean): Promise<void> => {
     const client = useConnectionStore.getState().client
-    if (!client) {
+    if (get().afterMessageId || !client) {
       clearPollTimer()
       return
     }

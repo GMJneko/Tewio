@@ -39,6 +39,7 @@ export interface CreateSessionExecutionOptions extends PiResources {
     gate: InteractionRequester
     store: SessionStore
     history?: StoredSessionEntries
+    takeInitialMessage?: () => string | undefined
     modelRef: { providerId: string; modelId: string } | null
     endpoint: ModelEndpointInput | null
     thinkingLevel: ThinkingLevel | null
@@ -140,16 +141,29 @@ export class PiHost {
             options.endpoint
         )
 
-        // 仅绑定到本轮。Pi 完成工具调用、重试和原生队列后才请求下一条待发消息。
         let session: PiSession | undefined
-        const settle: ExtensionFactory = pi => {
+        const execution: ExtensionFactory = pi => {
+            const { takeInitialMessage } = options
+            if (takeInitialMessage) {
+                // context 是请求副本。插件可能在问题后追加自定义消息，不能假设末条就是用户输入。
+                pi.on('context', ({ messages }) => {
+                    const index = messages.findLastIndex(m => m.role === 'user' || m.role === 'assistant')
+                    const user = messages[index]
+                    if (user?.role !== 'user') return
+                    const content = takeInitialMessage()
+                    if (!content) return
+                    messages.splice(index, 0, { role: 'user', content, timestamp: user.timestamp })
+                    return { messages }
+                })
+            }
+            // Pi 完成工具调用、重试和原生队列后才请求下一条待发消息。
             pi.on('agent_before_settle', async event => {
                 if (event.outcome === 'completed' && !event.continue && !event.context.pendingMessages.length) {
                     await session?.queue.deliverNext()
                 }
             })
         }
-        const { settingsManager, resourceLoader } = await this.loadResources(options.workspaceDir, options, settle)
+        const { settingsManager, resourceLoader } = await this.loadResources(options.workspaceDir, options, execution)
         const { extensions } = resourceLoader.getExtensions()
         // 续聊时 Pi 会恢复历史中的工具移除记录，需要显式加回本轮启用且默认可见的 Plugin 工具。
         const toolModifiers = extensions

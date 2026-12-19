@@ -67,7 +67,8 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     const lock = new SerialLock()
 
     const sqlite = new TewioSqliteDb(options.databaseFile ?? paths.databaseFile)
-    const sessionStore = new SqliteSessionStore(sqlite)
+    const ephemeral = new TewioSqliteDb(':memory:')
+    const sessionStore = new SqliteSessionStore({ normal: sqlite, ephemeral })
 
     const host = new PiHost({
         agentDir: paths.home,
@@ -97,6 +98,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
         async shutdown() {
             await sessions.shutdown()
             await lock.run(() => host.close())
+            ephemeral.close()
             sqlite.close()
         }
     }

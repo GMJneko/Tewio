@@ -8,6 +8,7 @@ export type SidebarTab = { id: string } & (
   | { kind: 'file'; fileKey: string; displayPath: string; jump?: { line: number } }
   | { kind: 'workspace' | 'diff' }
   | { kind: 'browser'; page?: BrowserPage }
+  | { kind: 'side-chat'; messageId: string; excerpt: string }
 )
 
 export function fileName(path: string): string {

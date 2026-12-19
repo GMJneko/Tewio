@@ -51,3 +51,13 @@ export function getVisibleInspectorWidgets(ctx: WorkbenchContext): InspectorWidg
 }
 
 export const sidebarRegistry = new ContributionRegistry<SidebarContribution>()
+
+/** 文件和临时对话需要具体的来源，只有无需附加参数的视图可以从启动页和菜单直接打开。 */
+export function sidebarLaunchers() {
+  return sidebarRegistry
+    .list()
+    .filter(
+      (entry): entry is SidebarContribution & { id: 'workspace' | 'browser' | 'diff' } =>
+        entry.id !== 'file' && entry.id !== 'side-chat'
+    )
+}

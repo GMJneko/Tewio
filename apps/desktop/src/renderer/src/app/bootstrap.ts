@@ -6,6 +6,7 @@ import { useProvidersStore } from '@renderer/stores/providers-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import { useSkillsStore } from '@renderer/stores/skills-store'
 import { chatPageContribution } from '@renderer/features/chat'
+import { SideChat } from '@renderer/features/chat/SideChat'
 import { defaultInspectorWidgets } from '@renderer/features/inspector-widgets'
 import { mcpPageContribution } from '@renderer/features/mcp'
 import { pluginsPageContribution } from '@renderer/features/plugins'
@@ -14,10 +15,10 @@ import { BrowserView } from '@renderer/features/browser/BrowserView'
 import { DiffView } from '@renderer/features/workspace/DiffView'
 import { WorkspaceView } from '@renderer/features/workspace/WorkspaceView'
 import { FileView } from '@renderer/features/file-preview/FileView'
-import { Globe, FolderOpen, FileDiff, FileText } from 'lucide-react'
+import { Globe, FolderOpen, FileDiff, FileText, MessagesSquare } from 'lucide-react'
 import { desktop } from '@renderer/sdk/desktop-bridge'
 import { trackSessionNotifications } from '@renderer/stores/notification-store'
-import { browserState, prepareClose } from '@renderer/stores/sidebar-store'
+import { browserState, prepareClose, resetSideChats } from '@renderer/stores/sidebar-store'
 import { sidebarRegistry, inspectorWidgetRegistry, pageRegistry } from '@renderer/shell/registries'
 
 /** 注册工作台页面、Inspector Widget 和滚动监听器，返回用于 HMR 的清理函数。 */
@@ -65,8 +66,16 @@ export function bootstrapWorkbench(): () => void {
     icon: FileText,
     Component: FileView
   })
+  sidebarRegistry.register({
+    id: 'side-chat',
+    order: 50,
+    label: 'Side Chat',
+    icon: MessagesSquare,
+    Component: SideChat
+  })
   const unsubscribeNotifications = trackSessionNotifications()
   const onConnection = (): void => {
+    if (!useConnectionStore.getState().client) resetSideChats()
     useSessionStore.getState().connectionChanged()
     if (useConnectionStore.getState().client) {
       void useSettingsStore.getState().refreshSettings()

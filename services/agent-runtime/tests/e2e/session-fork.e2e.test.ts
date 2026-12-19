@@ -133,7 +133,133 @@ describe('Session forks', () => {
         }
     })
 
-    it('rejects live forks and invalid boundaries, and rolls back the entire copy on a write error', async () => {
+    it('forks persisted replies during execution and keeps ephemeral conversations out of disk and navigation', async () => {
+        const tewioHome = makeTempDir('tewio-ephemeral-')
+        const fake = await startFakeOpenAiServer([
+            { kind: 'text', chunks: ['history'] },
+            { kind: 'text', chunks: ['in flight'], holdOpen: true },
+            { kind: 'text', chunks: ['first reply'] },
+            { kind: 'text', chunks: ['second reply'] },
+            { kind: 'text', chunks: ['discard me'], holdOpen: true }
+        ])
+        let rt = await startTestRuntime({
+            tewioHome,
+            extensions: [
+                (pi) => {
+                    pi.on('before_agent_start', (event) => {
+                        if (event.messageType === 'user' && event.prompt === 'first') {
+                            return {
+                                message: {
+                                    customType: 'note',
+                                    content: 'plugin context',
+                                    display: false
+                                }
+                            }
+                        }
+                    })
+                }
+            ]
+        })
+        const db = new DatabaseSync(join(tewioHome, 'tewio.db'), { readOnly: true })
+        const headers = rt.authHeaders
+        const url = (id: string) => `${rt.baseUrl}/sessions/${id}`
+        const post = (id: string, route: string, body: object = {}) =>
+            fetch(`${url(id)}/${route}`, { method: 'POST', headers, body: JSON.stringify(body) })
+        const start = (id: string, prompt: string) =>
+            post(id, 'start', {
+                prompt,
+                workspace_dir: tewioHome,
+                endpoint: { model: 'chat', base_url: fake.baseUrl, api_key: 'test' }
+            })
+        const snapshot = async (id: string): Promise<SessionSnapshot> =>
+            (await (await fetch(`${url(id)}/snapshot`, { headers })).json()) as SessionSnapshot
+        const ask = async (id: string, prompt: string) => {
+            expect((await start(id, prompt)).status).toBe(202)
+            const events = await readSseEvents(`${url(id)}/stream`, headers)
+            expect(events.at(-1)?.event.type).toBe('session.execution.succeeded')
+            return events
+        }
+        try {
+            await ask('source', 'question')
+            const original = await snapshot('source')
+            const message_id = original.messages[1].id
+            expect((await start('source', 'still working')).status).toBe(202)
+            await expect.poll(() => fake.requests.length).toBe(2)
+            expect((await post('source', 'fork')).status).toBe(409)
+            expect((await post('source', 'fork', { message_id, kind: 'side_chat' })).status).toBe(
+                422
+            )
+            const regular = await post('source', 'fork', { message_id })
+            expect(regular.status).toBe(201)
+            const saved = SessionSummarySchema.parse(await regular.json())
+            expect(saved.kind).toBe('normal')
+            expect((await snapshot(saved.session_id)).messages).toEqual(original.messages)
+            const instruction = 'private initial context'
+            const result = await post('source', 'fork', {
+                kind: 'ephemeral',
+                message_id,
+                initial_message: instruction
+            })
+            expect(result.status).toBe(201)
+            const { session_id: id, kind } = SessionSummarySchema.parse(await result.json())
+            expect(kind).toBe('ephemeral')
+            expect((await post(id, 'start', { prompt: 'bad', workspace_dir: '/' })).status).toBe(
+                409
+            )
+            const events = await ask(id, 'first')
+            expect(JSON.stringify(events)).not.toContain(instruction)
+            const first = fake.requests[2].body.messages!
+            expect(first.at(-3)).toMatchObject({ role: 'user', content: instruction })
+            expect(first.at(-2)).toMatchObject({
+                role: 'user',
+                content: [{ type: 'text', text: 'first' }]
+            })
+            expect(JSON.stringify(first.at(-1))).toContain('plugin context')
+            expect(JSON.stringify(first)).not.toContain('still working')
+            await ask(id, 'second')
+            const next = JSON.stringify(fake.requests[3].body.messages)
+            expect(next).toContain('first reply')
+            expect(next).not.toContain(instruction)
+            const side = await snapshot(id)
+            expect(side.session.kind).toBe('ephemeral')
+            expect(side.messages).toHaveLength(6)
+            expect(JSON.stringify(side)).not.toContain(instruction)
+            expect((await snapshot('source')).executionId).toBeTruthy()
+            expect((await fetch(url('source'), { method: 'DELETE', headers })).status).toBe(409)
+            expect((await post('source', 'abort')).status).toBe(204)
+            const discard = SessionSummarySchema.parse(
+                await (await post('source', 'fork', { kind: 'ephemeral', message_id })).json()
+            )
+            expect((await start(discard.session_id, 'cancel me')).status).toBe(202)
+            await expect.poll(() => fake.requests.length).toBe(5)
+            expect(
+                (await fetch(url(discard.session_id), { method: 'DELETE', headers })).status
+            ).toBe(204)
+            expect((await fetch(url(discard.session_id), { headers })).status).toBe(404)
+            const list = await (await fetch(`${rt.baseUrl}/sessions`, { headers })).json()
+            expect(list).toHaveLength(2)
+            expect(JSON.stringify(list)).not.toContain(id)
+            for (const table of ['sessions', 'session_entries']) {
+                expect(
+                    db.prepare(`SELECT 1 FROM ${table} WHERE session_id = ?`).get(id)
+                ).toBeUndefined()
+            }
+            const promoted = SessionSummarySchema.parse(await (await post(id, 'fork')).json())
+            expect(promoted.kind).toBe('normal')
+            expect(promoted.title).toBe(saved.title)
+            await rt.close()
+            rt = await startTestRuntime({ tewioHome })
+            expect((await fetch(url(id), { headers })).status).toBe(404)
+            expect((await start(id, 'expired')).status).toBe(404)
+            expect((await snapshot(promoted.session_id)).messages).toEqual(side.messages)
+        } finally {
+            db.close()
+            await rt.close()
+            await fake.close()
+        }
+    })
+
+    it('rejects live leaf forks and invalid boundaries, and rolls back the entire copy on a write error', async () => {
         const tewioHome = makeTempDir('tewio-fork-')
         const rt = await startTestRuntime({ tewioHome })
         const fake = await startFakeOpenAiServer([

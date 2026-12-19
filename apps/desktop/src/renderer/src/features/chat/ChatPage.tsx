@@ -1,23 +1,25 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { refreshGit, refreshGitOnOpen } from '@renderer/stores/git-store'
 import { useWorkspaceStore } from '@renderer/stores/workspace-store'
-import { useSessionStore } from '@renderer/stores/session-store'
+import { useChatStore } from './chat-store'
 import { ConversationView } from './ConversationView'
 import { EmptyWelcomeView } from './EmptyWelcomeView'
 import { CommandCatalog, useCommandCatalog } from './command-catalog'
 
-export function ChatPage(): React.JSX.Element {
-  const activeSessionId = useSessionStore((s) => s.activeSessionId)
+export function ChatPage({ header }: { header?: ReactNode }): React.JSX.Element {
+  const activeSessionId = useChatStore((s) => s.activeSessionId)
   const selected = useWorkspaceStore((s) => s.selectedWorkspaceDir)
-  const workspace = useSessionStore((s) => s.activeWorkspaceDir) ?? selected
+  const workspace = useChatStore((s) => s.activeWorkspaceDir) ?? selected
+  const side = useChatStore((s) => !!s.afterMessageId)
   const catalog = useCommandCatalog(workspace)
-  const streaming = useSessionStore((s) => s.isStreaming)
+  const streaming = useChatStore((s) => s.isStreaming)
   // 欢迎页、概览和 Diff 共用当前工作区，避免多个视图在同一帧重复读取。
   useEffect(() => {
+    if (side) return
     if (streaming) refreshGitOnOpen(workspace)
     else refreshGit(workspace)
-  }, [workspace, streaming])
-  const addAttachments = useSessionStore((s) => s.addAttachments)
+  }, [workspace, streaming, side])
+  const addAttachments = useChatStore((s) => s.addAttachments)
   const [dragging, setDragging] = useState(false)
 
   // 交互卡片可能临时替换输入框。仅当当前页面可编辑时接受文件。
@@ -42,6 +44,7 @@ export function ChatPage(): React.JSX.Element {
   return (
     <div
       className="group/chat relative flex min-h-0 min-w-0 flex-1 flex-col"
+      data-chat-view={side ? 'side' : 'main'}
       data-dragging={dragging || undefined}
       onDragOver={handleDrag}
       onDragLeave={(event) => {
@@ -50,7 +53,7 @@ export function ChatPage(): React.JSX.Element {
       onDrop={handleDrag}
     >
       <CommandCatalog value={catalog}>
-        {activeSessionId ? <ConversationView /> : <EmptyWelcomeView />}
+        {activeSessionId ? <ConversationView header={header} /> : <EmptyWelcomeView />}
       </CommandCatalog>
     </div>
   )

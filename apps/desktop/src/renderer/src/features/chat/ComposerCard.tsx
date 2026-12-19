@@ -3,7 +3,7 @@ import { useConnectionStore } from '@renderer/stores/connection-store'
 import { openTab } from '@renderer/stores/sidebar-store'
 import { useRef } from 'react'
 import { ArrowUp, File as FileIcon, FileCode, FileText, Paperclip, Square, X } from 'lucide-react'
-import { useSessionStore } from '@renderer/stores/session-store'
+import { useChatStore } from './chat-store'
 import { cn } from '@renderer/ui/cn'
 import { ComposerInput } from './ComposerInput'
 import { ImagePreview } from './ImagePreview'
@@ -65,23 +65,23 @@ export function ComposerCard({
 }: ComposerCardProps): React.JSX.Element {
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  const addAttachments = useSessionStore((s) => s.addAttachments)
-  const sessionId = useSessionStore((state) => state.activeSessionId)
-  const draft = useSessionStore((state) => state.drafts[state.activeSessionId ?? ''])
-  const setDraft = useSessionStore((s) => s.setDraft)
+  const addAttachments = useChatStore((s) => s.addAttachments)
+  const sessionId = useChatStore((state) => state.activeSessionId)
+  const draft = useChatStore((state) => state.drafts[state.activeSessionId ?? ''])
+  const setDraft = useChatStore((s) => s.setDraft)
   const images = draft?.images ?? []
   const files = draft?.files ?? []
   const hasContent = Boolean(draft?.text.trim() || images.length || files.length)
 
   const connection = useConnectionStore((s) => s.connection)
 
-  const submitting = useSessionStore((s) =>
+  const submitting = useChatStore((s) =>
     Boolean(s.activeSessionId && s.submittingSessionIds[s.activeSessionId])
   )
-  const submitPrompt = useSessionStore((s) => s.submitPrompt)
-  const queueDraft = useSessionStore((s) => s.queueDraft)
-  const sendSteer = useSessionStore((s) => s.sendSteer)
-  const abortActiveTurn = useSessionStore((s) => s.abortActiveTurn)
+  const submitPrompt = useChatStore((s) => s.submitPrompt)
+  const queueDraft = useChatStore((s) => s.queueDraft)
+  const sendSteer = useChatStore((s) => s.sendSteer)
+  const abortActiveTurn = useChatStore((s) => s.abortActiveTurn)
 
   const runtimeReady = connection?.status === 'ready' || connection?.status === 'attached'
   const canSubmit = runtimeReady && !submitting
@@ -230,7 +230,7 @@ export function ComposerCard({
         <span className="hidden truncate text-ui text-fg-secondary group-data-dragging/chat:block">
           松开鼠标添加文件或图片
         </span>
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex min-w-0 items-center gap-1.5">
           <ModelSelector />
 
           {isRunning ? (
@@ -238,7 +238,7 @@ export function ComposerCard({
               type="button"
               onClick={() => void abortActiveTurn()}
               title="中止当前执行"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-fg transition-all hover:opacity-85 active:scale-95"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg transition-all hover:opacity-85 active:scale-95"
             >
               <Square className="h-3 w-3 fill-current" />
             </button>
@@ -248,7 +248,7 @@ export function ComposerCard({
               onClick={() => void handleSend('normal')}
               disabled={!canSubmit || !hasContent || draft?.reading}
               title="发送 (Enter)"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-fg transition-all hover:opacity-85 active:scale-95 disabled:bg-disabled disabled:text-white disabled:active:scale-100"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg transition-all hover:opacity-85 active:scale-95 disabled:bg-disabled disabled:text-white disabled:active:scale-100"
             >
               <ArrowUp className="h-4 w-4" strokeWidth={2} />
             </button>
@@ -260,7 +260,7 @@ export function ComposerCard({
 
   return (
     <div>
-      <PendingMessages disabled={!canSubmit} />
+      <PendingMessages disabled={!canSubmit} focusInput={() => input.current?.focus()} />
       {composer}
     </div>
   )

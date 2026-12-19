@@ -1,6 +1,6 @@
 import { Copy, CornerDownRight, Ellipsis, ListEnd, Pencil, Trash2 } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
-import { useSessionStore } from '@renderer/stores/session-store'
+import { useChatStore } from './chat-store'
 import { copyText } from '@renderer/ui/clipboard'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
 import { cn } from '@renderer/ui/cn'
@@ -11,14 +11,20 @@ const button =
   'inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-control px-1.5 text-ui text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:cursor-default disabled:opacity-50'
 
 /** 输入框上方的待发区。仅尚未交给 Pi 的消息可以引导、取回或删除。 */
-export function PendingMessages({ disabled }: { disabled: boolean }): React.JSX.Element | null {
-  const queue = useSessionStore((s) => s.queue)
-  const changePending = useSessionStore((s) => s.changePending)
+export function PendingMessages({
+  disabled,
+  focusInput
+}: {
+  disabled: boolean
+  focusInput: () => void
+}): React.JSX.Element | null {
+  const queue = useChatStore((s) => s.queue)
+  const changePending = useChatStore((s) => s.changePending)
   if (!queue.length) return null
 
   async function edit(id: string): Promise<void> {
     if (await changePending(id, 'withdraw')) {
-      document.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus()
+      focusInput()
     }
   }
 

@@ -14,6 +14,8 @@ import type {
 } from '@renderer/sdk/runtime-types'
 export interface SessionStoreState {
   sessions: SessionSummary[]
+  /** 临时分支只展示此回复之后的对话，继承的历史仍由 Runtime 传给模型。 */
+  afterMessageId?: string
 
   activeSessionId: string | null
   activeWorkspaceDir: string | null
@@ -31,6 +33,7 @@ export interface SessionStoreState {
   submittingSessionIds: Record<string, true>
   error: string | null
 
+  disconnect: () => void
   connectionChanged: () => void
   refreshSessions: () => Promise<void>
   renameSession: (sessionId: string, title: string) => Promise<void>
@@ -46,6 +49,22 @@ export interface SessionStoreState {
   replyInteraction: (interactionId: string, body: InteractionReplyRequest) => Promise<void>
   cancelInteraction: (interactionId: string, body?: InteractionCancelRequest) => Promise<void>
   clearError: () => void
+}
+
+/** 每个视图独立创建初始状态，切换主会话时保留既有草稿。 */
+export function emptyView() {
+  return {
+    activeSessionId: null,
+    activeWorkspaceDir: null,
+    isStreaming: false,
+    outgoingPrompt: null,
+    messages: [],
+    queue: [],
+    pendingInteractions: [],
+    notice: null,
+    loadingSession: false,
+    error: null
+  }
 }
 
 export interface SessionAccess {

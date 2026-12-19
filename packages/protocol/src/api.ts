@@ -135,7 +135,11 @@ export const DiscoveredModelSchema = z.object({
 })
 export type DiscoveredModel = z.infer<typeof DiscoveredModelSchema>
 
+export const SessionKindSchema = z.enum(['normal', 'ephemeral'])
+export type SessionKind = z.infer<typeof SessionKindSchema>
+
 export const SessionSummarySchema = z.object({
+    kind: SessionKindSchema,
     session_id: z.string(),
     workspace_dir: z.string(),
     title: z.string(),
@@ -153,10 +157,14 @@ export const RenameSessionRequestSchema = z.object({
 })
 export type RenameSessionRequest = z.infer<typeof RenameSessionRequestSchema>
 
-/** 省略消息 ID 时复制至会话末尾；指定时包含对应的完整助手回复。 */
+/** 指定消息时包含该条完整回复。省略消息 ID 时只能复制空闲会话的末尾。 */
 export const ForkSessionRequestSchema = z.strictObject({
-    message_id: z.string().trim().min(1).optional()
-})
+    kind: SessionKindSchema.optional(),
+    message_id: z.string().trim().min(1).optional(),
+    /** 临时会话首次调用模型时在用户问题之前插入，仅对这次请求可见。 */
+    initial_message: z.string().trim().min(1).optional()
+}).refine(({ kind, initial_message }) => !initial_message || kind === 'ephemeral',
+    'initial_message requires an ephemeral session')
 export type ForkSessionRequest = z.infer<typeof ForkSessionRequestSchema>
 
 /** 统一的模型引用（同时适用于 Pi 内置供应商与本地自定义兼容服务）。 */
