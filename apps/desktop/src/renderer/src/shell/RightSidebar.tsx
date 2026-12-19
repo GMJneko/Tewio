@@ -3,6 +3,7 @@ import { ChevronRight, X } from 'lucide-react'
 import type { SidebarTab } from '@shared/inspector'
 import { emptyGroup, openTab, report, useSidebar } from '@renderer/stores/sidebar-store'
 import { cn } from '@renderer/ui/cn'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { SidebarTabBar } from './SidebarTabBar'
 import { sidebarRegistry } from './registries'
 export function RightSidebar({
@@ -25,21 +26,15 @@ export function RightSidebar({
         activeId={activeId}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
-        {error && (
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-2 break-all bg-subtle px-3 py-2 text-ui text-danger"
+        <InlineNotice message={error} className="m-2">
+          <button
+            className="inline-flex size-6 cursor-pointer items-center justify-center rounded-chip text-fg-secondary hover:bg-hover"
+            title="隐藏错误"
+            onClick={() => report(sessionId)}
           >
-            {error}
-            <button
-              className="inline-flex size-7 items-center justify-center rounded-control hover:bg-hover"
-              title="隐藏错误"
-              onClick={() => report(sessionId)}
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-        )}
+            <X className="size-4" />
+          </button>
+        </InlineNotice>
         {active ? (
           <TabView key={active.id} tab={active} workspaceDir={workspaceDir} />
         ) : (

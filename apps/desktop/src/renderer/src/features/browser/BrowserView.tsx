@@ -6,6 +6,7 @@ import type { SidebarViewProps } from '@renderer/shell/contracts'
 import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { report } from '@renderer/stores/sidebar-store'
+import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
 
 const QUICK_BOOKMARKS = [
   { label: 'localhost:3000', url: 'http://localhost:3000' },
@@ -158,19 +159,9 @@ export function BrowserView({ tab }: SidebarViewProps): React.JSX.Element {
         )}
       </form>
       {page?.error ? (
-        <div
-          role="alert"
-          className="flex items-center justify-between border-b border-hairline px-3 py-2 text-caption text-danger"
-        >
-          {page.error}
-          <button
-            type="button"
-            className="rounded-chip px-2 py-0.5 text-fg-secondary hover:bg-hover"
-            onClick={() => command({ type: 'reload' })}
-          >
-            重试
-          </button>
-        </div>
+        <InlineNotice message={page.error} className="m-2">
+          <NoticeAction onClick={() => command({ type: 'reload' })}>重试</NoticeAction>
+        </InlineNotice>
       ) : page ? (
         <Viewport id={tab.id} session={session} />
       ) : (

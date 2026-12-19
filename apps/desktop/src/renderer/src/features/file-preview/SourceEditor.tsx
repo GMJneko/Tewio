@@ -6,6 +6,7 @@ import { EditorState, Compartment, type Extension } from '@codemirror/state'
 import { LanguageDescription } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { fileName } from '@shared/inspector'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import type { EditorProps, FileTab } from './editor-types'
 
 const cursor = new WeakMap<FileTab, { anchor: number; head: number; top: number; left: number }>()
@@ -126,11 +127,7 @@ export function SourceEditor(props: EditorProps): React.JSX.Element {
   }, [text, editable])
   return (
     <div className="tewio-source flex min-h-0 flex-1 flex-col">
-      {error && (
-        <p role="alert" className="text-ui text-danger">
-          语言加载失败 {error}
-        </p>
-      )}
+      {error && <InlineNotice message={`语言加载失败 ${error}`} className="m-2" />}
       <div className="min-h-0 flex-1" ref={host} />
     </div>
   )

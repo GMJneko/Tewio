@@ -3,6 +3,7 @@ import { Check, Copy, RefreshCw, Terminal } from 'lucide-react'
 import type { SidecarStatus } from '@shared/ipc-contracts'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { cn } from '@renderer/ui/cn'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 
 const STATUS_META: Record<SidecarStatus, { label: string; dotClass: string }> = {
   ready: { label: '运行中', dotClass: 'bg-success' },
@@ -88,11 +89,7 @@ export function RuntimeSection(): React.JSX.Element {
         </button>
       </div>
 
-      {errorMessage && (
-        <div className="rounded-panel border border-danger/25 bg-danger/6 px-3.5 py-2.5 text-ui text-danger select-text">
-          {errorMessage}
-        </div>
-      )}
+      <InlineNotice message={errorMessage} />
 
       {/* Runtime summary card */}
       <section className="overflow-hidden rounded-card border border-card bg-surface">

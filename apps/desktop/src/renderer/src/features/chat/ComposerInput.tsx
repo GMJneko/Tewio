@@ -12,6 +12,7 @@ import type { CommandInfo } from '@renderer/sdk/runtime-types'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { menuItemClass } from '@renderer/ui/menu-styles'
 import { Popover, PopoverAnchor, PopoverContent } from '@renderer/ui/primitives/Popover'
 import { applySlashCommand, extractSlashQuery, filterSlashCommands } from './slash-commands'
@@ -189,9 +190,7 @@ export function ComposerInput({
           }}
         >
           {visible.error ? (
-            <div role="alert" className="px-3 py-2 text-ui text-danger">
-              命令加载失败，{visible.error}
-            </div>
+            <InlineNotice message={`命令加载失败，${visible.error}`} />
           ) : (
             <div
               id={listId}

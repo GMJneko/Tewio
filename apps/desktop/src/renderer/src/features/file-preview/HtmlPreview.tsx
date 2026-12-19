@@ -1,6 +1,7 @@
 /** 预览当前编辑内容，不等待磁盘保存。预览文档使用独立来源和沙箱。 */
 import { useEffect, useState } from 'react'
 import { desktop } from '@renderer/sdk/desktop-bridge'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 
 export function HtmlPreview({ text }: { text: string }): React.JSX.Element {
   const [url, setUrl] = useState('')
@@ -27,12 +28,7 @@ export function HtmlPreview({ text }: { text: string }): React.JSX.Element {
       clearTimeout(timer)
     }
   }, [text])
-  if (error)
-    return (
-      <p role="alert" className="p-3 text-ui text-danger">
-        {error}
-      </p>
-    )
+  if (error) return <InlineNotice message={error} className="m-2" />
   return url ? (
     <iframe
       className="min-h-0 w-full flex-1 border-0 bg-surface"

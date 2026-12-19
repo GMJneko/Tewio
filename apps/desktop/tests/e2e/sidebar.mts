@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
+import { SseFrameParser } from '../../src/renderer/src/sdk/sse-parser.ts'
 
 const run = await mkdtemp(join(tmpdir(), 'tewio-sidebar-'))
 console.log('Artifacts', run)
@@ -37,6 +38,7 @@ for (const k of [
 ])
   delete env[k]
 let loads = 0
+const requestId = 'req_' + 'ab12'.repeat(36)
 const server = createServer((req, res) => {
   if (req.method === 'POST') {
     let body = ''
@@ -44,6 +46,11 @@ const server = createServer((req, res) => {
       body += chunk
     })
     req.on('end', () => {
+      if (body.includes('Invalid request')) {
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: 'Invalid request\n' + requestId } }))
+        return
+      }
       const content = body.includes('会话标题')
         ? 'Example'
         : 'Check `sample.txt:2` and [outside](../outside.txt). Open docs/guide.md\n\n```\nsample.txt\n```'
@@ -86,6 +93,16 @@ async function seed(): Promise<void> {
     for await (const line of createInterface({ input: child.stdout })) {
       const base = line.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
       if (!base) continue
+      const provider = await fetch(base + '/providers/custom/fixture', {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: 'Fixture',
+          base_url: host + '/v1',
+          api_key: 'fixture',
+          models: [{ id: 'test-model' }]
+        })
+      })
+      assert.ok(provider.ok, await provider.text())
       for (const id of ['A', 'B', 'C']) {
         const url = base + '/sessions/test-' + id
         const start = await fetch(url + '/start', {
@@ -93,7 +110,7 @@ async function seed(): Promise<void> {
           body: JSON.stringify({
             workspace_dir: root,
             prompt: 'Read the example',
-            endpoint: { base_url: host + '/v1', model: 'test-model', api_key: 'fixture' }
+            model: { provider_id: 'fixture', model_id: 'test-model' }
           })
         })
         assert.ok(start.ok, await start.text())
@@ -444,11 +461,14 @@ try {
   await session('B')
   await writeFile(file, 'agent change')
   await replaceCode('unsaved draft')
-  await page.getByText('磁盘文件已被修改', { exact: false }).waitFor()
+  const saveError = page.getByRole('alert')
+  await saveError.waitFor()
+  await saveError.screenshot({ path: join(run, 'save-error.png'), animations: 'disabled' })
   assert.equal(await readFile(file, 'utf8'), 'agent change')
   assert.equal(await sourceText(), 'unsaved draft')
   await writeFile(file, 'changed')
-  await page.getByText('重试保存').click()
+  await saveError.getByRole('button', { name: '重试保存' }).click()
+  await saveError.waitFor({ state: 'detached' })
   await disk('unsaved draft')
   await replaceCode('last change')
   await app!.close()
@@ -461,6 +481,37 @@ try {
   await page.getByRole('button', { name: '打开当前工作区' }).waitFor()
   manifest.restored = await page.getByRole('tab').count()
   assert.equal(manifest.restored, 0)
+
+  // A failed /compact has no assistant message. Show the original Pi error exactly once.
+  const input = page.locator('[data-chat-input]')
+  await input.fill('/compact')
+  const stream = page.waitForResponse(/\/sessions\/test-B\/stream\?/)
+  await input.press('Enter')
+  const frames = new SseFrameParser().feed(await (await stream).text())
+  const failure = frames.find((frame) => frame.event === 'session.execution.failed')
+  assert.ok(failure)
+  const compactError = JSON.parse(failure.data).event.data.error.message
+  const notice = page.getByRole('alert')
+  await notice.waitFor()
+  assert.equal(await notice.textContent(), compactError)
+  await notice.screenshot({ path: join(run, 'compact.png'), animations: 'disabled' })
+  manifest.compact = 'original error'
+
+  await input.fill('Invalid request')
+  await input.press('Enter')
+  const diagnostic = notice.filter({ hasText: requestId })
+  await diagnostic.waitFor()
+  assert.ok(await diagnostic.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await diagnostic.screenshot({ path: join(run, 'long-error.png'), animations: 'disabled' })
+  manifest.diagnostic = 'wrapped'
+
+  // A different command failure must still appear alongside the persisted turn error.
+  await input.fill('/compact')
+  await input.press('Enter')
+  await notice.filter({ hasText: compactError }).waitFor()
+  await diagnostic.waitFor()
+  manifest.distinctErrors = await notice.count()
+  assert.equal(manifest.distinctErrors, 2)
   await writeFile(join(run, 'manifest.json'), JSON.stringify(manifest, null, 2))
   console.log(manifest)
 } catch (error) {

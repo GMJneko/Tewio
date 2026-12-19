@@ -14,6 +14,7 @@ import {
   FileClock
 } from 'lucide-react'
 import { FileTypeIcon } from '@renderer/ui/FileTypeIcon'
+import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
 import {
   useDocuments,
   editor,
@@ -229,21 +230,14 @@ function TextFile({ tab }: { tab: FileTab }): React.JSX.Element | null {
           </button>
         </div>
       </div>
-      {(readError || error) && (
-        <div role="alert" className="px-3 py-2 text-ui text-danger">
-          {readError || error?.message}
-          {error && (
-            <>
-              <button className="ml-2 underline" onClick={() => void flushDocument(key)}>
-                重试保存
-              </button>
-              <button className="ml-2 underline" onClick={discard}>
-                放弃修改并刷新
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      <InlineNotice message={readError || error?.message} className="m-2">
+        {error && (
+          <>
+            <NoticeAction onClick={() => void flushDocument(key)}>重试保存</NoticeAction>
+            <NoticeAction onClick={discard}>放弃修改并刷新</NoticeAction>
+          </>
+        )}
+      </InlineNotice>
       <div
         className="relative flex min-h-0 flex-1 flex-col"
         onKeyDownCapture={(event) => {

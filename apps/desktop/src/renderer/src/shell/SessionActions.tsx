@@ -4,6 +4,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import type { SessionSummary } from '@renderer/sdk/runtime-types'
 import { deleteWithTabs } from '@renderer/stores/sidebar-store'
 import { useSessionStore } from '@renderer/stores/session-store'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 import {
   ContextMenu,
@@ -87,11 +88,7 @@ export function SessionActions({
           }}
           className="block w-full rounded-control bg-surface px-2 py-1.5 text-ui font-medium text-fg ring-1 ring-inset ring-accent/40 focus:outline-none"
         />
-        {error && (
-          <p role="alert" className="mt-1 text-caption text-danger">
-            {error}
-          </p>
-        )}
+        <InlineNotice message={error} className="mt-1" />
       </div>
     )
   }
@@ -145,11 +142,7 @@ export function SessionActions({
             <AlertDialog.Description className="mt-2 break-words text-ui text-fg-secondary">
               会话“{title}”及其所有消息将被永久删除，无法恢复。
             </AlertDialog.Description>
-            {error && (
-              <p role="alert" className="mt-2 text-ui text-danger">
-                {error}
-              </p>
-            )}
+            <InlineNotice message={error} className="mt-2" />
             <div className="mt-5 flex justify-end gap-2 text-ui">
               <AlertDialog.Cancel
                 disabled={saving}

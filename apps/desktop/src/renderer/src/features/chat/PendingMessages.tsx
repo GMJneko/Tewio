@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Copy, CornerDownRight, Ellipsis, ListEnd, Pencil, Trash2 } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { useSessionStore } from '@renderer/stores/session-store'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
 import { cn } from '@renderer/ui/cn'
 
@@ -32,11 +33,7 @@ export function PendingMessages({ disabled }: { disabled: boolean }): React.JSX.
 
   return (
     <div className="mx-3 -mb-6 rounded-card border border-hairline bg-surface px-2 pt-1 pb-6">
-      {queue.some((item) => item.id === copyError) && (
-        <div role="alert" className="px-2 text-caption text-danger">
-          复制失败，请重试
-        </div>
-      )}
+      {queue.some((item) => item.id === copyError) && <InlineNotice message="复制失败，请重试" />}
       <ul className="max-h-36 overflow-y-auto overscroll-contain" aria-label="待发消息">
         {queue.map(({ id, text, imageCount, state, delivery }) => {
           const pending = state === 'pending'

@@ -1,14 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Collapsible } from 'radix-ui'
-import {
-  AlertCircle,
-  Check,
-  ChevronRight,
-  Copy,
-  Loader2,
-  MoreHorizontal,
-  Pencil
-} from 'lucide-react'
+import { Check, ChevronRight, Copy, Loader2, MoreHorizontal, Pencil } from 'lucide-react'
 import {
   formatDurationZh,
   projectSessionToTimeline,
@@ -17,6 +9,7 @@ import {
 } from '@renderer/sdk/event-projection'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { MessageText } from './MessageText'
 import { MarkdownRenderer } from '@renderer/ui/markdown/MarkdownRenderer'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
@@ -354,12 +347,7 @@ const TurnItem = memo(function TurnItem({
         {textTail && <TurnItemList items={[textTail]} streaming={isRunning} />}
         {textTail && <ReplyActionBar content={textTail.text} visible={!isRunning} />}
 
-        {turn.error && (
-          <div className="flex items-start gap-2 rounded-panel border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>{turn.error}</div>
-          </div>
-        )}
+        <InlineNotice message={turn.error} />
       </div>
     </div>
   )
@@ -439,11 +427,8 @@ export function ConversationView(): React.JSX.Element {
 
         {showStartup && <TurnItemList items={notice ? [notice] : []} streaming />}
 
-        {error && (
-          <div className="rounded-panel border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-ui text-danger select-text">
-            {error}
-          </div>
-        )}
+        {/* 同一次失败可能同时来自最后一条回复和会话终态，只补充回复中未显示的错误。 */}
+        {error !== timeline.turns.at(-1)?.error && <InlineNotice message={error} />}
 
         <div className="h-4" />
       </ScrollArea>

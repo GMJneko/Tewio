@@ -15,6 +15,7 @@ import { openTab } from '@renderer/stores/sidebar-store'
 import { useGitStore, refreshGit } from '@renderer/stores/git-store'
 import { fileName, type SidebarTab } from '@shared/inspector'
 import { FileTypeIcon } from '@renderer/ui/FileTypeIcon'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { cn } from '@renderer/ui/cn'
 
 function DiffDetailView({
@@ -187,9 +188,7 @@ export function DiffView({ workspaceDir }: SidebarViewProps): React.JSX.Element 
             正在检查工作区变更…
           </div>
         ) : error ? (
-          <p role="alert" className="p-4 text-ui text-danger">
-            {error}
-          </p>
+          <InlineNotice message={error} className="m-2" />
         ) : summary?.isGitRepo ? (
           <DiffDetailView
             workspaceDir={workspaceDir}
@@ -239,12 +238,7 @@ function Directory({
       current = false
     }
   }, [root, path])
-  if (error)
-    return (
-      <p className="p-3 text-ui text-danger" role="alert">
-        {error}
-      </p>
-    )
+  if (error) return <InlineNotice message={error} />
   if (!items) return <Loader2 className="m-3 size-4 animate-spin" />
   if (!items.length)
     return (
@@ -358,11 +352,7 @@ export function WorkspaceView({ tab, workspaceDir }: SidebarViewProps): React.JS
           </button>
         </div>
       </div>
-      {error && (
-        <p role="alert" className="p-3 text-ui text-danger">
-          {error}
-        </p>
-      )}
+      <InlineNotice message={error} className="m-2" />
       <div className="min-h-0 flex-1 overflow-y-auto p-2 font-mono">
         <Directory
           key={epoch}

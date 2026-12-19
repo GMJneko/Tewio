@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { FolderSearch, RefreshCw, Sparkles } from 'lucide-react'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 
 export function SkillsPage(): React.JSX.Element {
@@ -68,9 +69,7 @@ export function SkillsPage(): React.JSX.Element {
           已发现技能{!skillsError && `（${skills.length}）`}
         </div>
         {skillsError ? (
-          <p role="alert" className="mt-3 text-ui text-danger break-all select-text">
-            {skillsError}
-          </p>
+          <InlineNotice message={skillsError} className="mt-3" />
         ) : skills.length === 0 ? (
           <div className="mt-4 rounded-panel border border-dashed border-card bg-subtle/40 py-8 text-center text-ui text-fg-muted">
             当前目录下未发现 `SKILL.md` 技能

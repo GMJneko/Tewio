@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui'
 import { FileCode2, FolderOpen, LoaderCircle, X } from 'lucide-react'
 import type { PluginInstall } from '@renderer/sdk/runtime-types'
 import { cn } from '@renderer/ui/cn'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 
 interface AddPluginDialogProps {
@@ -137,11 +138,7 @@ export function AddPluginDialog({ open, install, close }: AddPluginDialogProps):
                 仅安装可信来源。安装和运行插件可在本机执行代码，访问文件与会话数据。扩展、技能和提示词模板默认启用，Pi
                 终端专属界面不受支持。
               </Dialog.Description>
-              {error && (
-                <p role="alert" className="text-danger break-all select-text">
-                  {error}
-                </p>
-              )}
+              <InlineNotice message={error} />
               <div className="flex justify-end gap-2">
                 <Dialog.Close type="button" className="rounded-control px-3 py-1.5 hover:bg-hover">
                   取消

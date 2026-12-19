@@ -4,6 +4,7 @@ import { ChevronRight, Ellipsis, ExternalLink, Plus, Puzzle, RefreshCw, Trash2 }
 import type { InstalledPlugin, PluginCatalog } from '@renderer/sdk/runtime-types'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
 import { AddPluginDialog } from './AddPluginDialog'
@@ -74,11 +75,7 @@ function PluginRow({ plugin, busy, update, remove }: PluginRowProps): React.JSX.
       <p className="truncate font-mono text-caption text-fg-muted select-text" title={source}>
         {source}
       </p>
-      {error && (
-        <p role="alert" className="text-danger break-all select-text">
-          {error}
-        </p>
-      )}
+      <InlineNotice message={error} />
       {groups.map(
         ({ label, items }) =>
           items.length > 0 && (
@@ -210,11 +207,7 @@ export function PluginsPage(): React.JSX.Element {
       </div>
       <p className="text-fg-secondary">插件在本机所有工作区共享，变更从下一轮对话生效。</p>
       {!client && <p>本地运行时未连接</p>}
-      {error && (
-        <p role="alert" className="text-danger break-all select-text">
-          {error}
-        </p>
-      )}
+      <InlineNotice message={error} />
       {client && catalog && (
         <>
           {readOnly && <p>未配置运行时鉴权令牌，插件仅可查看。</p>}

@@ -7,6 +7,7 @@ import { ChevronRight, FileDiff, GitBranch, Globe, Laptop, Package, RefreshCw } 
 import type { InspectorWidgetProps } from '@renderer/shell/contracts'
 
 import { cn } from '@renderer/ui/cn'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 
 export function EnvironmentWidget({ workspaceDir }: InspectorWidgetProps): React.JSX.Element {
   const { dir, summary: loaded, refreshing, error } = useGitStore()
@@ -20,8 +21,8 @@ export function EnvironmentWidget({ workspaceDir }: InspectorWidgetProps): React
   return (
     <div className="space-y-1.5 text-ui text-fg-secondary">
       {error && (
-        <button className="text-danger" onClick={handleManualRefresh}>
-          {error} · 重试
+        <button className="max-w-full cursor-pointer text-left" onClick={handleManualRefresh}>
+          <InlineNotice message={`${error} · 重试`} />
         </button>
       )}
       <button

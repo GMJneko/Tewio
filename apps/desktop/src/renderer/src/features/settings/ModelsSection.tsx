@@ -25,6 +25,7 @@ import type {
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
+import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
 import { MENU_CLASSES } from '@renderer/ui/menu-styles'
 import { Popover, PopoverAnchor, PopoverContent } from '@renderer/ui/primitives/Popover'
 import {
@@ -638,23 +639,9 @@ export function ModelsSection(): React.JSX.Element {
 
       {/* Feedback Banner */}
       {feedback && (
-        <div
-          className={cn(
-            'tewio-fade-in-soft flex items-center justify-between gap-3 rounded-panel border px-3.5 py-2 text-ui',
-            feedback.kind === 'ok'
-              ? 'border-success/25 bg-success/6 text-success'
-              : 'border-danger/25 bg-danger/6 text-danger'
-          )}
-        >
-          <span className="select-text">{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="cursor-pointer text-caption opacity-70 hover:opacity-100"
-          >
-            关闭
-          </button>
-        </div>
+        <InlineNotice kind={feedback.kind} message={feedback.text} className="tewio-fade-in-soft">
+          <NoticeAction onClick={() => setFeedback(null)}>关闭</NoticeAction>
+        </InlineNotice>
       )}
 
       {/* Unified Add Provider Card */}

@@ -4,6 +4,7 @@ import { ChevronDown, Folder, FolderPlus, GitBranch, Laptop } from 'lucide-react
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
+import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
 import { MenuContent, MenuItem, MenuSeparator } from '@renderer/ui/Menu'
 import { ComposerCard } from './ComposerCard'
 
@@ -70,21 +71,11 @@ export function EmptyWelcomeView(): React.JSX.Element {
           </h1>
         </div>
 
-        {/* Runtime or validation error banner */}
-        {(runtimeError || sessionError) && (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-panel border border-danger-border bg-danger-subtle px-3.5 py-2 text-ui text-danger">
-            <span className="select-text">{sessionError || runtimeError}</span>
-            {runtimeError && (
-              <button
-                type="button"
-                onClick={() => void restartSidecar()}
-                className="shrink-0 rounded-chip border border-danger-border-strong bg-surface px-2.5 py-0.5 text-caption font-medium hover:bg-danger-hover"
-              >
-                重试连接
-              </button>
-            )}
-          </div>
-        )}
+        <InlineNotice message={sessionError || runtimeError} className="mb-3">
+          {runtimeError && (
+            <NoticeAction onClick={() => void restartSidecar()}>重试连接</NoticeAction>
+          )}
+        </InlineNotice>
 
         {/* Flush double-layer tray: white ComposerCard aligned edge-to-edge on top/left/right, soft gray strip below */}
         <div className="rounded-composer bg-subtle/80">

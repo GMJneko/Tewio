@@ -10,6 +10,7 @@ import type {
   ThinkingLevel
 } from '@renderer/sdk/runtime-types'
 import { cn } from '@renderer/ui/cn'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
 import {
   API_PROTOCOL_OPTIONS,
   INPUT_MODALITY_OPTIONS,
@@ -310,9 +311,7 @@ export function ModelDiscoveryPanel({
           <span>正在请求远端 /models 接口...</span>
         </div>
       ) : error ? (
-        <div className="rounded-control border border-danger/25 bg-danger/6 px-3 py-2 text-caption text-danger select-text">
-          {error}
-        </div>
+        <InlineNotice message={error} />
       ) : discovered.length === 0 ? (
         <div className="py-5 text-center text-caption text-fg-muted">
           远端接口未返回可用模型，请手动添加 Model ID
