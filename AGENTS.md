@@ -10,7 +10,7 @@ Tewio (The Enterprise Workspace for Intelligent Organizations) supports local an
 - `services/agent-runtime` (`@tewio/agent-runtime`): a TypeScript HTTP + SSE service built on Hono. It hosts Pi Agent (`@earendil-works/pi-coding-agent`) in-process and stores data with `node:sqlite` (WAL).
 - `packages/protocol` (`@tewio/protocol`): the shared API, event and transcript contracts, written with Zod. It is consumed as TS source (`exports` points at `src/index.ts`) and has no build step.
 
-The design docs are written in Chinese: `docs/architecture.md`, `docs/agent-runtime/agent-runtime-design.md` and `docs/desktop/desktop-frontend-design.md`. Read the runtime design doc before changing session or stream consistency (snapshot, `run_id`, `Last-Event-ID` replay).
+The design docs are written in Chinese: `docs/architecture.md`, `docs/agent-runtime/agent-runtime-design.md` and `docs/desktop/desktop-frontend-design.md`. Read the runtime design doc before changing session or stream consistency (snapshot, `execution_id`, `Last-Event-ID` replay).
 
 The directory trees live in the design docs only: the package level in `architecture.md` §5, and the module level in the runtime design doc §2 and the desktop design doc §5.1. They stop at directories; describe a single file's responsibility in its own doc comment. When a change adds, removes, renames or moves a module directory, or changes a layer's responsibility or dependency direction, update the matching tree (and the dependency rules below) in the same change.
 
@@ -21,7 +21,7 @@ pnpm dev                  # compile and watch local runtime code, then launch th
 pnpm dev:runtime          # runtime only (tsx watch)
 pnpm dev:desktop:attach   # desktop attached to an external runtime at 127.0.0.1:8765 (TEWIO_RUNTIME_URL)
 pnpm typecheck            # protocol + runtime + desktop
-pnpm lint                 # Oxlint (desktop only)
+pnpm lint                 # Oxlint (runtime + desktop)
 pnpm format               # Prettier (desktop only)
 pnpm check                # lint + typecheck
 pnpm test                 # runtime tests, then desktop tests (vitest run)
@@ -34,11 +34,11 @@ pnpm --filter @tewio/desktop start  # build once and preview the desktop app
 To run a single test file or test name:
 
 ```bash
-pnpm --filter @tewio/agent-runtime exec vitest run tests/e2e/runtime.e2e.test.ts -t "<name>"
+pnpm --filter @tewio/agent-runtime exec vitest run tests/e2e/session-lifecycle.e2e.test.ts -t "<name>"
 pnpm --filter @tewio/desktop exec vitest run src/renderer/src/stores/session-store.test.ts
 ```
 
-Runtime tests are mainly E2E (`tests/e2e/`, 15s timeout). Desktop tests are unit tests matching `src/**/*.test.ts`, with `@renderer` and `@shared` aliases.
+Runtime E2E scenarios are grouped by behavior in `tests/e2e/` (15s timeout), with a shared HTTP/SSE fixture and fake model server. Desktop tests are unit tests matching `src/**/*.test.ts`, with `@renderer` and `@shared` aliases.
 
 The two packages use different Prettier styles. `services/agent-runtime` uses 4-space indentation, and `apps/desktop` uses 2-space indentation. Each package has its own `.prettierrc.yaml`/`.editorconfig`.
 
@@ -86,8 +86,12 @@ The right-hand overview and sidebar share a layout mode. Register sidebar views 
 
 #### Dependency rules
 
-- Layers from high to low: `http` > `services` > `engine` > `extensions` / `storage` / `clients` > `shared`. A layer may depend only on lower layers, and may skip layers (e.g. `http` → `shared`); it must never depend on its own level's siblings or on a higher layer. Only the composition roots (`main.ts`, `runtime.ts`) may import across all layers; nothing else imports `http/`.
+The Runtime Oxlint rule in `oxlint-boundaries.mjs` checks imports and re-exports in `src/`. Run `pnpm --filter @tewio/agent-runtime lint` after changing dependencies.
+
+- Layers from high to low: `http` > `services` > `engine` > `extensions` / `storage` / `clients` > `shared`. A layer may depend only on lower layers, and may skip layers (e.g. `http` → `shared`); it must never depend on its own level's siblings or on a higher layer. Only the composition roots (`main.ts`, `runtime.ts`) may import across all layers; nothing else imports `http/`. HTTP may import the process configuration from `config.ts`.
 - `services/` is the use-case layer (`SessionService`, `ProviderService`, `SettingsService`, `SkillService`, `PluginService`). It orchestrates the lower layers and is exposed to HTTP as `RuntimeServices`. Business logic goes here, not in routes, and stays independent of HTTP transport details.
+- `services/session/` owns the session use cases. `SessionService` exposes queries and controls, `SessionExecutions` reserves one execution per session through final persistence, and `SessionTitles` manages title requests independently of execution completion. Each execution creates its own `InteractionGate`.
+- Keep Pi SDK integration under `engine/pi/` and Pi extensions under `extensions/`. The stream hub and interaction gate stay in `engine/` and have no Pi dependency.
 - `engine/` may use `extensions/`, and may use `storage/` only through type-only imports of its contracts (`SessionStore`, `ProviderCatalog`). The concrete stores are injected by `runtime.ts`. `storage/`, `extensions/` and `clients/` do not import each other or anything above them. When a lower layer needs a contract implemented higher up (e.g. tools need `InteractionGate`), define the interface in `shared/` (`shared/interaction.ts`) and inject the implementation.
 - Define domain errors in `shared/errors.ts` without HTTP status codes. Map them to status codes in `http/middleware.ts`.
 - Keep `shared/` independent of all other runtime modules.
@@ -96,14 +100,10 @@ The right-hand overview and sidebar share a layout mode. Register sidebar views 
 
 - Local vs cloud differences:
   - route mounting in `http/app.ts`; `/settings`, `/providers` and `/plugins` are mounted in local mode only. Plugin mutations require authentication.
-  - `runtime.ts` only assembles the user plugin service locally. `engine/pi-packages` uses Pi's package manager, never remote sources during discovery.
-  - cloud requires an explicit `endpoint`.
-  - cloud uses an in-memory `ModelRuntime`/credential store (in `SessionService` + `PiHost`).
-- `engine/` adapts Pi:
-  - `pi-host` creates sessions and publishes the model catalog.
-  - `pi-event-mapper` maps Pi events to normalized dotted `session.*` `AgentEvent`s from `@tewio/protocol`.
-  - `session-stream` buffers events for SSE reconnect replay.
-  - `interaction-gate` is the unified HITL gate. `ask_user_question` is wired to it; permission approval is only stubbed.
+  - `runtime.ts` assembles settings, providers and user plugins only in local mode. Both modes include global skills from the configured Tewio home. Only local mode includes the user's global prompt templates and saved preferences. Skill lists, command discovery and session startup share resource resolution.
+  - Cloud requires an explicit `endpoint` and uses an in-memory model runtime and credential store.
+- `engine/pi/` hosts Pi sessions, normalizes events, and tracks message identity, queue delivery and incremental writes. Package discovery uses local paths only.
+- `engine/` buffers events for SSE replay. Its HITL gate handles `ask_user_question`. Permission approval remains a stub.
 - Data lives in `~/.tewio` (overridable via tewioHome): `tewio.db`, `settings.json`, `models.json`, `auth.json`, `plugins.json`, `npm/` and `skills/`. Paths are resolved once in `storage/paths.ts` and injected.
 - Prefer Pi's own behavior over reimplementing it:
   - Pi schedules steer and follow-up messages.

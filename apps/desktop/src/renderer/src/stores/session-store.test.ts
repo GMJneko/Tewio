@@ -65,7 +65,7 @@ function makeMessage(
 }
 
 function makeEvent(seq: number, event: AgentEvent): RuntimeEvent {
-  return { runId: 'run', seq, event }
+  return { executionId: 'execution-1', seq, event }
 }
 
 function snapshot(
@@ -77,7 +77,7 @@ function snapshot(
     session,
     messages,
     seq,
-    runId: session.status === 'running' ? 'run' : null,
+    executionId: session.status === 'running' ? 'execution-1' : null,
     pendingInteractions: [],
     queue: [],
     returned: []
@@ -258,7 +258,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     })
   })
 
-  it('surfaces a command failure even if the run has ended before the first snapshot', async () => {
+  it('surfaces a command failure even if the execution has ended before the first snapshot', async () => {
     const session = makeSummary('quick', { status: 'failed' })
     useSessionStore.setState({
       activeSessionId: 'quick',
@@ -267,9 +267,12 @@ describe('useSessionStore async races, session switching, and live stream sync',
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.endsWith('/start'))
-        return jsonResponse({ session_id: 'quick', runId: 'run', status: 'running' }, 202)
+        return jsonResponse(
+          { session_id: 'quick', executionId: 'execution-1', status: 'running' },
+          202
+        )
       if (url.endsWith('/snapshot')) return jsonResponse(snapshot(session))
-      if (url.includes('/stream?run_id=run')) {
+      if (url.includes('/stream?execution_id=execution-1')) {
         const channel = createSseChannel()
         channel.push(
           makeEvent(1, {
@@ -315,7 +318,9 @@ describe('useSessionStore async races, session switching, and live stream sync',
       drafts: { startup: { text: '' } },
       messages: previous
     })
-    start.resolve(jsonResponse({ session_id: 'startup', runId: 'run', status: 'running' }, 202))
+    start.resolve(
+      jsonResponse({ session_id: 'startup', executionId: 'execution-1', status: 'running' }, 202)
+    )
     await sending
     channel.push(
       makeEvent(1, {
@@ -765,7 +770,10 @@ describe('useSessionStore async races, session switching, and live stream sync',
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/start'))
-        return jsonResponse({ session_id: 'stable', runId: 'run', status: 'running' }, 202)
+        return jsonResponse(
+          { session_id: 'stable', executionId: 'execution-1', status: 'running' },
+          202
+        )
       if (url.includes('/stream')) {
         channel = createSseChannel(init?.signal)
         return channel.response

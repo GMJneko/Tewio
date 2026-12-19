@@ -131,7 +131,7 @@ Go 部署在服务端，无法主动连接只监听回环地址的本机 Sidecar
 | `Task` 任务 | 目标是什么，当前由谁负责，进展如何？ | 属于一个协作空间，可独立存在；可附外部工作记录链接；计划和依赖均非必填 |
 | `Assignment` 指派 | 当前谁执行，过去交给过谁？ | 一个任务保留多次指派历史，同时最多一条有效指派；团队队列中的未认领任务可以没有执行者 |
 | `Session` 会话 | 在哪里讨论和操作？ | 一项任务可关联零到多个会话；首期一个会话最多绑定一项任务，允许无任务会话 |
-| `Job` 托管作业（后期） | 受托执行是否在运行？ | 一项任务可有多次作业，排队时可以没有会话；一次作业可经历多轮 Runtime `runId`。本机普通对话不创建 Job |
+| `Job` 托管作业（后期） | 受托执行是否在运行？ | 一项任务可有多次作业，排队时可以没有会话；一次作业可以包含多次 Runtime 执行，每次都有独立的 `executionId`。本机普通对话不创建 Job |
 
 以 `T-42` 为例：leader 派给张三，张三在本机开会话用 AI 辅助并在 Tewio 更新状态。需要评审的报告仍在外部效能平台中；转派给李四时，Tewio 记录新的指派历史，李四可继续处理而不必接管张三的本地会话。
 
@@ -182,7 +182,7 @@ Go 部署在服务端，无法主动连接只监听回环地址的本机 Sidecar
 | `get_current_task()` | 获取目标、当前进度、交接摘要和可用输入 | 从本轮绑定确定任务，不让模型填写组织、身份或任务编号 |
 | `read_task_input(ref)` | 读取获准的文档、附件、数据或前置任务引用资料 | 只解析当前任务的资源引用；每次读取校验资源权限 |
 
-复用 `PiHost.createSessionForRun()` 和 `createSessionBuiltinTools()` 按轮注入。平台客户端由 `runtime.ts` 组装，工具依赖 `shared/` 定义的窄接口，不让 `extensions/` 直接依赖 `clients/` 或 `services/`。模型能看到哪些工具是交互设计，**最终授权始终由 Go 控制面逐次校验**。
+复用 `PiHost.createSessionForExecution()` 和 `createSessionBuiltinTools()` 按轮注入。平台客户端由 `runtime.ts` 组装，工具依赖 `shared/` 定义的窄接口，不让 `extensions/` 直接依赖 `clients/` 或 `services/`。模型能看到哪些工具是交互设计，**最终授权始终由 Go 控制面逐次校验**。
 
 将来有其他 Agent 客户端需要接入时，才通过 MCP 暴露相同的业务用例。MCP 不另设权限、任务状态机或审批流程。
 
@@ -273,7 +273,7 @@ Tewio/
 
 | 记录 | 谁负责 | 恢复方式 |
 | :--- | :--- | :--- |
-| 实时会话流 | Runtime `SessionStreamHub` | `snapshot` 后携带 `run_id` 与 `after_seq` 或 `Last-Event-ID` 订阅；`seq` 只在本轮内单调递增，失效后重新取快照 |
+| 实时会话流 | Runtime `SessionStreamHub` | `snapshot` 后携带 `execution_id` 与 `after_seq` 或 `Last-Event-ID` 订阅；`seq` 只在本轮内单调递增，失效后重新取快照 |
 | 组织业务时间线 | Go + PostgreSQL | 独立记录创建、指派、任务状态、外部记录链接与授权决策；客户端按业务记录重新查询，不从模型文本推断 |
 | 执行检查点（后期） | 执行宿主导出，控制面管理获准同步的版本与访问权 | 通过已验证的历史与工作目录变更恢复；不是一次 UI 快照或 SSE 事件集合 |
 

@@ -1,5 +1,6 @@
-import type { ExtensionRunner, ResourceLoader } from '@earendil-works/pi-coding-agent'
-import type { CommandInfo } from '@tewio/protocol'
+import type { AgentSession, ExtensionRunner, ResourceLoader } from '@earendil-works/pi-coding-agent'
+import { matchSlashCommand, type CommandInfo, type UserInput } from '@tewio/protocol'
+import { InvalidInputError } from '../../shared/errors.ts'
 
 const compact: CommandInfo = {
     name: 'compact',
@@ -31,4 +32,27 @@ export function listPiCommands(runner: ExtensionRunner, loader: ResourceLoader):
         add({ name, description, source: 'prompt' })
     }
     return [...commands.values()]
+}
+
+/** 返回本轮可用的 Slash 命令列表。Pi 手动压缩会中止当前轮次，因此运行中隐藏 /compact。 */
+export function activeCommands(agent: AgentSession) {
+    return listPiCommands(agent.extensionRunner, agent.resourceLoader).filter(
+        (command) => command.source !== 'builtin'
+    )
+}
+
+/** 按本轮目录确认命令来源，在接受请求前拒绝不支持图片的命令和模型。 */
+export function prepareInput(agent: AgentSession, { text, images }: UserInput): UserInput {
+    const commandSource = text.startsWith('/')
+        ? matchSlashCommand(text, activeCommands(agent))?.source
+        : undefined
+    if (images?.length) {
+        if (compactRequest(text) || commandSource === 'extension') {
+            throw new InvalidInputError('此命令不支持附带图片')
+        }
+        if (!agent.model?.input.includes('image')) {
+            throw new InvalidInputError('当前模型不支持图片，请选择支持图片的模型')
+        }
+    }
+    return { text, images, commandSource }
 }

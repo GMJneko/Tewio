@@ -8,7 +8,7 @@ import {
 } from '@earendil-works/pi-coding-agent'
 import type { InstalledPlugin, PluginInstall } from '@tewio/protocol'
 import { z } from 'zod'
-import { InvalidInputError } from '../shared/errors.ts'
+import { InvalidInputError } from '../../shared/errors.ts'
 
 const npmSpec =
     /^(?:pi\s+install\s+npm:|npm:)?((?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*)(@\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?)?$/

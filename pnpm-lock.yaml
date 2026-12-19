@@ -196,6 +196,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      oxlint:
+        specifier: ^1.98.0
+        version: 1.98.0
       tsx:
         specifier: ^4.19.3
         version: 4.23.15

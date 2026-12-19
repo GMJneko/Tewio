@@ -352,7 +352,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 ### 7.2 SSE
 
-当前视图启动一轮后，使用 `startSession` 返回的 `runId` 从序号 0 订阅，确保立即结束的命令也能展示失败原因。打开历史会话、重新同步和执行结束时读取快照，有活动轮次时从快照游标继续。
+当前视图启动一轮后，使用 `startSession` 返回的 `executionId` 从序号 0 订阅，确保立即结束的命令也能展示失败原因。打开历史会话、重新同步和执行结束时读取快照，有活动轮次时从快照游标继续。
 
 浏览器原生 `EventSource` 不支持自定义 Header，因此统一使用 `fetch + ReadableStream + SseFrameParser`：
 
@@ -476,7 +476,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 ### 9.6 Lint 与格式化（落到配置）
 
-- `pnpm lint` 在桌面包中运行 Oxlint。`oxlint.config.mts` 用 `no-restricted-imports` 检查别名导入，`desktop/boundaries` 按文件所在层和 feature 校验相对路径，以及桌面桥接的访问位置。组装根 `app/` 可以跨层导入。
+- `pnpm lint` 依次检查 Runtime 和桌面包。单独检查桌面包可运行 `pnpm --filter @tewio/desktop lint`。`oxlint.config.mts` 用 `no-restricted-imports` 检查别名导入，`desktop/boundaries` 按文件所在层和 feature 校验相对路径，以及桌面桥接的访问位置。组装根 `app/` 可以跨层导入。
 - 禁用显式 `any`，要求类型导入，检查 React Hooks 和 Fast Refresh。非测试 TypeScript 文件超过 400 行时告警，空行和注释不计入。
 - `oxlint-style.mjs` 的 `tewio/style-tokens` 检查渲染层非测试文件中的字符串字面量，禁止硬编码十六进制色值、像素字号、默认字号、任意圆角值和默认圆角。
 - Prettier 以仓库现有 `.prettierrc.yaml` 为准，不单独争论格式。

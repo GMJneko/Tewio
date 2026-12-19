@@ -42,12 +42,12 @@ export function createHttpApp({ config, services }: HttpAppOptions): Hono {
     app.route('/commands', commandRoutes(services.sessions))
     app.route('/skills', skillRoutes(services.skills))
     if (config.mode === 'local') {
-        if (!services.plugins) {
-            throw new Error('Local runtime requires the plugin service')
+        if (!services.local) {
+            throw new Error('Local runtime requires local services')
         }
-        app.route('/settings', settingsRoutes(services.settings))
-        app.route('/providers', providerRoutes(services.providers))
-        app.route('/plugins', pluginRoutes(services.plugins, !!config.authToken))
+        app.route('/settings', settingsRoutes(services.local.settings))
+        app.route('/providers', providerRoutes(services.local.providers))
+        app.route('/plugins', pluginRoutes(services.local.plugins, !!config.authToken))
     }
 
     return app

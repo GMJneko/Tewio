@@ -1,82 +1,47 @@
-import { statSync } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
-import { loadSkills } from '@earendil-works/pi-coding-agent'
-import type { RuntimeMode, SkillInfo } from '@tewio/protocol'
-import { BUILTIN_SKILL_NAMES, resolveBuiltinSkillsDir } from '../extensions/skills'
-import type { SettingsService } from './settings-service.ts'
-import type { PluginResources } from '../engine/pi-packages.ts'
+import { join, sep } from 'node:path'
+import type { SkillInfo } from '@tewio/protocol'
+import type { PluginResources } from '../engine/pi/packages.ts'
+import { discoverSkills } from '../engine/pi/skills.ts'
 
-export interface SkillServiceOptions {
-    mode: RuntimeMode
-    /** 全局 Skill 目录（~/.tewio/skills）。 */
+interface SkillServiceOptions {
     globalSkillsDir: string
-    settings: SettingsService
+    configuredSkills: () => string[]
     enabledPlugins: () => Promise<PluginResources>
 }
 
-/**
- * 发现 Skill，按 `workspace (<workspace>/.agents/skills)` > `global (~/.tewio/skills)` >
- * `configured` > `package` > `builtin` 的优先级合并并按名称去重。
- * 会话启动和 `GET /skills` 共用同一套规则，保证默认注入 Agent 的 Skill 与 UI 展示一致。
- */
+/** 为技能列表、命令查询和会话启动从同一份插件快照解析工作区资源。 */
 export class SkillService {
-    private readonly mode: RuntimeMode
-    private readonly globalSkillsDir: string
-    private readonly settings: SettingsService
-    private readonly enabledPlugins: () => Promise<PluginResources>
-    private readonly builtinSkillsDir = resolveBuiltinSkillsDir()
+    constructor(private readonly options: SkillServiceOptions) {}
 
-    constructor(options: SkillServiceOptions) {
-        this.mode = options.mode
-        this.globalSkillsDir = options.globalSkillsDir
-        this.settings = options.settings
-        this.enabledPlugins = options.enabledPlugins
-    }
-
-    public discover(options: {
-        workspaceDir?: string | null
-        configuredSkills?: readonly string[]
-        packageSkills: readonly string[]
-    }) {
-        const sources: { path: string; source: SkillInfo['source'] }[] = []
-        if (options.workspaceDir) {
-            sources.push({
-                path: resolve(options.workspaceDir, '.agents', 'skills'),
-                source: 'workspace'
-            })
-        }
-        sources.push({ path: this.globalSkillsDir, source: 'global' })
-        for (const raw of options.configuredSkills ?? []) {
-            sources.push({ path: resolve(raw), source: 'configured' })
-        }
-        for (const path of options.packageSkills) sources.push({ path, source: 'package' })
-        for (const name of BUILTIN_SKILL_NAMES) {
-            const path = join(this.builtinSkillsDir, name, 'SKILL.md')
-            if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
-                throw new Error(`Built-in skill not found at ${path}`)
-            }
-            sources.push({ path, source: 'builtin' })
-        }
-        const result = loadSkills({
-            cwd: options.workspaceDir ?? process.cwd(),
-            agentDir: dirname(this.globalSkillsDir),
-            skillPaths: sources.map(({ path }) => path),
-            includeDefaults: false
+    private async discover(
+        workspaceDir: string | null,
+        configuredSkills = this.options.configuredSkills()
+    ) {
+        const { extensions, skills: packageSkills, prompts } = await this.options.enabledPlugins()
+        const { result, sources } = discoverSkills({
+            workspaceDir,
+            globalSkillsDir: this.options.globalSkillsDir,
+            configuredSkills,
+            packageSkills
         })
-        return { result, sources }
+        return { result, sources, extensions, prompts }
     }
 
-    /** 列出指定工作区下合并去重后的可用 Skill（同名按优先级覆盖，被覆盖项仍可在 Plugin 目录中查看）。 */
-    public async list(workspaceDir: string | null): Promise<SkillInfo[]> {
-        const configuredSkills = this.mode === 'local' ? this.settings.read().skills : []
-        const { skills: packageSkills } = await this.enabledPlugins()
-        const { result, sources } = this.discover({ workspaceDir, configuredSkills, packageSkills })
+    /** 请求指定的技能路径只替换偏好中的配置，保留其他来源和优先级。 */
+    async resources(workspaceDir: string | null, configuredSkills?: string[]) {
+        const { result, extensions, prompts } = await this.discover(workspaceDir, configuredSkills)
+        return { skills: result, extensionPaths: extensions, promptPaths: prompts }
+    }
+
+    async list(workspaceDir: string | null): Promise<SkillInfo[]> {
+        const { result, sources } = await this.discover(workspaceDir)
         return result.skills
             .map(({ name, description, baseDir, filePath }) => {
-                const { source } = sources.find(
+                const origin = sources.find(
                     ({ path }) => filePath === path || filePath.startsWith(join(path, sep))
-                )!
-                return { name, description, path: baseDir, source }
+                )
+                if (!origin) throw new Error(`Unknown skill source: ${filePath}`)
+                return { name, description, path: baseDir, source: origin.source }
             })
             .sort((left, right) => left.name.localeCompare(right.name))
     }

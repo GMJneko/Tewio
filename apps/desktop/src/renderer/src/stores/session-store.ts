@@ -33,7 +33,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   const { fetchSessions, syncBackgroundPolling } = list
   const { isCurrentView, syncSession, sessionReader } = stream
   // 队列操作与发送共用会话级提交锁。仅对发起操作的页面显示结果，草稿始终归原会话。
-  const submitDuringRun = async (
+  const submitDuringExecution = async (
     submit: (client: RuntimeClient, sessionId: string) => Promise<void>
   ): Promise<boolean> => {
     const { activeSessionId: sessionId, isStreaming, submittingSessionIds } = get()
@@ -62,7 +62,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     const message = draftText(draft)
     if (!message && !draft.images?.length) return
     const body = { message, images: draft.images }
-    await submitDuringRun(async (client, sessionId) => {
+    await submitDuringExecution(async (client, sessionId) => {
       if (delivery === 'steer') await client.steerSession(sessionId, body)
       else await client.queueMessage(sessionId, body)
       if (isConnected(client)) clearSent(sessionId, draft)
@@ -212,7 +212,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           ? prefs.selectedThinkingLevel
           : null
         : prefs.selectedThinkingLevel
-      let runId: string
+      let executionId: string
       try {
         const started = await client.startSession(sessionId, {
           prompt,
@@ -221,7 +221,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           model: resolvedModel?.ref ?? prefs.selectedModel,
           thinking_level: effectiveThinkingLevel
         })
-        runId = started.runId
+        executionId = started.executionId
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         set((s) => {
@@ -248,7 +248,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       if (isCurrentView(epoch, sessionId)) {
         // Slash 命令可能在首次快照前就已结束，从本轮开头重放 SSE 才能收到失败事件。
         set({ isStreaming: true })
-        sessionReader(sessionId, epoch)?.watch(runId, 0)
+        sessionReader(sessionId, epoch)?.watch(executionId, 0)
       }
       void fetchSessions(false)
     },
@@ -256,7 +256,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     queueDraft: () => sendQueued('pending'),
     sendSteer: () => sendQueued('steer'),
     changePending: (id, action) =>
-      submitDuringRun(async (client, sessionId) => {
+      submitDuringExecution(async (client, sessionId) => {
         const item = get().queue.find((message) => message.id === id)
         if (item?.state !== 'pending') throw new Error('消息已投递或已不在待发区')
         if (action === 'steer') return client.steerPending(sessionId, id)

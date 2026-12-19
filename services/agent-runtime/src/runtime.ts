@@ -1,16 +1,15 @@
 import type { ExtensionFactory } from '@earendil-works/pi-coding-agent'
 import type { RuntimeMode } from '@tewio/protocol'
-import { InteractionGate } from './engine/interaction-gate.ts'
-import { PiHost } from './engine/pi-host.ts'
-import { PiPackages } from './engine/pi-packages.ts'
-import type { RuntimeServices } from './services/index.ts'
+import { PiHost } from './engine/pi/host.ts'
+import { PiPackages } from './engine/pi/packages.ts'
+import type { LocalServices, RuntimeServices } from './services/index.ts'
 import { ProviderService } from './services/provider-service.ts'
-import { SessionService } from './services/session-service.ts'
+import { SessionService } from './services/session/session-service.ts'
 import { SettingsService } from './services/settings-service.ts'
 import { SkillService } from './services/skill-service.ts'
 import { PluginService } from './services/plugin-service.ts'
 import { SerialLock } from './shared/async.ts'
-import { resolveTewioHome, tewioPaths } from './storage/paths.ts'
+import { resolveTewioHome, tewioPaths, type TewioPaths } from './storage/paths.ts'
 import { SettingsStore } from './storage/settings-store.ts'
 import { PluginStore } from './storage/plugin-store.ts'
 import { TewioSqliteDb } from './storage/sqlite-db.ts'
@@ -33,6 +32,32 @@ export interface Runtime {
     shutdown(): Promise<void>
 }
 
+/** 只在本地打开偏好、模型配置和用户插件，三类管理接口共同启用。 */
+function createLocalServices(
+    paths: TewioPaths,
+    host: PiHost,
+    lock: SerialLock,
+    hasActiveExecutions: () => boolean
+): LocalServices {
+    const settings = new SettingsService(new SettingsStore(paths.settingsFile), lock, (ref) =>
+        host.providers.some(
+            (provider) =>
+                provider.id === ref.provider_id &&
+                provider.connected &&
+                provider.models.some((model) => model.id === ref.model_id)
+        )
+    )
+    return {
+        settings,
+        providers: new ProviderService({ host, store: new ModelsStore(paths), settings, lock }),
+        plugins: new PluginService(
+            new PluginStore(paths.pluginsFile),
+            new PiPackages(paths.home),
+            hasActiveExecutions
+        )
+    }
+}
+
 /**
  * 组装根：解析路径、创建 SQLite / JSON 存储、Pi 宿主与服务并完成依赖接线。
  */
@@ -43,60 +68,30 @@ export function createRuntime(options: RuntimeOptions): Runtime {
 
     const sqlite = new TewioSqliteDb(options.databaseFile ?? paths.databaseFile)
     const sessionStore = new SqliteSessionStore(sqlite)
-    const providerConfigStore = new ModelsStore(paths)
 
     const host = new PiHost({
         agentDir: paths.home,
         promptsDir: mode === 'local' ? paths.promptsDir : null,
         extensions: options.extensions
     })
-    const settings = new SettingsService(mode, new SettingsStore(paths.settingsFile), lock, (ref) =>
-        host.providers.some(
-            (provider) =>
-                provider.id === ref.provider_id &&
-                provider.connected &&
-                provider.models.some((model) => model.id === ref.model_id)
-        )
-    )
-    // 云端不创建 PluginService，避免查询 Skill 和 Slash 命令或启动会话时加载宿主机的用户 Plugin。
-    const plugins: PluginService | null =
+    const local =
         mode === 'local'
-            ? new PluginService(
-                  new PluginStore(paths.pluginsFile),
-                  new PiPackages(paths.home),
-                  () => sessions.hasActiveRuns
-              )
+            ? createLocalServices(paths, host, lock, () => sessions.hasActiveExecutions)
             : null
-    const enabledPlugins = async () =>
-        plugins ? plugins.enabledResources() : { extensions: [], skills: [], prompts: [] }
+    const readSettings = () => local?.settings.get() ?? { default_model: null, skills: [] }
+    // 两种模式都使用当前 TEWIO_HOME 的全局 Skill。只有本地读取偏好和用户插件。
     const skills = new SkillService({
-        mode,
         globalSkillsDir: paths.skillsDir,
-        settings,
-        enabledPlugins
+        configuredSkills: () => readSettings().skills,
+        enabledPlugins: async () =>
+            local ? local.plugins.enabledResources() : { extensions: [], skills: [], prompts: [] }
     })
-    const interactionGate = new InteractionGate()
-
-    const providers = new ProviderService({
-        host,
-        store: providerConfigStore,
-        settings,
-        lock
-    })
-    const sessions = new SessionService({
-        mode,
-        host,
-        sessionStore,
-        interactionGate,
-        settings,
-        enabledPlugins,
-        skills
-    })
+    const sessions = new SessionService({ mode, host, sessionStore, readSettings, skills })
 
     return {
-        services: { mode, sessions, providers, settings, skills, plugins },
+        services: { sessions, skills, local },
         async start() {
-            if (mode === 'local') await providers.reload()
+            if (local) await local.providers.reload()
             else (await host.prepare({ config: { providers: {} }, auth: {} }, null)).publish()
         },
         async shutdown() {

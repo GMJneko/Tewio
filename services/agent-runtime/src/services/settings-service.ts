@@ -1,14 +1,11 @@
 import {
     LocalSettingsUpdateSchema,
     type LocalSettingsResponse,
-    type ModelRef,
-    type RuntimeMode
+    type ModelRef
 } from '@tewio/protocol'
 import type { SerialLock } from '../shared/async.ts'
 import { InvalidInputError } from '../shared/errors.ts'
-import { type SettingsStore, type StoredSettings } from '../storage/settings-store.ts'
-
-const EMPTY_SETTINGS: StoredSettings = { default_model: null, skills: [] }
+import type { SettingsStore } from '../storage/settings-store.ts'
 
 function dedupeStrings(items: readonly string[]): string[] {
     return Array.from(new Set(items.map((s) => s.trim()).filter(Boolean)))
@@ -20,23 +17,18 @@ function hasField(raw: unknown, key: string): boolean {
 
 /**
  * Tewio 本地偏好（~/.tewio/settings.json）：默认模型与 Skill 路径。
- * 仅本地模式持久化；云端模式下始终视为空配置。
+ * 仅在本地模式下组装，与供应商管理共用串行锁。
  */
 export class SettingsService {
     constructor(
-        private readonly mode: RuntimeMode,
         private readonly store: SettingsStore,
         /** 与供应商配置变更共用的串行锁，避免并发写入互相覆盖。 */
         private readonly lock: SerialLock,
         private readonly isAvailable: (ref: ModelRef) => boolean
     ) {}
 
-    public read(): StoredSettings {
-        return this.mode === 'local' ? this.store.load() : EMPTY_SETTINGS
-    }
-
     public get(): LocalSettingsResponse {
-        const { default_model, skills } = this.read()
+        const { default_model, skills } = this.store.load()
         return { default_model, skills: [...skills] }
     }
 
@@ -69,7 +61,6 @@ export class SettingsService {
      * 调用方须已持有共享串行锁。
      */
     public clearUnavailableDefault(): void {
-        if (this.mode !== 'local') return
         const existing = this.store.load()
         if (existing.default_model && !this.isAvailable(existing.default_model)) {
             this.store.save({ ...existing, default_model: null })

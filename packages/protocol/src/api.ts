@@ -224,7 +224,7 @@ export type StartSessionRequest = z.input<typeof StartSessionRequestSchema>
 export type ParsedStartSessionRequest = z.infer<typeof StartSessionRequestSchema>
 
 export const StartSessionResponseSchema = z.object({
-    runId: z.string(),
+    executionId: z.string(),
     session_id: z.string(),
     status: SessionStatusSchema
 })

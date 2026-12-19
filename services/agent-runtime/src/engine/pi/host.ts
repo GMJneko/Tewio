@@ -1,10 +1,10 @@
 import { join } from 'node:path'
-import { listPiCommands } from './pi-commands.ts'
-import { PiSession } from './pi-session.ts'
-import { decodeSessionEntries } from './pi-message-mapper.ts'
-import type { InteractionGate } from './interaction-gate.ts'
-import type { SessionStore, StoredSessionEntries } from '../storage/session-store.ts'
-import { createBuiltinExtensions, createSessionBuiltinTools } from '../extensions/index.ts'
+import { listPiCommands } from './commands.ts'
+import { PiSession } from './session.ts'
+import { decodeSessionEntries } from './message-mapper.ts'
+import type { InteractionRequester } from '../../shared/interaction.ts'
+import type { SessionStore, StoredSessionEntries } from '../../storage/session-store.ts'
+import { createBuiltinExtensions, createSessionBuiltinTools } from '../../extensions/index.ts'
 import {
     createAgentSessionFromServices,
     createAgentSessionRuntime,
@@ -17,9 +17,9 @@ import {
     type LoadSkillsResult
 } from '@earendil-works/pi-coding-agent'
 import type { ModelEndpointInput, ThinkingLevel } from '@tewio/protocol'
-import type { ProviderCatalog } from '../storage/models-store.ts'
-import { PiModels } from './pi-models.ts'
-import { InvalidInputError } from '../shared/errors.ts'
+import type { ProviderCatalog } from '../../storage/models-store.ts'
+import { PiModels } from './models.ts'
+import { InvalidInputError } from '../../shared/errors.ts'
 
 export interface PiHostOptions {
     agentDir: string
@@ -33,10 +33,10 @@ interface PiResources {
     promptPaths: string[]
 }
 
-export interface CreateSessionRunOptions extends PiResources {
+export interface CreateSessionExecutionOptions extends PiResources {
     sessionId: string
     workspaceDir: string
-    gate: InteractionGate
+    gate: InteractionRequester
     store: SessionStore
     history?: StoredSessionEntries
     modelRef: { providerId: string; modelId: string } | null
@@ -95,7 +95,7 @@ export class PiHost {
     private async loadResources(
         workspaceDir: string | null,
         options: PiResources,
-        ...runExtensions: ExtensionFactory[]
+        ...executionExtensions: ExtensionFactory[]
     ) {
         const settingsManager = SettingsManager.inMemory({
             compaction: { enabled: true },
@@ -121,7 +121,7 @@ export class PiHost {
             extensionFactories: [
                 ...createBuiltinExtensions(),
                 ...(this.options.extensions ?? []),
-                ...runExtensions
+                ...executionExtensions
             ],
             skillsOverride: () => options.skills
         })
@@ -134,7 +134,7 @@ export class PiHost {
         return { settingsManager, resourceLoader }
     }
 
-    public async createSessionForRun(options: CreateSessionRunOptions): Promise<PiSession> {
+    public async createSessionForExecution(options: CreateSessionExecutionOptions): Promise<PiSession> {
         const { modelRuntime, model } = await this.models.resolveSessionModel(
             options.modelRef,
             options.endpoint
@@ -145,7 +145,7 @@ export class PiHost {
         const settle: ExtensionFactory = pi => {
             pi.on('agent_before_settle', async event => {
                 if (event.outcome === 'completed' && !event.continue && !event.context.pendingMessages.length) {
-                    await session?.deliverNext()
+                    await session?.queue.deliverNext()
                 }
             })
         }

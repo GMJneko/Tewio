@@ -7,7 +7,7 @@ const MAX_IDLE_STREAMS = 16
 
 export interface SessionStream {
     sessionId: string
-    runId: string
+    executionId: string
     seq: number
     active: boolean
     events: RuntimeEvent[]
@@ -23,19 +23,17 @@ export class SessionStreamHub {
     private readonly streams = new Map<string, SessionStream>()
 
     public create(sessionId: string): SessionStream {
-        return {
+        const stream: SessionStream = {
             sessionId,
-            runId: randomUUID(),
+            executionId: randomUUID(),
             seq: 0,
             active: true,
             events: [],
             waiters: new Set(),
             subscribers: 0
         }
-    }
-
-    public activate(stream: SessionStream): void {
-        this.streams.set(stream.sessionId, stream)
+        this.streams.set(sessionId, stream)
+        return stream
     }
 
     public get(sessionId: string): SessionStream | undefined {
@@ -45,7 +43,7 @@ export class SessionStreamHub {
     public emit(stream: SessionStream, event: AgentEvent): RuntimeEvent {
         stream.seq += 1
         const wrapped: RuntimeEvent = {
-            runId: stream.runId,
+            executionId: stream.executionId,
             seq: stream.seq,
             event
         }
@@ -71,23 +69,26 @@ export class SessionStreamHub {
         this.wakeWaiters(stream)
     }
 
-    public validate(
+    /** 在 HTTP 发送 SSE 响应头前同步校验游标，失效时通知客户端重取快照。 */
+    public subscribe(
         stream: SessionStream | undefined,
-        runId: string | undefined,
-        cursor: number
-    ): asserts stream is SessionStream {
+        executionId: string | undefined,
+        cursor: number,
+        signal?: AbortSignal
+    ): AsyncGenerator<RuntimeEvent> {
         if (
             !stream ||
-            (cursor > 0 && !runId) ||
-            (runId && stream.runId !== runId) ||
+            (cursor > 0 && !executionId) ||
+            (executionId && stream.executionId !== executionId) ||
             cursor > stream.seq ||
             cursor < stream.seq - stream.events.length
         ) {
             throw new StateConflictError('Reload session snapshot', 'resync_required')
         }
+        return this.iterate(stream, cursor, signal)
     }
 
-    public async *iterate(
+    private async *iterate(
         stream: SessionStream,
         afterSeq: number,
         signal?: AbortSignal

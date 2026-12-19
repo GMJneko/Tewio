@@ -2,38 +2,17 @@
 
 本目录存放注入进程内 **Pi Agent（`@earendil-works/pi-coding-agent`）** 的全部 Tewio 扩展。整体分层见 [`../../README.md`](../../README.md)。
 
-## 1. 目录结构
+## 1. 扩展入口
 
-```text
-services/agent-runtime/src/extensions/
-├── index.ts                    # createSessionBuiltinTools() 与 createBuiltinExtensions() 汇总入口
-├── plugins/
-│   ├── index.ts                # 内置 Pi ExtensionFactory 注册表（BUILTIN_EXTENSIONS）
-│   └── custom-plugin.ts        # 示例：Pi ExtensionFactory 钩子扩展（默认不启用）
-├── tools/
-│   ├── index.ts                # 会话工具工厂与静态工具注册表（BUILTIN_TOOLS）
-│   ├── ask-user-question.ts    # 内置 HITL 工具 ask_user_question（接入 InteractionGate）
-│   └── custom-tool.ts          # 示例：@earendil-works/pi-schema 强类型工具（默认不启用）
-├── mcp/
-│   ├── index.ts                # 内置 MCP 配置注册表（BUILTIN_MCPS）
-│   └── custom-mcp.ts           # 示例：MCP Server 声明式配置（默认不启用）
-└── skills/
-    ├── index.ts                # 随包内置 Skill 注册表（BUILTIN_SKILL_NAMES）与路径解析
-    └── custom-skill/
-        └── SKILL.md            # 示例：标准内置技能（默认不启用）
-```
-
-> 所有 `custom-*` 文件均为写法参考，默认**不会**在生产运行时启用，也不会被打包进 `dist/skills/`。
-
----
+目录与依赖规则见 [Runtime 详细设计 §2](../../../../docs/agent-runtime/agent-runtime-design.md#2-模块结构与分层)。内置扩展分为工具、MCP、Skill 和 Pi Plugin。所有 `custom-*` 示例默认关闭，示例 Skill 不参与打包。
 
 ## 2. 底层工作原理
 
-每次运行启动时，`SessionService` 调用 `PiHost.createSessionForRun()` 获取 `PiSession`。`PiHost` 在创建原生 `AgentSession` 时注入以下资源：
+每次运行启动时，`SessionExecutions` 调用 `PiHost.createSessionForExecution()` 获取 `PiSession`。`PiHost` 在创建原生 `AgentSession` 时注入以下资源：
 
 1. **自定义工具（`customTools`）**：由 `createSessionBuiltinTools(interactionGate, sessionId)` 返回，默认包含内置 HITL 工具 `ask_user_question` 及 `BUILTIN_TOOLS`。
 2. **生命周期扩展（`extensionFactories`）**：由 `createBuiltinExtensions()` 返回，直接传入 Pi `DefaultResourceLoader({ extensionFactories })`，可挂载 `tool_call`、`tool_result`、`context` 等 Pi 生命周期钩子。
-3. **技能（`skills`）**：`SkillService.discover()` 按 `workspace (.agents/skills)` > `global (~/.tewio/skills)` > `configured` > `package` > `builtin (BUILTIN_SKILL_NAMES)` 优先级扫描去重，通过 `DefaultResourceLoader({ skillsOverride })` 注入会话。
+3. **技能（`skills`）**：`SkillService` 汇总启用的插件资源，Pi 适配层按 `workspace (.agents/skills)` > `global (~/.tewio/skills)` > `configured` > `package` > `builtin (BUILTIN_SKILL_NAMES)` 优先级扫描去重，通过 `DefaultResourceLoader({ skillsOverride })` 注入会话。
 4. **提示词模板**：通过 `additionalPromptTemplatePaths` 依次加载工作区 `.pi/prompts/`、本地 `~/.tewio/prompts/` 和启用的插件模板。同名模板优先使用前面的来源。
 
 ### 添加斜杠命令
@@ -90,7 +69,7 @@ Pi `DefaultPackageManager` 将 npm 包安装到 Tewio 数据目录下的 `npm/`�
        }
    }
    ```
-2. 在 `tools/index.ts` 注册工具。无会话依赖的工具直接加入 `BUILTIN_TOOLS`；需要 `InteractionGate` 或 `sessionId` 的工具参考 `tools/ask-user-question.ts`，在 `createSessionBuiltinTools()` 中按会话创建。
+2. 在 `tools/index.ts` 注册工具。无会话依赖的工具直接加入 `BUILTIN_TOOLS`；需要 `InteractionRequester` 或 `sessionId` 的工具参考 `tools/ask-user-question.ts`，在 `createSessionBuiltinTools()` 中按会话创建。
 
 ### 3.2 新增内置 Skill（`skills/`）
 

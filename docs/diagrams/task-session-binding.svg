@@ -45,7 +45,7 @@
   <path class="platform reply" d="M883 477H502"/>
   <rect x="334" y="494" width="332" height="38" rx="7" fill="#e6f6f1"/>
   <text x="500" y="519" style="fill:#07695f">注入本轮任务摘要与获准工具</text>
-  <text x="309" y="558">启动成功：202 + runId</text>
+  <text x="309" y="558">202 返回 executionId</text>
   <path class="runtime reply" d="M500 571H119"/>
   <rect x="22" y="597" width="956" height="42" rx="7" fill="#f0f4f8"/>
   <text class="step" x="40" y="624">03　桌面确认关联并展示执行，Agent 按需读取材料</text>

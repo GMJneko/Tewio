@@ -5,7 +5,7 @@
     "dev": "pnpm --filter @tewio/desktop dev",
     "dev:runtime": "pnpm --filter @tewio/agent-runtime dev",
     "dev:desktop:attach": "TEWIO_RUNTIME_URL=http://127.0.0.1:8765 pnpm --filter @tewio/desktop dev",
-    "lint": "pnpm --filter @tewio/desktop lint",
+    "lint": "pnpm --filter @tewio/agent-runtime lint && pnpm --filter @tewio/desktop lint",
     "format": "pnpm --filter @tewio/desktop format",
     "typecheck": "pnpm --filter @tewio/protocol typecheck && pnpm --filter @tewio/agent-runtime typecheck && pnpm --filter @tewio/desktop typecheck",
     "test:desktop": "pnpm --filter @tewio/desktop test",

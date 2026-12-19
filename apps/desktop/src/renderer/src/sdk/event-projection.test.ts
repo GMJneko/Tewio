@@ -4,7 +4,7 @@ import { classifyTool, createTimelineProjector } from './event-projection'
 import type { AgentEvent, RuntimeEvent, SessionMessage } from './runtime-types'
 
 function makeEvent(seq: number, event: AgentEvent): RuntimeEvent {
-  return { runId: 'run', seq, event }
+  return { executionId: 'execution-1', seq, event }
 }
 
 const BASE_MS = Date.parse('2026-12-01T07:00:00.000Z')

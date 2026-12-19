@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
  * 运行时随包内置技能目录注册表：
  * 新增 `skills/<name>/SKILL.md` 后将目录名加入此数组即可。
  *
- * `SkillService`（运行时加载与 `GET /skills`）与 `build` 脚本均以本数组为准：
+ * 运行时技能发现与构建脚本共用本数组。
  * - 运行时加载与 `GET /skills` 自动同步，且优先级低于 workspace / `~/.tewio/skills/`；
  * - 打包时复制此数组中声明的 Skill 目录到 `dist/skills/`（未启用的示例不会自动打包）。
  */

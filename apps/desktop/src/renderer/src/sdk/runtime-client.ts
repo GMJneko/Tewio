@@ -44,7 +44,7 @@ export interface RuntimeClientConfig {
 }
 
 export interface StreamSessionOptions {
-  runId: string
+  executionId: string
   afterSeq: number
   signal?: AbortSignal
   onEvent: (event: RuntimeEvent) => void
@@ -291,7 +291,7 @@ export class RuntimeClient {
         headers['Last-Event-ID'] = String(lastSeq)
       }
 
-      const url = `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}/stream?run_id=${encodeURIComponent(options.runId)}`
+      const url = `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}/stream?execution_id=${encodeURIComponent(options.executionId)}`
       let sawTerminal = false
 
       try {
@@ -309,7 +309,7 @@ export class RuntimeClient {
         }
 
         const accept = (ev: RuntimeEvent): void => {
-          if (ev.runId !== options.runId || ev.seq > lastSeq + 1) {
+          if (ev.executionId !== options.executionId || ev.seq > lastSeq + 1) {
             throw new RuntimeApiError(409, 'resync_required', 'Stream cursor expired')
           }
           if (ev.seq <= lastSeq) return

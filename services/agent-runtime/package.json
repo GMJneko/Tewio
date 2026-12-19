@@ -10,6 +10,7 @@
     "start": "tsx src/main.ts",
     "build": "tsx scripts/build.ts && pnpm run deploy:prod out",
     "deploy:prod": "pnpm --filter @tewio/agent-runtime --config.inject-workspace-packages=true --config.node-linker=hoisted deploy --prod",
+    "lint": "oxlint src",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -26,6 +27,7 @@
     "@tewio/protocol": "workspace:*",
     "@types/node": "^24.19.2",
     "esbuild": "^0.28.2",
+    "oxlint": "^1.98.0",
     "tsx": "^4.19.3",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

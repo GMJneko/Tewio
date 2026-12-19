@@ -10,7 +10,7 @@ interface SessionReader {
   client: RuntimeClient
   current: () => boolean
   fail: (error: unknown) => void
-  watch: (runId: string, seq: number) => void
+  watch: (executionId: string, seq: number) => void
 }
 
 function upsertSessionSummary(
@@ -107,10 +107,10 @@ export function createSessionStream(
       })
       void fetchSessions(false)
     }
-    const watch = (runId: string, seq: number): void => {
+    const watch = (executionId: string, seq: number): void => {
       if (!current()) return
       void client.streamSessionEvents(sessionId, {
-        runId,
+        executionId,
         afterSeq: seq,
         signal: controller.signal,
         onEvent: (event) => {
@@ -143,7 +143,7 @@ export function createSessionStream(
       const beforeRename = list.renameSeq
       const snapshot = await client.snapshot(sessionId)
       if (!current()) return
-      const { session, runId, seq, messages, queue, pendingInteractions, returned } = snapshot
+      const { session, executionId, seq, messages, queue, pendingInteractions, returned } = snapshot
       restore(sessionId, returned)
       set((state) => ({
         messages: reconcileMessages(state.messages, messages),
@@ -151,10 +151,10 @@ export function createSessionStream(
         pendingInteractions,
         notice: null,
         loadingSession: false,
-        isStreaming: !!runId,
+        isStreaming: !!executionId,
         // 游标重同步时，若仍在准备输入且快照尚无本轮消息，继续显示临时气泡。
         outgoingPrompt:
-          runId &&
+          executionId &&
           state.outgoingPrompt &&
           !messages.slice(state.messages.length).some((m) => m.type === 'user')
             ? state.outgoingPrompt
@@ -167,7 +167,7 @@ export function createSessionStream(
             : upsertSessionSummary(state.sessions, session)
       }))
       syncBackgroundPolling()
-      if (runId) watch(runId, seq)
+      if (executionId) watch(executionId, seq)
     } catch (error) {
       fail(error)
     }

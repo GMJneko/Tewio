@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { extractResultText, toTokenUsage } from './pi-message-mapper.ts'
+import { extractResultText, toTokenUsage } from './message-mapper.ts'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent'
 import type { AgentEvent } from '@tewio/protocol'

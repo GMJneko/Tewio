@@ -11,7 +11,7 @@ import type {
     SessionMessageToolPart,
     TokenUsage
 } from '@tewio/protocol'
-import type { StoredSessionEntry } from '../storage/session-store.ts'
+import type { StoredSessionEntry } from '../../storage/session-store.ts'
 
 export type CommandInvocation = Required<Pick<UserInput, 'text' | 'commandSource'>>
 

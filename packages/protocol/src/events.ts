@@ -97,7 +97,7 @@ export type PendingQueue = Array<Omit<QueuedMessage, 'images'> & {
 export interface SessionSnapshot {
     session: SessionSummary
     messages: SessionMessage[]
-    runId: string | null
+    executionId: string | null
     seq: number
     pendingInteractions: InteractionRequest[]
     queue: PendingQueue
@@ -299,10 +299,10 @@ export type AgentEvent =
 
 /**
  * Thin SSE replay envelope around normalized `AgentEvent`.
- * `seq` is monotonically increasing per run so clients can resume via `Last-Event-ID`.
+ * `seq` is monotonically increasing per execution so clients can resume via `Last-Event-ID`.
  */
 export interface RuntimeEvent {
-    runId: string
+    executionId: string
     seq: number
     event: AgentEvent
 }

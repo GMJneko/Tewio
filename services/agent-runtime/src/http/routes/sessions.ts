@@ -7,7 +7,7 @@ import {
     RenameSessionRequestSchema,
     StartSessionRequestSchema
 } from '@tewio/protocol'
-import type { SessionService } from '../../services/session-service.ts'
+import type { SessionService } from '../../services/session/session-service.ts'
 import {
     parseIntInRange,
     parseOptionalSeq,
@@ -59,7 +59,7 @@ export function sessionRoutes(sessions: SessionService, options: { sseKeepaliveM
             c.req.param('sessionId'),
             afterSeq,
             controller.signal,
-            c.req.query('run_id')
+            c.req.query('execution_id')
         )
 
         return streamSSE(c, async (sse) => {

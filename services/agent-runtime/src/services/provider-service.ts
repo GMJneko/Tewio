@@ -7,7 +7,7 @@ import {
     type ProviderModelInfo
 } from '@tewio/protocol'
 import { discoverRemoteModels } from '../clients/model-discovery.ts'
-import type { PiHost } from '../engine/pi-host.ts'
+import type { PiHost } from '../engine/pi/host.ts'
 import type { SerialLock } from '../shared/async.ts'
 import { InvalidInputError, NotFoundError } from '../shared/errors.ts'
 import {

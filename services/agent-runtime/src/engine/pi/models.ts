@@ -13,9 +13,9 @@ import {
     type ProviderModelInfo,
     type ThinkingLevel
 } from '@tewio/protocol'
-import { InvalidInputError } from '../shared/errors.ts'
-import { normalizeInputModalities } from '../shared/provider-protocol.ts'
-import type { ProviderCatalog } from '../storage/models-store.ts'
+import { InvalidInputError } from '../../shared/errors.ts'
+import { normalizeInputModalities } from '../../shared/provider-protocol.ts'
+import type { ProviderCatalog } from '../../storage/models-store.ts'
 
 function levels(model: Model<Api>): ThinkingLevel[] {
     return model.reasoning ? getSupportedThinkingLevels(model) : []

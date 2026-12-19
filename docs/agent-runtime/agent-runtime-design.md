@@ -10,7 +10,7 @@
 `services/agent-runtime` 是 Tewio 对 **Pi Agent（`@earendil-works/pi-coding-agent` + `@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`）** 的**轻量事件驱动运行时封装层**，采用 **TypeScript 7 + Node.js 22.19+（内置 `node:sqlite`）+ Hono 5** 构建：
 
 1. **进程内 Pi 宿主（零子进程胶水）**：单 Node 进程内通过 `PiHost` 创建 `ModelRuntime` 与会话级 `AgentSession`，无子进程通信或外部 CLI 依赖。
-2. **引擎无关协议与归一化点分事件**：`@tewio/protocol` 仅依赖 `zod`（零引擎依赖）。`PiEventMapper` 将 Pi `AgentSessionEvent` 实时归一化为点分 `<domain>.<subject>.<action>` 事件（`session.execution.*`、`session.step.*`、`session.reasoning.*`、`session.text.*`、`session.tool.*`、`session.compaction.*`、`session.retry.*`、`interaction.*`），SSE 包裹 `{ runId, seq, event: AgentEvent }` 支持 `Last-Event-ID` 断点续传。
+2. **引擎无关协议与归一化点分事件**：`@tewio/protocol` 仅依赖 `zod`（零引擎依赖）。`PiEventMapper` 将 Pi `AgentSessionEvent` 实时归一化为点分 `<domain>.<subject>.<action>` 事件（`session.execution.*`、`session.step.*`、`session.reasoning.*`、`session.text.*`、`session.tool.*`、`session.compaction.*`、`session.retry.*`、`interaction.*`），SSE 包裹 `{ executionId, seq, event: AgentEvent }` 支持 `Last-Event-ID` 断点续传。
 3. **SQLite 会话存储和本地配置文件**：
    - 使用 Node 内置 `node:sqlite`（`DatabaseSync` + WAL）持久化会话元数据 `sessions` 与 Pi 会话树条目 `session_entries`；
    - `models.json` 是模型配置的唯一来源。内置模型局部修改使用 `modelOverrides`，新增模型使用 `models`；未填写的参数由 Pi 决定。优先保留原生推理档位映射。`auth.json` 单独保存明文凭据，不提供加密。两份文件独立原子替换，不提供跨文件事务；部分写入失败时检查文件后重新加载。
@@ -31,26 +31,36 @@ main / runtime（组装根）
        http ──→ services ──→ engine ──→ extensions / storage / clients ──→ shared
 ```
 
-只能依赖更低的层，可以跳层（如 `http → shared`），禁止同级互相依赖和反向依赖。`engine → storage` 仅允许 `import type` 契约。下层需要上层实现的能力时，在 `shared/` 定义接口并由组装根注入，例如 extensions 中的工具只依赖 `shared/interaction.ts` 的 `InteractionRequester`，由 `engine/interaction-gate.ts` 实现。
+跨模块依赖只能向下，可以跳层（如 `http → shared`）。同级的 `extensions`、`storage`、`clients` 相互独立。`engine → storage` 只允许类型导入会话和模型存储契约。`main.ts` 和 `runtime.ts` 负责组装，HTTP 层可引用进程配置。`pnpm --filter @tewio/agent-runtime lint` 用 Oxlint 的 `runtime/boundaries` 规则检查这些边界。
 
-目录树只到模块（目录）一级；单个文件的职责写在该文件主导出的文档注释里。
+下层需要上层实现的能力时，在 `shared/` 定义接口并注入实现。每轮由 `SessionExecutions` 创建独立的 `InteractionGate`，内置工具只依赖 `InteractionRequester`。待答列表和等待状态都来自本轮交互门。
+
+目录树只列模块目录。进程入口 `main.ts` 加载配置、启动 HTTP 服务并处理退出。`runtime.ts` 组装存储、Pi 宿主和用例服务。
 
 ```text
 services/agent-runtime/
-├── scripts/build.ts         # esbuild 单次或增量编译 Runtime 与协议，同步内置 Skill
+├── scripts/                 # 构建与增量编译，同步内置 Skill
 ├── src/
-│   ├── main.ts              # 进程入口：loadConfig → createRuntime().start() → @hono/node-server、优雅退出
-│   ├── config.ts            # 进程配置：MODE=local|cloud、HOST/PORT、RUNTIME_AUTH_TOKEN、TEWIO_HOME、CORS
-│   ├── runtime.ts           # 组装根 createRuntime()：创建存储、PiHost 与服务并完成接线
-│   ├── http/                # 传输层：CORS、Bearer 鉴权、请求解析、领域错误 → HTTP 状态码；/settings、/providers、/plugins 仅本地模式挂载
-│   ├── services/            # 用例层：会话与命令、供应商、设置、技能、插件，以 RuntimeServices 暴露给 http
-│   ├── clients/             # 外部服务客户端：兼容服务 /models 模型发现
-│   ├── engine/              # Pi 适配层：会话与模型运行时、包管理、事件归一化、HITL 交互门、SSE 缓冲与重放
-│   ├── extensions/          # 进程内扩展：内置 Tool / MCP / Skill / ExtensionFactory（写法见 src/extensions/README.md）
-│   ├── storage/             # SQLite（tewio.db）与 ~/.tewio 下 JSON 文件存储；SessionStore 等契约供 engine 类型引用
-│   └── shared/              # 无依赖底层：领域错误、供应商协议归一化、串行锁、跨层接口契约（如 HITL 交互门）
-└── tests/e2e/               # 真实 HTTP/SSE + Pi Agent + SQLite + Fake OpenAI Server 端到端测试
+│   ├── http/                # 传输、鉴权、错误映射
+│   │   └── routes/          # 请求解析、调用用例与 HTTP/SSE 响应
+│   ├── services/            # 供应商、设置、技能和插件管理，通过 RuntimeServices 暴露用例
+│   │   └── session/         # 会话查询和控制、运行生命周期、配置解析、异步标题
+│   ├── engine/              # 单轮交互门、事件缓冲与重放
+│   │   └── pi/              # Pi 宿主与模型、资源发现、事件适配、队列交接和会话树增量写入
+│   ├── extensions/          # 进程内扩展
+│   │   ├── tools/           # 内置工具
+│   │   ├── mcp/             # MCP 注册
+│   │   ├── skills/          # 内置 Skill 注册及资源
+│   │   └── plugins/         # 内置 ExtensionFactory
+│   ├── storage/             # SQLite 会话存储与本地配置文件
+│   ├── clients/             # 兼容服务的模型发现
+│   └── shared/              # 领域错误、供应商协议归一化、串行锁和跨层契约
+└── tests/e2e/               # 按工作流程组织的 HTTP/SSE 场景和独立打包测试
 ```
+
+### 运行模式与资源来源
+
+`runtime.ts` 只在本地组装供应商、偏好和用户插件管理服务。两种模式都允许工作区资源、当前 `TEWIO_HOME` 的全局 Skill、请求指定的 Skill 和随包资源。只有本地模式读取已保存的偏好、用户插件和全局 Prompt Template。部署云端时，需将全局 Skill 目录视作该运行环境的输入。显式 `endpoint` 和工作目录约束由会话启动用例校验。
 
 ### Sidecar 构建产物
 
@@ -87,8 +97,8 @@ services/agent-runtime/
 | `DELETE /sessions/:sessionId` | 删除空闲会话 |
 | `GET /sessions/:sessionId/messages` | 获取会话已持久化的归一化 `SessionMessage[]`（从 SQLite `session_entries` 投影） |
 | `GET /sessions/:sessionId/snapshot` | 返回同一游标下的会话摘要、历史及生成中的消息、待交互项、队列及退回草稿 |
-| `GET /sessions/:sessionId/stream?run_id=…` | SSE 实时事件流，推送 `{ runId, seq, event: AgentEvent }`，支持 `after_seq` / `Last-Event-ID` 断点续传 |
-| `POST /sessions/:sessionId/start` | 启动一轮会话运行（首次自动建表记录，续聊可省略 `workspace_dir`，返回 `202` 和 `runId`） |
+| `GET /sessions/:sessionId/stream?execution_id=…` | SSE 实时事件流，推送 `{ executionId, seq, event: AgentEvent }`，支持 `after_seq` / `Last-Event-ID` 断点续传 |
+| `POST /sessions/:sessionId/start` | 启动一次会话执行（首次自动建表记录，续聊可省略 `workspace_dir`，返回 `202` 和 `executionId`） |
 | `POST /sessions/:sessionId/steer` | 运行中插话纠偏（调用 `agentSession.steer()`） |
 | `POST /sessions/:sessionId/follow-up` | 运行中排队追加消息（调用 `agentSession.followUp()`） |
 | `POST /sessions/:sessionId/queue` | 暂存可管理的待发消息，请求体与 `follow-up` 相同，接受后返回 204 |
@@ -118,6 +128,10 @@ services/agent-runtime/
 
 ## 4. 会话一致性
 
+同一会话（Session）可以先后执行多次。一次执行（Execution）由 `/start` 启动，直到成功、失败或中止，可以包含多个 Pi Turn。插话和追加消息沿用当前的 `executionId`，下一次启动会分配新的标识。
+
+`SessionService` 负责查询和控制，`SessionExecutions` 在第一次等待前为会话占位。准备期间的控制请求等待本次启动结果，成功后使用同一轮的 Pi 会话、交互门和事件流。准备失败会释放占位。执行结束时先退回未消费的输入，等扩展关闭和最后一批写入完成，再记录并发布终态、释放占位。`SessionTitles` 的后台任务可以跨轮完成，手动改名或删除会取消任务。
+
 - `start`、`steer` 和 `follow-up` 可携带 `images: [{ mimeType, data }]`，`data` 为纯 Base64。有图片时文本可以是空字符串。每条最多 4 张 PNG、JPEG、WebP 或 GIF，单张原图最多 12 MiB。接受前检查模型和命令是否支持图片。Pi 负责按实际模型限制缩放，处理后的图片进入会话历史和提交事件。队列更新仅含图片数量，未消费消息退回时附原图。
 - 纯图片开场的会话使用“图片”作为标题，省去标题请求。有文字的新会话先用首条输入截取临时标题。首次提交后并行调用当前模型生成标题，独立请求关闭思考，不带工具或历史，不阻塞本轮终态。生成期间会话摘要带 `title_pending: true`，桌面端继续刷新列表。结果只替换 SQLite 中未变更的临时标题，不改变排序或向已关闭的 Pi 会话树追加条目；失败、超时或中止保留原标题，续聊不重试。
 
@@ -127,7 +141,7 @@ services/agent-runtime/
 - 接受输入时按本轮命令目录确定 `commandSource`。排队、`session.user.submitted` 和历史消息的 `text` 保留命令原文和参数。持久化时把调用信息作为 `tewioCommand` 写入对应条目，Pi 的消息内容保留展开后的提示词供模型续聊。已有的原生 Skill 块由 Pi 的 `parseSkillBlock()` 还原调用。
 - 仅本地组装插件服务。每轮开始一次性获取本轮扩展入口、技能与模板路径，管理操作和资源快照串行化。已有运行（含准备中）时拒绝 npm 安装、卸载；启停不改变当前轮。包清单解析和会话启动只解析本地路径，不联网补装。加载失败终止本轮并指出插件入口，异常包仍可在管理页移除。
 - `thinking_level` 缺省或为 `null` 时由 Pi 选择新会话默认值或恢复历史等级，并按当前模型能力调整。新会话在创建时传入显式等级；续聊先恢复，再用 `session.setThinkingLevel()` 应用显式选择（包括 `off`），变更沿用原生会话条目持久化。
-- 打开会话时调用 `snapshot`，获得 `session, messages, runId, seq, pendingInteractions, queue, returned`。空闲时 `runId` 为 null。运行中携带 `run_id` 与 `after_seq` 或 `Last-Event-ID` 订阅增量。每轮从 1 编号，最多保留 4000 条，最多缓存 16 条空闲会话流。游标超出范围或运行身份不符返回 HTTP 409 和 `resync_required`。客户端在游标失效、事件跳号或未收到终态就断流时重新获取快照。
+- 打开会话时调用 `snapshot`，获得 `session, messages, executionId, seq, pendingInteractions, queue, returned`。空闲时 `executionId` 为 null。运行中携带 `execution_id` 与 `after_seq` 或 `Last-Event-ID` 订阅增量。每次执行的 `seq` 从 1 开始，最多保留 4000 条，最多缓存 16 条空闲会话流。游标超出范围或执行标识不符返回 HTTP 409 和 `resync_required`。客户端在游标失效、事件跳号或未收到终态就断流时重新获取快照。
 - 消息的 Tewio ID 在生成时确定，与 Pi 原生 entry ID 一起保存。服务端与桌面端共用 `applyTranscriptEvent`，按消息 ID 和内容位置合并增量，工具调用 ID 的作用域是所属助手消息。
 - 引擎一次解码历史条目，Pi 会话树和完整时间线共用条目，按 entry ID 关联 Tewio ID。运行中首次快照才投影并缓存历史，与本轮实时增量合并，不用压缩后的模型上下文替代用户历史。`/messages` 仍只读取 SQLite。
 - `/queue` 将普通输入按提交顺序暂存在本轮 Runtime。快照和 `session.queue.updated` 中的 `state: pending` 表示可按 ID 引导、取回或删除。Extension 命令仍立即执行。Pi 正常触发 `agent_before_settle` 且无其他待处理消息或续跑请求时，Runtime 调用 `followUp()` 交出队首。输入钩子返回 `handled` 时移除该项并继续尝试下一条。手动引导使用 `steer()`，与自动投递和其他操作共用串行锁。已交给 Pi 或已移除的消息拒绝修改，返回 409。

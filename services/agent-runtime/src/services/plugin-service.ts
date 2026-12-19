@@ -10,7 +10,7 @@ import {
     type PiPackages,
     type PluginResources,
     type PluginSource
-} from '../engine/pi-packages.ts'
+} from '../engine/pi/packages.ts'
 import { BUILTIN_EXTENSIONS } from '../extensions/plugins/index.ts'
 import { SerialLock } from '../shared/async.ts'
 import { InvalidInputError, NotFoundError, StateConflictError } from '../shared/errors.ts'
@@ -37,7 +37,7 @@ export class PluginService {
     constructor(
         private readonly store: PluginStore,
         private readonly packages: PiPackages,
-        private readonly hasActiveSessions: () => boolean
+        private readonly hasActiveExecutions: () => boolean
     ) {}
 
     /** 列出内置和用户安装的 Plugin，包含每个用户安装包的资源清单、启停状态或读取错误。 */
@@ -145,7 +145,7 @@ export class PluginService {
 
     private assertCanChangeFiles(location: PluginSource) {
         // 运行中的 Extension 可能按需导入依赖。启停只改下一轮的配置，npm 操作却会改写共享依赖树。
-        if (location.kind === 'npm' && this.hasActiveSessions()) {
+        if (location.kind === 'npm' && this.hasActiveExecutions()) {
             throw new StateConflictError('会话运行中，请等待结束后再安装或移除 npm 插件')
         }
     }

@@ -1,16 +1,18 @@
-import type { RuntimeMode } from '@tewio/protocol'
 import type { ProviderService } from './provider-service.ts'
-import type { SessionService } from './session-service.ts'
+import type { SessionService } from './session/session-service.ts'
 import type { SettingsService } from './settings-service.ts'
 import type { SkillService } from './skill-service.ts'
 import type { PluginService } from './plugin-service.ts'
 
-/** 对传输层暴露的全部用例服务。 */
-export interface RuntimeServices {
-    readonly mode: RuntimeMode
-    readonly sessions: SessionService
+export interface LocalServices {
     readonly providers: ProviderService
     readonly settings: SettingsService
+    readonly plugins: PluginService
+}
+
+/** 传输层只挂载已组装的用例，云端不持有用户配置和插件管理服务。 */
+export interface RuntimeServices {
+    readonly sessions: SessionService
     readonly skills: SkillService
-    readonly plugins: PluginService | null
+    readonly local: LocalServices | null
 }

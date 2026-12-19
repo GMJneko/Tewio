@@ -1,16 +1,6 @@
-import type {
-    InteractionKind,
-    InteractionReplyRequest,
-    InteractionRequest
-} from '@tewio/protocol'
+import type { AgentEvent, InteractionReplyRequest, InteractionRequest } from '@tewio/protocol'
 import { InvalidInputError, NotFoundError } from '../shared/errors.ts'
 import type { InteractionOutcome, InteractionRequester } from '../shared/interaction.ts'
-
-export interface InteractionGateListener {
-    onRequested(request: InteractionRequest): void
-    onReplied(sessionId: string, interactionId: string, kind: InteractionKind): void
-    onCancelled(sessionId: string, interactionId: string, kind: InteractionKind, reason?: string): void
-}
 
 interface PendingEntry {
     request: InteractionRequest
@@ -18,105 +8,74 @@ interface PendingEntry {
     cleanup: () => void
 }
 
-/**
- * 统一 HITL 交互门（支持 AskUserQuestion 与预留的 permission 审批）：
- * 工具或钩子调用 `request()` 挂起等待；外部 HTTP 路由调用 `reply()` / `cancel()` 或会话中止时立即唤醒。
- */
+/** 单轮交互门。工具提交请求后挂起，回复、中止和信号取消都只结算一次。 */
 export class InteractionGate implements InteractionRequester {
     private readonly pending = new Map<string, PendingEntry>()
-    private readonly listeners = new Set<InteractionGateListener>()
 
-    public subscribe(listener: InteractionGateListener): () => void {
-        this.listeners.add(listener)
-        return () => {
-            this.listeners.delete(listener)
-        }
+    constructor(private readonly emit: (event: AgentEvent) => void) {}
+
+    get hasPending(): boolean {
+        return this.pending.size > 0
     }
 
-    public hasPending(sessionId: string): boolean {
-        for (const entry of this.pending.values()) {
-            if (entry.request.session_id === sessionId) return true
-        }
-        return false
+    get requests(): InteractionRequest[] {
+        return Array.from(this.pending.values(), (entry) => entry.request)
     }
 
-    public requests(sessionId: string): InteractionRequest[] {
-        return Array.from(this.pending.values(), entry => entry.request)
-            .filter(request => request.session_id === sessionId)
-    }
-
-    public request(
-        req: InteractionRequest,
-        signal?: AbortSignal
-    ): Promise<InteractionOutcome> {
+    request(interaction: InteractionRequest, signal?: AbortSignal): Promise<InteractionOutcome> {
         if (signal?.aborted) {
-            return Promise.resolve({ status: 'cancelled', reason: 'Run aborted' })
+            return Promise.resolve({ status: 'cancelled', reason: 'Execution aborted' })
         }
 
         return new Promise<InteractionOutcome>((resolve) => {
-            const onAbort = (): void => {
-                if (!this.pending.has(req.id)) return
-                this.pending.delete(req.id)
-                cleanup()
-                for (const l of this.listeners) {
-                    l.onCancelled(req.session_id, req.id, req.kind, 'Run aborted')
-                }
-                resolve({ status: 'cancelled', reason: 'Run aborted' })
-            }
-
-            const cleanup = (): void => {
-                signal?.removeEventListener('abort', onAbort)
-            }
-
-            this.pending.set(req.id, { request: req, resolve, cleanup })
+            const onAbort = () => this.cancel(interaction.id, 'Execution aborted')
+            this.pending.set(interaction.id, {
+                request: interaction,
+                resolve,
+                cleanup: () => signal?.removeEventListener('abort', onAbort)
+            })
             signal?.addEventListener('abort', onAbort, { once: true })
-
-            for (const l of this.listeners) {
-                l.onRequested(req)
-            }
+            this.emit({
+                type: 'interaction.requested',
+                created: Date.now(),
+                data: { sessionId: interaction.session_id, interaction }
+            })
         })
     }
 
-    public reply(sessionId: string, interactionId: string, reply: InteractionReplyRequest): void {
+    reply(interactionId: string, reply: InteractionReplyRequest): void {
+        this.settle(interactionId, { status: 'replied', reply })
+    }
+
+    cancel(interactionId: string, reason?: string): void {
+        this.settle(interactionId, { status: 'cancelled', reason })
+    }
+
+    cancelAll(reason: string): void {
+        for (const id of this.pending.keys()) this.cancel(id, reason)
+    }
+
+    private settle(interactionId: string, outcome: InteractionOutcome): void {
         const entry = this.pending.get(interactionId)
-        if (!entry || entry.request.session_id !== sessionId) {
-            throw new NotFoundError(`Interaction '${interactionId}' not found`)
-        }
-        if (entry.request.kind !== reply.kind) {
+        if (!entry) throw new NotFoundError(`Interaction '${interactionId}' not found`)
+        const { session_id: sessionId, kind } = entry.request
+        if (outcome.status === 'replied' && kind !== outcome.reply.kind) {
             throw new InvalidInputError(
-                `Interaction '${interactionId}' expects kind '${entry.request.kind}', got '${reply.kind}'`
+                `Interaction '${interactionId}' expects kind '${kind}', got '${outcome.reply.kind}'`
             )
         }
         this.pending.delete(interactionId)
         entry.cleanup()
-        for (const l of this.listeners) {
-            l.onReplied(sessionId, interactionId, entry.request.kind)
+        const data = { sessionId, interactionId, kind }
+        if (outcome.status === 'replied') {
+            this.emit({ type: 'interaction.replied', created: Date.now(), data })
+        } else {
+            this.emit({
+                type: 'interaction.cancelled',
+                created: Date.now(),
+                data: outcome.reason ? { ...data, reason: outcome.reason } : data
+            })
         }
-        entry.resolve({ status: 'replied', reply })
-    }
-
-    public cancel(sessionId: string, interactionId: string, reason?: string): void {
-        const entry = this.pending.get(interactionId)
-        if (!entry || entry.request.session_id !== sessionId) {
-            throw new NotFoundError(`Interaction '${interactionId}' not found`)
-        }
-        this.pending.delete(interactionId)
-        entry.cleanup()
-        for (const l of this.listeners) {
-            l.onCancelled(sessionId, interactionId, entry.request.kind, reason)
-        }
-        entry.resolve({ status: 'cancelled', reason })
-    }
-
-    public cancelAllForSession(sessionId: string, reason?: string): void {
-        for (const [id, entry] of Array.from(this.pending.entries())) {
-            if (entry.request.session_id !== sessionId) continue
-            this.pending.delete(id)
-            entry.cleanup()
-            for (const l of this.listeners) {
-                l.onCancelled(sessionId, id, entry.request.kind, reason)
-            }
-            entry.resolve({ status: 'cancelled', reason })
-        }
+        entry.resolve(outcome)
     }
 }
