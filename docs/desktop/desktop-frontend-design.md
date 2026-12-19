@@ -18,7 +18,7 @@
 2. **派生优先**：会话状态、思考时长、工具聚合计数等全部由运行时事件推导，不维护可推导的冗余布尔标志。
 3. **静态注册式扩展**：页面、抽屉 Widget、工具卡片通过编译期注册表扩展；不引入微前端、远程 JS 加载或全局事件总线。
 4. **Renderer 零特权**：Renderer 不接触 Node / 文件系统 / 子进程，本地能力一律经 Preload 白名单桥接。
-5. **规则可执行**：能用 ESLint / TypeScript 检查的约束必须落到配置里，不靠口头约定（见 §9）。
+5. **规则可执行**：能用 Oxlint / TypeScript 检查的约束必须落到配置里，不靠口头约定（见 §9）。
 
 ---
 
@@ -26,8 +26,8 @@
 
 | 能力 | 选型 | 约束 |
 | :--- | :--- | :--- |
-| 壳与构建 | Electron 44 + electron-vite + Vite | 三入口：`src/main`、`src/preload`、`src/renderer` |
-| UI | React 19 + TypeScript 5.9（strict） | 只写函数组件，不写 class 组件 |
+| 壳与构建 | Electron 45 + electron-vite + Vite | 三入口：`src/main`、`src/preload`、`src/renderer` |
+| UI | React 19 + TypeScript 7.1（strict） | 只写函数组件，不写 class 组件 |
 | 样式 | Tailwind CSS v4（`@tailwindcss/vite`） + CSS 变量 Token | 不引入 CSS-in-JS / CSS Modules |
 | 交互原语 | Radix UI Primitives | 弹窗、菜单、Tooltip、折叠统一基于 Radix，不手写焦点管理 |
 | 图标 | lucide-react | 统一 `size={16} strokeWidth={1.6}`，特殊尺寸走 `ui/Icon` 封装 |
@@ -167,10 +167,10 @@ Token 统一定义在 `app/styles/tokens.css`，**业务代码禁止写死色值
 
 - 间距只用 Tailwind 4px 刻度（`1/1.5/2/3/4/6/8`），不写 `p-[7px]` 这类任意值。
 - **完美圆角体系**（定义在 `tokens.css`）：
-  - **连续曲率**：全部语义矩形圆角自动附带原生 CSS `corner-shape: var(--tewio-corner-shape)`（`superellipse(1.6)`，基于 Electron 44 / Chromium 152）；正圆与胶囊（`rounded-full`）保持 `round`。
+  - **连续曲率**：全部语义矩形圆角自动附带原生 CSS `corner-shape: var(--tewio-corner-shape)`（`superellipse(1.6)`，基于 Electron 45 / Chromium 156）；正圆与胶囊（`rounded-full`）保持 `round`。
   - **语义圆角阶梯**：`rounded-composer`（26px，悬浮输入框/交互卡片）、`rounded-dialog`（22px，模态弹窗/悬浮概览卡/消息气泡）、`rounded-card`（20px，一级卡片/代码块/表格）、`rounded-menu`（16px，弹出菜单/浮层）、`rounded-panel`（14px，二级子卡/提示条/分段轨道）、`rounded-control`（12px，按钮/输入框/导航行/标准图标按钮）、`rounded-chip`（8px，微小标签/行内代码/微型图标按钮）。
   - **同心嵌套自动推导**：外层语义圆角自动发布 `--radius-outer` 并重置 `--radius-inset: 0px`；容器通过 `concentric-p-*`（同时设 `padding` 与 `--radius-inset`）或 `concentric-inset-*`（非对称内边距）声明内边距，内层贴角元素（菜单高亮项、选中阴影导航项、分段滑块等）使用 `rounded-nested` 自动推导 `max(8px, R_outer - inset)`。
-  - 禁止 Tailwind 默认圆角（`rounded`、`rounded-sm/md/lg/xl/2xl`）与任意像素圆角（`rounded-[Npx]`），由 ESLint 强制拦截。
+  - 禁止 Tailwind 默认圆角（`rounded`、`rounded-sm/md/lg/xl/2xl`）与任意像素圆角（`rounded-[Npx]`），由 Oxlint 强制拦截。
 - **浮层边缘**：所有悬浮面板统一使用 `shadow-floating`。由一圈 0.5px、8% 黑色的不模糊外描边和一层向下 1px、模糊 2px 的轻阴影组成。圆角按面板类型选择，外框不再叠加 `border`、`ring` 或其他阴影。内部控件的键盘焦点环保留。
   - 弹窗、菜单、右键菜单和 Toast 通过 `.tewio-dialog`、`.tewio-menu`、`.tewio-context-menu`、`.tewio-toast` 自动应用。下拉框和 Popover 复用菜单样式。
   - 新增独立悬浮面板时在外层使用 `shadow-floating`，例如悬浮概览和文件更新提示。普通页面卡片、输入框及其聚焦样式仍使用各自的语义 Token。
@@ -515,25 +515,9 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 ### 9.6 Lint 与格式化（落到配置）
 
-`eslint.config.mjs` 需要补充：
-
-```js
-{
-  files: ['src/renderer/src/**/*.{ts,tsx}'],
-  rules: {
-    'no-restricted-imports': ['error', { patterns: [
-      { group: ['@renderer/features/*'], message: 'features 只能由 app/bootstrap 引用' }
-    ]}],
-    '@typescript-eslint/no-explicit-any': 'error',
-    '@typescript-eslint/consistent-type-imports': 'error',
-    'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }]
-  }
-},
-{ files: ['src/renderer/src/app/**'], rules: { 'no-restricted-imports': 'off' } }
-```
-
-- features 之间互相引用、shell 引用 features 等边界规则，用 `eslint-plugin-boundaries`（或 dependency-cruiser）按 §5.2 表格配置，并接入 CI。
-- 增加一条自定义规则或 `no-restricted-syntax`，禁止 className 里出现 `#hex`、`text-[Npx]`、`text-(xs|sm|base|lg|xl)`、`rounded-[...]` 与 Tailwind 默认 `rounded` / `rounded-(xs|sm|md|lg|xl|2xl|3xl|4xl)`。
+- `pnpm lint` 在桌面包中运行 Oxlint。`oxlint.config.mts` 用 `no-restricted-imports` 落实 §5.2 的分层边界，组装根 `app/` 不受这些导入限制。
+- 禁用显式 `any`，要求类型导入，检查 React Hooks 和 Fast Refresh。非测试 TypeScript 文件超过 400 行时告警，空行和注释不计入。
+- `oxlint-style.mjs` 的 `tewio/style-tokens` 检查渲染层非测试文件中的字符串字面量，禁止硬编码十六进制色值、像素字号、默认字号、任意圆角值和默认圆角。
 - Prettier 以仓库现有 `.prettierrc.yaml` 为准，不单独争论格式。
 
 ---
@@ -555,7 +539,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 | # | 事项 | 涉及 |
 | :---: | :--- | :--- |
-| 1 | 增加 ESLint 边界规则与样式禁用规则，接入 CI | `eslint.config.mjs` |
+| 1 | 增加 Oxlint 边界规则与样式禁用规则，接入 CI | `oxlint.config.mts` |
 | 2 | 颜色映射为 Tailwind 主题色，批量替换 `[var(--…)]` 和硬编码色值 / 字号；Main 进程色值收敛到 `shared/theme.ts` | `tokens.css`、各组件、`main/index.ts` |
 | 3 | 拆分 `workbench-store` / `runtime-store`，persist 统一，去掉伪造兜底数据 | `stores/` |
 | 4 | 新增 `sdk/desktop-bridge.ts` 与数据 hook，组件不直接访问桥接 | `features/inspector-widgets`、`features/settings` |

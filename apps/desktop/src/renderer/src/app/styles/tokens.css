@@ -175,7 +175,7 @@
   --diff-del-bg: #fdf0f0;
   --diff-del-fg: #9e2626;
 
-  /* Perfect corner system: Apple-like continuous curvature (Chromium 139+ / Electron 44) */
+  /* 语义圆角在 Electron 45 中使用连续曲率。 */
   --tewio-corner-shape: superellipse(1.6);
 
   /* Semantic radius scale (optically tuned for superellipse(1.6)) */

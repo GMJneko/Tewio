@@ -1,12 +1,13 @@
 /** 编译 Runtime 和工作区协议，生产依赖保留原生 Node 模块解析。 */
 import { hash } from 'node:crypto'
-import { cpSync, readFileSync, readdirSync, rmSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { cpSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build, context, type BuildOptions, type Plugin } from 'esbuild'
 import manifest from '../package.json' with { type: 'json' }
 
-const runtimeDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+// 与 esbuild 的 onLoad 路径保持一致，包括经符号链接进入的工作区。
+const runtimeDir = realpathSync(resolve(import.meta.dirname, '..'))
 const outfile = join(runtimeDir, 'dist', 'main.js')
 const skillsDir = join(runtimeDir, 'src', 'extensions', 'skills')
 const distSkillsDir = join(runtimeDir, 'dist', 'skills')

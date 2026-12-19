@@ -171,7 +171,7 @@ export class SidecarManager {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: {
           ...process.env,
-          ...(spec.env ?? {}),
+          ...spec.env,
           MODE: 'local',
           RUNTIME_AUTH_TOKEN: token,
           TEWIO_CORS_ORIGINS: buildCorsOrigins()

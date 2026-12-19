@@ -21,7 +21,7 @@ pnpm dev                  # compile and watch local runtime code, then launch th
 pnpm dev:runtime          # runtime only (tsx watch)
 pnpm dev:desktop:attach   # desktop attached to an external runtime at 127.0.0.1:8765 (TEWIO_RUNTIME_URL)
 pnpm typecheck            # protocol + runtime + desktop
-pnpm lint                 # ESLint (desktop only)
+pnpm lint                 # Oxlint (desktop only)
 pnpm format               # Prettier (desktop only)
 pnpm check                # lint + typecheck
 pnpm test                 # runtime tests, then desktop tests (vitest run)
@@ -62,7 +62,7 @@ The renderer (`renderer/src/`) is split into `app/` (composition root), `shell/`
 
 #### Dependency rules
 
-These are enforced by `no-restricted-imports` in `eslint.config.mjs`; `app/` is exempt.
+These are enforced by `no-restricted-imports` in `oxlint.config.mts`; `app/` is exempt.
 
 - `shell/` must not import `features/*`.
 - `features/<x>/` may import `shell/contracts`, `stores`, `sdk`, `ui` and `shared`, but not other features or shell implementation files. Move logic shared between features down into `ui/` (pure UI) or `stores/`/`sdk/` (data).

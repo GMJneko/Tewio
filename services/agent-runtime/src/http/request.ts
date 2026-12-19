@@ -1,23 +1,19 @@
 import type { Context } from 'hono'
 import { InvalidInputError } from '../shared/errors.ts'
 
-function parseJson(raw: string): unknown {
+/** Hono 5 将 JSON 解析为 unknown，具体结构交给各路由的协议 Schema 校验。 */
+export async function readJsonBody(c: Context): Promise<unknown> {
     try {
-        return JSON.parse(raw)
-    } catch {
-        throw new InvalidInputError('Request body must be valid JSON')
+        return await c.req.json()
+    } catch (cause) {
+        if (!(cause instanceof SyntaxError)) throw cause
+        throw new InvalidInputError('Request body must be valid JSON', 'invalid_input', { cause })
     }
 }
 
-/** 读取必填 JSON 请求体。 */
-export async function readJsonBody(c: Context): Promise<unknown> {
-    return parseJson(await c.req.text())
-}
-
-/** 读取可选 JSON 请求体（空 body 返回 undefined）。 */
-export async function readOptionalJsonBody(c: Context): Promise<unknown | undefined> {
-    const raw = (await c.req.text()).trim()
-    return raw ? parseJson(raw) : undefined
+/** 可选请求体允许空白，json() 复用 Hono 已缓存的文本。 */
+export async function readOptionalJsonBody(c: Context): Promise<unknown> {
+    return (await c.req.text()).trim() ? readJsonBody(c) : undefined
 }
 
 /** 解析可选的非负整数参数（如 after_seq）。 */

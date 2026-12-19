@@ -1096,6 +1096,9 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                 body: JSON.stringify({ prompt: 'test', workspace_dir: tewioHome, ...input })
             })
         try {
+            const malformed = await fetch(`${url}/start`, { headers, method: 'POST', body: '{' })
+            expect(malformed.status).toBe(400)
+            expect(await malformed.json()).toMatchObject({ error: { code: 'invalid_input' } })
             expect(
                 (await start({ model: { provider_id: 'missing', model_id: 'unknown' } })).status
             ).toBe(400)

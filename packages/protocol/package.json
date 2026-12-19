@@ -16,6 +16,6 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   }
 }

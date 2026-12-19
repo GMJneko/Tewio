@@ -7,7 +7,7 @@
 
 ## 1. 设计目标与技术选型
 
-`services/agent-runtime` 是 Tewio 对 **Pi Agent（`@earendil-works/pi-coding-agent` + `@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`）** 的**轻量事件驱动运行时封装层**，采用 **TypeScript + Node.js 22+（内置 `node:sqlite`）+ Hono** 构建：
+`services/agent-runtime` 是 Tewio 对 **Pi Agent（`@earendil-works/pi-coding-agent` + `@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`）** 的**轻量事件驱动运行时封装层**，采用 **TypeScript 7 + Node.js 22.19+（内置 `node:sqlite`）+ Hono 5** 构建：
 
 1. **进程内 Pi 宿主（零子进程胶水）**：单 Node 进程内通过 `PiHost` 创建 `ModelRuntime` 与会话级 `AgentSession`，无子进程通信或外部 CLI 依赖。
 2. **引擎无关协议与归一化点分事件**：`@tewio/protocol` 仅依赖 `zod`（零引擎依赖）。`PiEventMapper` 将 Pi `AgentSessionEvent` 实时归一化为点分 `<domain>.<subject>.<action>` 事件（`session.execution.*`、`session.step.*`、`session.reasoning.*`、`session.text.*`、`session.tool.*`、`session.compaction.*`、`session.retry.*`、`interaction.*`），SSE 包裹 `{ runId, seq, event: AgentEvent }` 支持 `Last-Event-ID` 断点续传。
