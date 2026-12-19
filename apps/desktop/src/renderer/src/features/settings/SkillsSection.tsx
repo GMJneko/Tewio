@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useSkillsStore } from '@renderer/stores/skills-store'
+import { useSettingsStore } from '@renderer/stores/settings-store'
+import { useState } from 'react'
 import { FolderPlus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import type { SkillInfo } from '@renderer/sdk/runtime-types'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { toast } from '@renderer/ui/toast'
-import { buildSettingsUpdateWithSkills } from '@renderer/sdk/model-format'
 
 const SOURCE_LABELS: Record<SkillInfo['source'], string> = {
   workspace: '工作区',
@@ -18,26 +17,25 @@ const SOURCE_LABELS: Record<SkillInfo['source'], string> = {
 
 /** 设置页「Skills」分区：管理 ~/.tewio/settings.json 中的自定义 Skill 扫描目录并展示当前已发现的 SKILL.md。 */
 export function SkillsSection(): React.JSX.Element {
-  const settings = useRuntimeStore((s) => s.settings)
-  const skills = useRuntimeStore((s) => s.skills)
-  const skillsError = useRuntimeStore((s) => s.skillsError)
-  const saveSettings = useRuntimeStore((s) => s.saveSettings)
-  const refreshSkills = useRuntimeStore((s) => s.refreshSkills)
-  const selectedWorkspaceDir = useWorkbenchStore((s) => s.selectedWorkspaceDir)
+  const settings = useSettingsStore((s) => s.settings)
+  const skills = useSkillsStore((s) => s.skills)
+  const skillsError = useSkillsStore((s) => s.skillsError)
+  const saveSettings = useSettingsStore((s) => s.saveSettings)
+  const refreshSkills = useSkillsStore((s) => s.refreshSkills)
+  const settingsError = useSettingsStore((s) => s.settingsError)
+  const refreshSettings = useSettingsStore((s) => s.refreshSettings)
 
   const [saving, setSaving] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
   const configuredPaths = settings?.skills ?? []
 
-  useEffect(() => {
-    void refreshSkills(selectedWorkspaceDir)
-  }, [selectedWorkspaceDir, refreshSkills])
-
   const handleRefresh = async (): Promise<void> => {
     setRefreshing(true)
     try {
-      await refreshSkills(selectedWorkspaceDir)
+      await Promise.all([refreshSettings(), refreshSkills()])
+    } catch (error) {
+      toast.error(error)
     } finally {
       setRefreshing(false)
     }
@@ -46,10 +44,9 @@ export function SkillsSection(): React.JSX.Element {
   const updateConfiguredSkills = async (nextPaths: string[], successMsg: string): Promise<void> => {
     setSaving(true)
     try {
-      const payload = buildSettingsUpdateWithSkills(settings, nextPaths)
-      await saveSettings(payload)
-      await refreshSkills(selectedWorkspaceDir)
-      if (!useRuntimeStore.getState().skillsError) toast.success(successMsg)
+      await saveSettings({ skills: nextPaths })
+      await refreshSkills()
+      if (!useSkillsStore.getState().skillsError) toast.success(successMsg)
     } catch (err) {
       toast.error(err)
     } finally {
@@ -96,7 +93,7 @@ export function SkillsSection(): React.JSX.Element {
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || !settings || !!settingsError || refreshing}
             onClick={() => void handleAddSkillDir()}
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-3.5 text-ui font-medium text-accent-fg transition-opacity hover:opacity-90 disabled:opacity-50"
           >
@@ -106,7 +103,7 @@ export function SkillsSection(): React.JSX.Element {
         </div>
       </div>
 
-      {/* Configured skill directories */}
+      <InlineNotice message={settingsError} />
       <section className="rounded-card border border-card bg-surface p-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-ui font-semibold text-fg">
@@ -131,7 +128,7 @@ export function SkillsSection(): React.JSX.Element {
                 </span>
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || !settings || !!settingsError || refreshing}
                   onClick={() => void handleRemoveSkillDir(dir)}
                   title="移除目录"
                   className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { LocalSettingsResponse, ProviderInfo } from '@renderer/sdk/runtime-types'
+import type { ProviderInfo } from '@renderer/sdk/runtime-types'
 import {
   buildCustomProviderPayloadWithModels,
   buildCustomProviderUpsertPayload,
-  buildSettingsUpdateWithDefaultModel,
-  buildSettingsUpdateWithSkills,
   createEditCustomProviderDraft,
   createEmptyCustomModelDraft,
   createEmptyCustomProviderDraft,
@@ -18,11 +16,6 @@ import {
   toggleInputModality,
   toggleThinkingLevel
 } from './model-format'
-
-const SAMPLE_SETTINGS: LocalSettingsResponse = {
-  default_model: { provider_id: 'company-gw', model_id: 'qwen-coder' },
-  skills: ['/opt/team-skills']
-}
 
 const SAMPLE_CUSTOM_PROVIDER: ProviderInfo = {
   id: 'company-gw',
@@ -148,23 +141,6 @@ describe('model-format', () => {
     colliding.name = 'Custom DeepSeek'
     colliding.baseUrl = 'https://proxy.example.com/v1'
     expect(() => buildCustomProviderUpsertPayload(colliding, new Set(['deepseek']))).toThrow()
-  })
-
-  it('builds minimal settings updates for default_model and skills', () => {
-    const withDefault = buildSettingsUpdateWithDefaultModel(SAMPLE_SETTINGS, {
-      provider_id: 'deepseek',
-      model_id: 'deepseek-chat'
-    })
-    expect(withDefault).toEqual({
-      default_model: { provider_id: 'deepseek', model_id: 'deepseek-chat' },
-      skills: ['/opt/team-skills']
-    })
-
-    const withSkills = buildSettingsUpdateWithSkills(SAMPLE_SETTINGS, ['/a', '/b'])
-    expect(withSkills).toEqual({
-      default_model: { provider_id: 'company-gw', model_id: 'qwen-coder' },
-      skills: ['/a', '/b']
-    })
   })
 
   it('ranks popular built-in providers first, excludes custom providers from combobox, and formats limits', () => {

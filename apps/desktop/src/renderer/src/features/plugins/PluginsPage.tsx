@@ -1,9 +1,9 @@
+import { useSkillsStore } from '@renderer/stores/skills-store'
+import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useEffect, useState } from 'react'
 import { DropdownMenu, Switch } from 'radix-ui'
 import { ChevronRight, Ellipsis, ExternalLink, Plus, Puzzle, RefreshCw, Trash2 } from 'lucide-react'
 import type { InstalledPlugin, PluginCatalog } from '@renderer/sdk/runtime-types'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { toast } from '@renderer/ui/toast'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
@@ -117,9 +117,9 @@ function PluginRow({ plugin, busy, update, remove }: PluginRowProps): React.JSX.
 
 /** 本地 Plugin 管理页。分组展示内置和用户安装的 Plugin，变更后同步刷新当前工作区的可用 Skill。 */
 export function PluginsPage(): React.JSX.Element {
-  const client = useRuntimeStore((state) => state.client)
-  const connection = useRuntimeStore((state) => state.connection)
-  const refreshSkills = useRuntimeStore((state) => state.refreshSkills)
+  const client = useConnectionStore((state) => state.client)
+  const connection = useConnectionStore((state) => state.connection)
+  const refreshSkills = useSkillsStore((state) => state.refreshSkills)
   const [catalog, setCatalog] = useState<PluginCatalog>()
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -155,8 +155,7 @@ export function PluginsPage(): React.JSX.Element {
 
   function refresh(): void {
     setRevision((value) => value + 1)
-    // 安装期间用户可能已切换工作区，完成后再读取当前选择。
-    void refreshSkills(useWorkbenchStore.getState().selectedWorkspaceDir)
+    void refreshSkills()
   }
 
   async function change(action: () => Promise<void>): Promise<void> {

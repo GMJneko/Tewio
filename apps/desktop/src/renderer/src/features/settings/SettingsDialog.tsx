@@ -1,7 +1,8 @@
+import { useProvidersStore } from '@renderer/stores/providers-store'
+import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useEffect } from 'react'
 import { Dialog } from 'radix-ui'
 import { Cpu, SlidersHorizontal, Sparkles, Terminal, X, type LucideIcon } from 'lucide-react'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore, type SettingsTab } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { CrossfadeView } from '@renderer/ui/CrossfadeView'
@@ -35,8 +36,8 @@ export function SettingsDialog(): React.JSX.Element {
   const tab = useWorkbenchStore((s) => s.settingsTab)
   const setTab = useWorkbenchStore((s) => s.setSettingsTab)
 
-  const connection = useRuntimeStore((s) => s.connection)
-  const providers = useRuntimeStore((s) => s.providers)
+  const connection = useConnectionStore((s) => s.connection)
+  const providers = useProvidersStore((s) => s.providers)
 
   // 注册全局 ⌘,/Ctrl+, 快捷键用于快速开关设置弹窗
   useEffect(() => {

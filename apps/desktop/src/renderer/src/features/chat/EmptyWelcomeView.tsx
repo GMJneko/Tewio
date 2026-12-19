@@ -1,7 +1,7 @@
+import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useEffect, useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { ChevronDown, Folder, FolderPlus, GitBranch, Laptop } from 'lucide-react'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
@@ -28,8 +28,8 @@ export function EmptyWelcomeView(): React.JSX.Element {
   const addWorkspace = useWorkbenchStore((s) => s.addWorkspace)
   const setSelectedWorkspace = useWorkbenchStore((s) => s.setSelectedWorkspace)
 
-  const runtimeError = useRuntimeStore((s) => s.error)
-  const restartSidecar = useRuntimeStore((s) => s.restartSidecar)
+  const runtimeError = useConnectionStore((s) => s.error)
+  const restartSidecar = useConnectionStore((s) => s.restartSidecar)
   const sessionError = useSessionStore((s) => s.error)
   const clearError = useSessionStore((s) => s.clearError)
 

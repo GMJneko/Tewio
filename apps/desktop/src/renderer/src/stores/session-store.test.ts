@@ -1,3 +1,4 @@
+import { useConnectionStore } from '@renderer/stores/connection-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectSessionToTimeline } from '@renderer/sdk/event-projection'
 import { RuntimeClient } from '@renderer/sdk/runtime-client'
@@ -8,7 +9,6 @@ import type {
   SessionSummary,
   SessionSnapshot
 } from '@renderer/sdk/runtime-types'
-import { useRuntimeStore } from './runtime-store'
 import { useSessionStore } from './session-store'
 import { useWorkbenchStore } from './workbench-store'
 
@@ -180,7 +180,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
       selectedThinkingLevel: null,
       activePageId: 'chat'
     })
-    useRuntimeStore.setState({
+    useConnectionStore.setState({
       client: new RuntimeClient({ baseUrl: 'http://127.0.0.1:9999', authToken: 'tok' }),
       connection: {
         baseUrl: 'http://127.0.0.1:9999',

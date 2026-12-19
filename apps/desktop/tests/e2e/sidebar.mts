@@ -1,3 +1,4 @@
+import { checkInteractionRetry, checkRuntimeRestart } from './recovery.mts'
 /** Exercise built Electron, its managed sidecar, real Git and the local file bridge. */
 import { _electron, type Page, type Locator, type ElectronApplication } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -51,6 +52,38 @@ const server = createServer((req, res) => {
         await holdFailure
         res.writeHead(400, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ error: { message: 'Invalid request\n' + requestId } }))
+        return
+      }
+      const last = JSON.parse(body).messages.at(-1)
+      if (
+        last?.role === 'user' &&
+        JSON.stringify(last.content).includes('询问测试数据库') &&
+        !body.includes('会话标题')
+      ) {
+        const call = {
+          index: 0,
+          id: 'ask',
+          type: 'function',
+          function: {
+            name: 'ask_user_question',
+            arguments: JSON.stringify({
+              questions: [
+                {
+                  id: 'db',
+                  question: '选用哪个数据库？',
+                  options: [{ label: 'SQLite' }, { label: 'PostgreSQL' }]
+                }
+              ]
+            })
+          }
+        }
+        const delta = { role: 'assistant', tool_calls: [call] }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        res.end(
+          'data: ' +
+            JSON.stringify({ choices: [{ index: 0, delta, finish_reason: 'tool_calls' }] }) +
+            '\n\ndata: [DONE]\n\n'
+        )
         return
       }
       const content = body.includes('会话标题')
@@ -714,6 +747,10 @@ try {
   assert.equal(await bubbles.count(), 2)
   assert.equal(await input.inputValue(), '修改后的内容')
   manifest.prompt = 'bubble before startup, retry, identical turns, edit after rejection'
+  await checkInteractionRetry(page)
+  manifest.interaction = 'failed reply retained and retried'
+  await checkRuntimeRestart(page, root)
+  manifest.settings = 'workspace skills retained after restart and changing default model'
   await writeFile(join(run, 'manifest.json'), JSON.stringify(manifest, null, 2))
   console.log(manifest)
 } catch (error) {

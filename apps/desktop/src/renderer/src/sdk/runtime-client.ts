@@ -53,15 +53,10 @@ export interface StreamSessionOptions {
 }
 
 export class RuntimeClient {
-  private baseUrl: string
-  private authToken: string | null
+  private readonly baseUrl: string
+  private readonly authToken: string | null
 
   constructor(config: RuntimeClientConfig) {
-    this.baseUrl = config.baseUrl.replace(/\/+$/, '')
-    this.authToken = config.authToken
-  }
-
-  public configure(config: RuntimeClientConfig): void {
     this.baseUrl = config.baseUrl.replace(/\/+$/, '')
     this.authToken = config.authToken
   }

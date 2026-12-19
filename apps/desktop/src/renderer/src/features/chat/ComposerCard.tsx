@@ -1,7 +1,7 @@
+import { useConnectionStore } from '@renderer/stores/connection-store'
 import { openTab } from '@renderer/stores/sidebar-store'
 import { useRef } from 'react'
 import { ArrowUp, File as FileIcon, FileCode, FileText, Paperclip, Square, X } from 'lucide-react'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
 import { ComposerInput } from './ComposerInput'
@@ -72,7 +72,7 @@ export function ComposerCard({
   const files = draft?.files ?? []
   const hasContent = Boolean(draft?.text.trim() || images.length || files.length)
 
-  const connection = useRuntimeStore((s) => s.connection)
+  const connection = useConnectionStore((s) => s.connection)
 
   const submitting = useSessionStore((s) =>
     Boolean(s.activeSessionId && s.submittingSessionIds[s.activeSessionId])

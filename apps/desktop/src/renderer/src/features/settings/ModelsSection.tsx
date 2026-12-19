@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSettingsStore } from '@renderer/stores/settings-store'
+import { useProvidersStore } from '@renderer/stores/providers-store'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
+import { useMemo, useRef, useState } from 'react'
 import {
   Check,
   ChevronDown,
@@ -21,7 +24,6 @@ import type {
   ModelRef,
   ProviderInfo
 } from '@renderer/sdk/runtime-types'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { toast } from '@renderer/ui/toast'
@@ -35,7 +37,6 @@ import {
 import {
   buildCustomProviderPayloadWithModels,
   buildCustomProviderUpsertPayload,
-  buildSettingsUpdateWithDefaultModel,
   createEditCustomModelDraft,
   createEditCustomProviderDraft,
   createEmptyCustomModelDraft,
@@ -78,18 +79,19 @@ interface DiscoveryState {
  * - 支持为内置或自定义供应商新增/编辑模型参数与自动拉取 /models。
  */
 export function ModelsSection(): React.JSX.Element {
-  const settings = useRuntimeStore((s) => s.settings)
-  const providers = useRuntimeStore((s) => s.providers)
-  const refreshProviders = useRuntimeStore((s) => s.refreshProviders)
-  const reloadProviders = useRuntimeStore((s) => s.reloadProviders)
-  const connectProvider = useRuntimeStore((s) => s.connectProvider)
-  const disconnectProvider = useRuntimeStore((s) => s.disconnectProvider)
-  const upsertCustomProvider = useRuntimeStore((s) => s.upsertCustomProvider)
-  const deleteCustomProvider = useRuntimeStore((s) => s.deleteCustomProvider)
-  const upsertProviderCustomModel = useRuntimeStore((s) => s.upsertProviderCustomModel)
-  const deleteProviderCustomModel = useRuntimeStore((s) => s.deleteProviderCustomModel)
-  const discoverModels = useRuntimeStore((s) => s.discoverModels)
-  const saveSettings = useRuntimeStore((s) => s.saveSettings)
+  const settings = useSettingsStore((s) => s.settings)
+  const providers = useProvidersStore((s) => s.providers)
+  const providersError = useProvidersStore((s) => s.providersError)
+  const settingsError = useSettingsStore((s) => s.settingsError)
+  const reloadProviders = useProvidersStore((s) => s.reloadProviders)
+  const connectProvider = useProvidersStore((s) => s.connectProvider)
+  const disconnectProvider = useProvidersStore((s) => s.disconnectProvider)
+  const upsertCustomProvider = useProvidersStore((s) => s.upsertCustomProvider)
+  const deleteCustomProvider = useProvidersStore((s) => s.deleteCustomProvider)
+  const upsertProviderCustomModel = useProvidersStore((s) => s.upsertProviderCustomModel)
+  const deleteProviderCustomModel = useProvidersStore((s) => s.deleteProviderCustomModel)
+  const discoverModels = useProvidersStore((s) => s.discoverModels)
+  const saveSettings = useSettingsStore((s) => s.saveSettings)
 
   const selectedModel = useWorkbenchStore((s) => s.selectedModel)
   const setSelectedModel = useWorkbenchStore((s) => s.setSelectedModel)
@@ -126,13 +128,6 @@ export function ModelsSection(): React.JSX.Element {
   const [expandedProviders, setExpandedProviders] = useState<Record<string, boolean>>({})
 
   const [saving, setSaving] = useState(false)
-
-  // 首次打开且尚未拉取供应商目录时自动触发加载
-  useEffect(() => {
-    if (providers.length === 0) {
-      void refreshProviders()
-    }
-  }, [providers.length, refreshProviders])
 
   const connectedBuiltinProviders = useMemo(
     () => providers.filter((p) => p.source === 'builtin' && p.connected),
@@ -248,11 +243,11 @@ export function ModelsSection(): React.JSX.Element {
     }
     setSaving(true)
     try {
-      const payload = buildSettingsUpdateWithDefaultModel(settings, {
+      const default_model = {
         provider_id: providerId,
         model_id: modelId
-      })
-      await saveSettings(payload)
+      }
+      await saveSettings({ default_model })
       setSelectedModel(null)
       toast.success(`已将「${displayName}」设为当前使用模型`)
     } catch (err) {
@@ -366,7 +361,7 @@ export function ModelsSection(): React.JSX.Element {
     setSaving(true)
     try {
       await reloadProviders()
-      const available = useRuntimeStore.getState().providers
+      const available = useProvidersStore.getState().providers
       if (
         selectedModel &&
         !available.some(
@@ -399,14 +394,11 @@ export function ModelsSection(): React.JSX.Element {
       if (isRenaming && oldId) {
         if (activeDefaultModel?.provider_id === oldId) {
           const stillHasModel = payload.models?.some((m) => m.id === activeDefaultModel.model_id)
-          await saveSettings(
-            buildSettingsUpdateWithDefaultModel(
-              settings,
-              stillHasModel
-                ? { provider_id: providerId, model_id: activeDefaultModel.model_id }
-                : null
-            )
-          )
+          await saveSettings({
+            default_model: stillHasModel
+              ? { provider_id: providerId, model_id: activeDefaultModel.model_id }
+              : null
+          })
         }
         await deleteCustomProvider(oldId)
       }
@@ -491,12 +483,9 @@ export function ModelsSection(): React.JSX.Element {
         activeDefaultModel?.provider_id === targetProvider.id &&
         activeDefaultModel?.model_id === originalId
       ) {
-        await saveSettings(
-          buildSettingsUpdateWithDefaultModel(settings, {
-            provider_id: targetProvider.id,
-            model_id: parsed.id
-          })
-        )
+        await saveSettings({
+          default_model: { provider_id: targetProvider.id, model_id: parsed.id }
+        })
       }
       if (
         originalId &&
@@ -578,7 +567,8 @@ export function ModelsSection(): React.JSX.Element {
 
   return (
     <div className="space-y-5">
-      {/* Header Row */}
+      <InlineNotice message={providersError} />
+      <InlineNotice message={settingsError} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-heading font-semibold text-fg">模型与供应商</h2>

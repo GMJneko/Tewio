@@ -1,9 +1,10 @@
+import { useSettingsStore } from '@renderer/stores/settings-store'
+import { useProvidersStore } from '@renderer/stores/providers-store'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { formatVariantLabel } from '@renderer/sdk/model-format'
 import { groupAvailableModelsByProvider, resolveActiveModel } from '@renderer/sdk/model-selection'
 import type { ProviderModelInfo, ThinkingLevel } from '@renderer/sdk/runtime-types'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { MENU_CLASSES } from '@renderer/ui/menu-styles'
@@ -23,8 +24,8 @@ const HOVER_CLOSE_DELAY_MS = 140
  * - 所有支持思考等级的模型均在行尾展示右箭头，悬停即可在右侧弹出思考等级选择浮层。
  */
 export function ModelSelector(): React.JSX.Element {
-  const settings = useRuntimeStore((s) => s.settings)
-  const providers = useRuntimeStore((s) => s.providers)
+  const settings = useSettingsStore((s) => s.settings)
+  const providers = useProvidersStore((s) => s.providers)
 
   const selectedModel = useWorkbenchStore((s) => s.selectedModel)
   const setSelectedModel = useWorkbenchStore((s) => s.setSelectedModel)

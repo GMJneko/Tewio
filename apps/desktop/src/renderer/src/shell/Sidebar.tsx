@@ -1,3 +1,4 @@
+import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useMemo, useState } from 'react'
 import { Collapsible } from 'radix-ui'
 import {
@@ -17,7 +18,6 @@ import {
 } from 'lucide-react'
 import type { SessionSummary } from '@renderer/sdk/runtime-types'
 import { useSessionNotifications } from '@renderer/stores/notification-store'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { AnimatedTitle } from '@renderer/ui/AnimatedTitle'
@@ -53,7 +53,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
   const openSession = useSessionStore((s) => s.openSession)
   const startNewTask = useSessionStore((s) => s.startNewTask)
 
-  const connection = useRuntimeStore((s) => s.connection)
+  const connection = useConnectionStore((s) => s.connection)
 
   const [hostTab, setHostTab] = useState<'local' | 'cloud'>('local')
   const [collapsedDirs, setCollapsedDirs] = useState<Record<string, boolean>>({})

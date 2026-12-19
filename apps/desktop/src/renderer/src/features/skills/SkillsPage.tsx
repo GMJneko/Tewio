@@ -1,19 +1,14 @@
-import { useEffect } from 'react'
+import { useSkillsStore } from '@renderer/stores/skills-store'
 import { FolderSearch, RefreshCw, Sparkles } from 'lucide-react'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 
 export function SkillsPage(): React.JSX.Element {
   const selectedWorkspaceDir = useWorkbenchStore((s) => s.selectedWorkspaceDir)
-  const skills = useRuntimeStore((s) => s.skills)
-  const skillsError = useRuntimeStore((s) => s.skillsError)
-  const refreshSkills = useRuntimeStore((s) => s.refreshSkills)
-
-  useEffect(() => {
-    void refreshSkills(selectedWorkspaceDir)
-  }, [selectedWorkspaceDir, refreshSkills])
+  const skills = useSkillsStore((s) => s.skills)
+  const skillsError = useSkillsStore((s) => s.skillsError)
+  const refreshSkills = useSkillsStore((s) => s.refreshSkills)
 
   return (
     <ScrollArea className="flex-1 px-8 py-7" contentClassName="mx-auto max-w-[820px] space-y-6">
@@ -26,7 +21,7 @@ export function SkillsPage(): React.JSX.Element {
         </div>
         <button
           type="button"
-          onClick={() => void refreshSkills(selectedWorkspaceDir)}
+          onClick={() => void refreshSkills()}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-control border border-card bg-surface px-3 py-1.5 text-ui font-medium text-fg hover:bg-hover"
         >
           <RefreshCw className="h-3.5 w-3.5" />

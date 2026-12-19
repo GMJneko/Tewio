@@ -4,9 +4,6 @@ import type {
   CustomProviderModel,
   DiscoveredModel,
   InputModality,
-  LocalSettingsResponse,
-  LocalSettingsUpdate,
-  ModelRef,
   ProviderInfo,
   ProviderModelInfo,
   ThinkingLevel
@@ -195,11 +192,6 @@ export interface CustomProviderFormDraft {
   apiKeyAction: 'keep' | 'clear' | 'set'
   apiKeyInput: string
   models: CustomProviderModel[]
-}
-
-export interface BuiltSettingsUpdate extends LocalSettingsUpdate {
-  default_model: ModelRef | null
-  skills: string[]
 }
 
 /** 将统一目录中的 ProviderModelInfo 还原为可编辑的 CustomProviderModel 规格。 */
@@ -417,27 +409,5 @@ export function buildCustomProviderPayloadWithModels(
     base_url: provider.base_url,
     api_protocol: provider.api_protocol ?? 'openai-completions',
     models: models.map((m) => ({ ...m }))
-  }
-}
-
-/** 构造更新全局默认模型的设置载荷（同时适用于内置供应商与自定义兼容服务），保留既有 Skill 路径。 */
-export function buildSettingsUpdateWithDefaultModel(
-  current: LocalSettingsResponse | null,
-  defaultModel: ModelRef | null
-): BuiltSettingsUpdate {
-  return {
-    default_model: defaultModel,
-    skills: current?.skills ?? []
-  }
-}
-
-/** 构造更新自定义 Skill 扫描目录列表的设置载荷，同时保留全局默认模型。 */
-export function buildSettingsUpdateWithSkills(
-  current: LocalSettingsResponse | null,
-  skills: string[]
-): BuiltSettingsUpdate {
-  return {
-    default_model: current?.default_model ?? null,
-    skills
   }
 }

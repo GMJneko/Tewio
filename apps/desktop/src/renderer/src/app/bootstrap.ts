@@ -1,3 +1,9 @@
+import { useConnectionStore } from '@renderer/stores/connection-store'
+import { useSessionStore } from '@renderer/stores/session-store'
+import { useProvidersStore } from '@renderer/stores/providers-store'
+import { useSettingsStore } from '@renderer/stores/settings-store'
+import { useSkillsStore } from '@renderer/stores/skills-store'
+import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { chatPageContribution } from '@renderer/features/chat'
 import { defaultInspectorWidgets } from '@renderer/features/inspector-widgets'
 import { mcpPageContribution } from '@renderer/features/mcp'
@@ -84,9 +90,27 @@ export function bootstrapWorkbench(): () => void {
     Component: FileView
   })
   const unsubscribeNotifications = trackSessionNotifications()
+  const onConnection = (): void => {
+    useSessionStore.getState().connectionChanged()
+    if (useConnectionStore.getState().client) {
+      void useSettingsStore.getState().refreshSettings()
+      void useProvidersStore.getState().refreshProviders()
+      void useSkillsStore.getState().refreshSkills()
+    }
+  }
+  const unsubscribeConnection = useConnectionStore.subscribe((next, prev) => {
+    if (next.client !== prev.client) onConnection()
+  })
+  if (useConnectionStore.getState().client) onConnection()
+  const unsubscribeWorkspace = useWorkbenchStore.subscribe((next, prev) => {
+    if (next.selectedWorkspaceDir !== prev.selectedWorkspaceDir)
+      void useSkillsStore.getState().refreshSkills()
+  })
   const unsubscribeBrowser = desktop().onBrowserState(browserState)
   const unsubscribeClose = desktop().onPrepareClose(prepareClose)
   return () => {
+    unsubscribeWorkspace()
+    unsubscribeConnection()
     unsubscribeNotifications()
     unsubscribeBrowser()
     unsubscribeClose()

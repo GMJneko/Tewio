@@ -260,7 +260,7 @@ apps/desktop/src/
 
 ### 6.1 Store 划分
 
-**【整改】** 现在 `workbench-store` 同时管导航、布局、弹窗、工作区收藏、模型/思考级别/agent 选择；`runtime-store` 同时管连接、设置、Provider、Skill。按领域拆成：
+连接、设置、供应商和技能分别管理。布局、导航、工作区和输入偏好目前由 workbench-store 管理。
 
 | Store | 职责 | 是否持久化 |
 | :--- | :--- | :--- |
@@ -323,26 +323,14 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 ### 6.3 跨 store 协作
 
 - store 之间只能调用对方**公开的 action 或 `getState()` 只读取值**，不能直接 `setState` 别的 store。
-- **【整改】** `session-store` 通过 `useRuntimeStore.getState().client` 拿客户端，这个方式保留，但统一封装成 `connection-store` 导出的 `requireClient()`：未就绪时抛出类型化的 `RuntimeNotReadyError`。
+- 连接建立或重启时创建新的 `RuntimeClient`。连接中断时清空客户端，取消旧流，重新连接后刷新列表、当前快照、设置、供应商和所选工作区技能。旧连接的响应不能回写新状态。
 - 组件里不允许出现 `useXxxStore.getState()`（事件回调除外）；feature 的 `index.ts` 描述符中 `onSelect` 调用 action 属于允许范围。
 
 ### 6.4 资源型 store 的变更模式
 
-**【整改】** `runtime-store` 的每个 action 都重复“判断 client → 调用 → 重新拉列表 → 失败时手动拼兜底列表”。手动拼兜底数据会造成前端状态和服务端不一致，必须去掉。统一写成：
+供应商变更成功后重新读取目录和设置。刷新失败保留上一次成功的数据，展示错误。写设置时只发送用户修改的字段。增删技能路径依赖完整路径列表，读取失败时暂停修改，重新读取后恢复。
 
-```ts
-async function mutate<T>(op: (c: RuntimeClient) => Promise<T>, refresh: Array<() => Promise<void>>): Promise<T> {
-  const result = await op(requireClient())
-  await Promise.allSettled(refresh.map((r) => r()))   // 刷新失败只记录错误，不伪造数据
-  return result
-}
-
-upsertCustomProvider: (id, input) =>
-  mutate((c) => c.upsertCustomProvider(id, input), [refreshProviders, refreshSettings])
-```
-
-- 服务端是唯一事实来源：变更成功后重新拉取；刷新失败时保留旧值，并设置 `error`。
-- `refreshXxx` 不能用 `.catch(() => [])` 吞错，否则 UI 无法区分“列表为空”和“请求失败”。
+问题是否待答由会话控制。回复和跳过操作以 HTTP 成功、SSE 确认或快照为准。请求失败保留卡片和输入，支持原地重试。
 
 ### 6.5 流式事件
 

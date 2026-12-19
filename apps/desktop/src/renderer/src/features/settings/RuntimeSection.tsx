@@ -1,7 +1,7 @@
+import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useCallback, useEffect, useState } from 'react'
 import { Copy, RefreshCw, Terminal } from 'lucide-react'
 import type { SidecarStatus } from '@shared/ipc-contracts'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { copyText } from '@renderer/ui/clipboard'
 import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
@@ -16,10 +16,10 @@ const STATUS_META: Record<SidecarStatus, { label: string; dotClass: string }> = 
 
 /** 设置页「运行时与诊断」分区：展示本地 Sidecar 连接状态、引擎信息、重启操作与最近 500 行诊断日志。 */
 export function RuntimeSection(): React.JSX.Element {
-  const connection = useRuntimeStore((s) => s.connection)
-  const runtimeError = useRuntimeStore((s) => s.error)
-  const initializing = useRuntimeStore((s) => s.initializing)
-  const restartSidecar = useRuntimeStore((s) => s.restartSidecar)
+  const connection = useConnectionStore((s) => s.connection)
+  const runtimeError = useConnectionStore((s) => s.error)
+  const initializing = useConnectionStore((s) => s.initializing)
+  const restartSidecar = useConnectionStore((s) => s.restartSidecar)
 
   const [logs, setLogs] = useState<string[]>([])
   const [loadingLogs, setLoadingLogs] = useState(false)

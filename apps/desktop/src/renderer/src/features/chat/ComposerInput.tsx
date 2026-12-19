@@ -1,3 +1,4 @@
+import { useConnectionStore } from '@renderer/stores/connection-store'
 import {
   useEffect,
   useId,
@@ -9,7 +10,6 @@ import {
 } from 'react'
 import { FileText, Minimize2, Puzzle, Sparkles } from 'lucide-react'
 import type { CommandInfo } from '@renderer/sdk/runtime-types'
-import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
@@ -39,7 +39,7 @@ export function ComposerInput({
   useImperativeHandle(ref, () => input.current!, [])
   const pendingCaret = useRef<number | null>(null)
   const listId = useId()
-  const client = useRuntimeStore((s) => s.client)
+  const client = useConnectionStore((s) => s.client)
   const selected = useWorkbenchStore((s) => s.selectedWorkspaceDir)
   const workspace = useSessionStore((s) => s.activeWorkspaceDir) ?? selected
   const running = useSessionStore((s) => (s.isStreaming ? s.activeSessionId : null))

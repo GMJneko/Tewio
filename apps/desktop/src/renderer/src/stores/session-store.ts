@@ -1,3 +1,6 @@
+import { useSettingsStore } from '@renderer/stores/settings-store'
+import { useProvidersStore } from '@renderer/stores/providers-store'
+import { useConnectionStore, isConnected } from '@renderer/stores/connection-store'
 import { create } from 'zustand'
 import { applyTranscriptEvent, TERMINAL_EVENT_TYPES } from '@tewio/protocol'
 import {
@@ -21,7 +24,6 @@ import type {
   SessionSummary,
   UserInput
 } from '@renderer/sdk/runtime-types'
-import { useRuntimeStore } from './runtime-store'
 import { useWorkbenchStore } from './workbench-store'
 
 const BACKGROUND_POLL_INTERVAL_MS = 2000
@@ -54,6 +56,7 @@ interface SessionStoreState {
   submittingSessionIds: Record<string, true>
   error: string | null
 
+  connectionChanged: () => void
   refreshSessions: () => Promise<void>
   renameSession: (sessionId: string, title: string) => Promise<void>
   deleteSession: (sessionId: string) => Promise<void>
@@ -219,7 +222,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   }
 
   const syncBackgroundPolling = (): void => {
-    const client = useRuntimeStore.getState().client
+    const client = useConnectionStore.getState().client
     if (!client || !hasActiveSessions()) {
       clearPollTimer()
       return
@@ -348,7 +351,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   }
 
   const fetchSessions = async (reportError: boolean): Promise<void> => {
-    const client = useRuntimeStore.getState().client
+    const client = useConnectionStore.getState().client
     if (!client) {
       clearPollTimer()
       return
@@ -376,7 +379,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
    * Runtime 尚未连接或视图已切换时返回 undefined。
    */
   const sessionReader = (sessionId: string, epoch: number): SessionReader | undefined => {
-    const client = useRuntimeStore.getState().client
+    const client = useConnectionStore.getState().client
     if (!client || !isCurrentView(epoch, sessionId)) return
     cancelActiveStream()
     const controller = new AbortController()
@@ -462,7 +465,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     submit: (client: RuntimeClient, sessionId: string) => Promise<void>
   ): Promise<boolean> => {
     const { activeSessionId: sessionId, isStreaming, submittingSessionIds } = get()
-    const client = useRuntimeStore.getState().client
+    const client = useConnectionStore.getState().client
     if (!sessionId || !isStreaming || !client || submittingSessionIds[sessionId]) return false
     const epoch = viewEpoch
     set((s) => ({
@@ -492,6 +495,27 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       else await client.queueMessage(sessionId, body)
       clearSent(sessionId, draft)
     })
+  }
+
+  // HTTP 确认和 SSE 均可先到，失败时保留原问题供用户重试。
+  async function respond(
+    id: string,
+    send: (client: RuntimeClient, session: string) => Promise<void>
+  ): Promise<void> {
+    const session = get().activeSessionId
+    if (!session) return
+    const epoch = viewEpoch
+    set({ error: null })
+    try {
+      const client = useConnectionStore.getState().client
+      if (!client) throw Error('本地 Runtime 尚未就绪')
+      await send(client, session)
+      if (isCurrentView(epoch, session))
+        set((s) => ({ pendingInteractions: s.pendingInteractions.filter((i) => i.id !== id) }))
+    } catch (error) {
+      if (isCurrentView(epoch, session))
+        set({ error: error instanceof Error ? error.message : String(error) })
+    }
   }
 
   return {
@@ -544,13 +568,30 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         outgoingPrompt: s.outgoingPrompt?.failure === null ? s.outgoingPrompt : null
       })),
 
+    connectionChanged: () => {
+      viewEpoch++
+      refreshSeq++
+      clearPollTimer()
+      cancelActiveStream()
+      const { activeSessionId } = get()
+      if (!useConnectionStore.getState().client) {
+        set({ isStreaming: false, loadingSession: false })
+        return
+      }
+      void fetchSessions(true)
+      if (activeSessionId) {
+        set({ loadingSession: true, error: null })
+        void syncSession(activeSessionId, viewEpoch)
+      }
+    },
     refreshSessions: () => fetchSessions(true),
 
     /** 重命名指定会话并更新会话列表。使写入前发出的列表请求失效；仅更新目标行，不切换当前会话或中断 SSE。 */
     renameSession: async (sessionId, title) => {
-      const client = useRuntimeStore.getState().client
+      const client = useConnectionStore.getState().client
       if (!client) throw new Error('本地 Runtime 尚未就绪')
       const summary = await client.renameSession(sessionId, { title })
+      if (!isConnected(client)) throw Error('连接已变更，请重新检查会话名称')
       refreshSeq += 1
       renameSeq += 1
       set((state) => ({
@@ -561,9 +602,10 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
 
     /** 删除指定会话并从会话列表移除。删除成功后清理对应草稿，仅在用户仍停留于被删会话时重置工作区视图。 */
     deleteSession: async (sessionId) => {
-      const client = useRuntimeStore.getState().client
+      const client = useConnectionStore.getState().client
       if (!client) throw new Error('本地 Runtime 尚未就绪')
       await client.deleteSession(sessionId)
+      if (!isConnected(client)) throw Error('连接已变更，请重新检查会话')
       refreshSeq += 1
       if (get().activeSessionId === sessionId) get().startNewTask()
       set((state) => {
@@ -595,7 +637,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     },
 
     openSession: async (session) => {
-      const client = useRuntimeStore.getState().client
+      const client = useConnectionStore.getState().client
       if (!client) return
       viewEpoch += 1
       const epoch = viewEpoch
@@ -628,7 +670,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       if (!draft || draft.reading) return
       const prompt = draftText(draft)
       if (!prompt && !draft.images?.length) return
-      const client = useRuntimeStore.getState().client
+      const client = useConnectionStore.getState().client
       if (!client) {
         set({ error: '本地 Runtime 尚未就绪' })
         return
@@ -677,11 +719,10 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       }))
       syncBackgroundPolling()
 
-      const rt = useRuntimeStore.getState()
       const resolvedModel = resolveActiveModel(
-        rt.providers,
+        useProvidersStore.getState().providers,
         wb.selectedModel,
-        rt.settings?.default_model
+        useSettingsStore.getState().settings?.default_model
       )
       const effectiveThinkingLevel = resolvedModel
         ? wb.selectedThinkingLevel !== null &&
@@ -718,7 +759,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         return
       }
 
-      wb.registerWorkspaces([workspaceDir])
+      if (isConnected(client)) wb.registerWorkspaces([workspaceDir])
       set((s) => ({
         submittingSessionIds: omitSessionFlag(s.submittingSessionIds, sessionId)
       }))
@@ -748,7 +789,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
 
     abortActiveTurn: async () => {
       const { activeSessionId, isStreaming } = get()
-      const client = useRuntimeStore.getState().client
+      const client = useConnectionStore.getState().client
       if (!activeSessionId || !isStreaming || !client) return
       const sessionId = activeSessionId
       const epoch = viewEpoch
@@ -761,36 +802,9 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       }
     },
 
-    replyInteraction: async (interactionId, body) => {
-      const { activeSessionId } = get()
-      const client = useRuntimeStore.getState().client
-      if (!client || !activeSessionId) return
-      const sessionId = activeSessionId
-      const epoch = viewEpoch
-      set({ error: null })
-      try {
-        await client.replyInteraction(sessionId, interactionId, body)
-      } catch (err) {
-        if (isCurrentView(epoch, sessionId)) {
-          set({ error: err instanceof Error ? err.message : String(err) })
-        }
-      }
-    },
-
-    cancelInteraction: async (interactionId, body) => {
-      const { activeSessionId } = get()
-      const client = useRuntimeStore.getState().client
-      if (!client || !activeSessionId) return
-      const sessionId = activeSessionId
-      const epoch = viewEpoch
-      set({ error: null })
-      try {
-        await client.cancelInteraction(sessionId, interactionId, body)
-      } catch (err) {
-        if (isCurrentView(epoch, sessionId)) {
-          set({ error: err instanceof Error ? err.message : String(err) })
-        }
-      }
-    }
+    replyInteraction: (id, body) =>
+      respond(id, (client, session) => client.replyInteraction(session, id, body)),
+    cancelInteraction: (id, body) =>
+      respond(id, (client, session) => client.cancelInteraction(session, id, body))
   }
 })
