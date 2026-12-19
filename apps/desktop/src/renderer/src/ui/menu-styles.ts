@@ -1,12 +1,12 @@
 import { cn } from './cn'
 
 const MENU_SURFACE_BASE =
-  'z-50 space-y-0.5 rounded-menu bg-menu concentric-p-1.5 text-menu-ink shadow-menu outline-none [-webkit-font-smoothing:auto] select-none'
+  'z-50 space-y-0.5 rounded-menu bg-menu concentric-p-1.5 text-menu-ink outline-none [-webkit-font-smoothing:auto] select-none'
 
 /**
  * Shared visual tokens/classes for all popup menus in Tewio Desktop
  * (DropdownMenu, ContextMenu, Select, MultiSelect, Popover, SlashMenu).
- * Backed by `--menu-*` and `--shadow-menu` variables in `tokens.css`.
+ * Backed by `--menu-*` and `--shadow-floating` variables in `tokens.css`.
  */
 export const MENU_CLASSES = {
   surface: `tewio-menu ${MENU_SURFACE_BASE}`,

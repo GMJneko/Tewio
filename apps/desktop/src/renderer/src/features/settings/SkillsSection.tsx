@@ -4,7 +4,8 @@ import type { SkillInfo } from '@renderer/sdk/runtime-types'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
-import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
+import { InlineNotice } from '@renderer/ui/InlineNotice'
+import { toast } from '@renderer/ui/toast'
 import { buildSettingsUpdateWithSkills } from '@renderer/sdk/model-format'
 
 const SOURCE_LABELS: Record<SkillInfo['source'], string> = {
@@ -26,7 +27,6 @@ export function SkillsSection(): React.JSX.Element {
 
   const [saving, setSaving] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   const configuredPaths = settings?.skills ?? []
 
@@ -45,17 +45,13 @@ export function SkillsSection(): React.JSX.Element {
 
   const updateConfiguredSkills = async (nextPaths: string[], successMsg: string): Promise<void> => {
     setSaving(true)
-    setFeedback(null)
     try {
       const payload = buildSettingsUpdateWithSkills(settings, nextPaths)
       await saveSettings(payload)
       await refreshSkills(selectedWorkspaceDir)
-      if (!useRuntimeStore.getState().skillsError) setFeedback({ kind: 'ok', text: successMsg })
+      if (!useRuntimeStore.getState().skillsError) toast.success(successMsg)
     } catch (err) {
-      setFeedback({
-        kind: 'err',
-        text: err instanceof Error ? err.message : String(err)
-      })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -65,7 +61,7 @@ export function SkillsSection(): React.JSX.Element {
     const dir = await window.tewioDesktop.pickWorkspaceDirectory()
     if (!dir) return
     if (configuredPaths.includes(dir)) {
-      setFeedback({ kind: 'ok', text: '该技能目录已在配置列表中' })
+      toast.success('该技能目录已在配置列表中')
       return
     }
     await updateConfiguredSkills([...configuredPaths, dir], '已添加自定义技能目录并刷新列表')
@@ -109,12 +105,6 @@ export function SkillsSection(): React.JSX.Element {
           </button>
         </div>
       </div>
-
-      {feedback && (
-        <InlineNotice kind={feedback.kind} message={feedback.text} className="tewio-fade-in-soft">
-          <NoticeAction onClick={() => setFeedback(null)}>关闭</NoticeAction>
-        </InlineNotice>
-      )}
 
       {/* Configured skill directories */}
       <section className="rounded-card border border-card bg-surface p-4">

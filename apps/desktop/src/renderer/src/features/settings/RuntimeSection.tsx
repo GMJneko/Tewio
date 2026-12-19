@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, RefreshCw, Terminal } from 'lucide-react'
+import { Copy, RefreshCw, Terminal } from 'lucide-react'
 import type { SidecarStatus } from '@shared/ipc-contracts'
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
+import { copyText } from '@renderer/ui/clipboard'
 import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 
@@ -22,7 +23,6 @@ export function RuntimeSection(): React.JSX.Element {
 
   const [logs, setLogs] = useState<string[]>([])
   const [loadingLogs, setLoadingLogs] = useState(false)
-  const [copiedKey, setCopiedKey] = useState<'url' | 'logs' | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -50,16 +50,6 @@ export function RuntimeSection(): React.JSX.Element {
       setLoadingLogs(false)
     }
   }, [])
-
-  const handleCopy = (key: 'url' | 'logs', text: string): void => {
-    if (!text) return
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopiedKey(key)
-      window.setTimeout(() => {
-        setCopiedKey((prev) => (prev === key ? null : prev))
-      }, 1500)
-    })
-  }
 
   const handleRestart = async (): Promise<void> => {
     await restartSidecar()
@@ -112,15 +102,11 @@ export function RuntimeSection(): React.JSX.Element {
             {connection?.baseUrl && (
               <button
                 type="button"
-                onClick={() => handleCopy('url', connection.baseUrl)}
+                onClick={() => void copyText(connection.baseUrl)}
                 title="复制服务地址"
                 className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-chip text-fg-muted hover:bg-hover hover:text-fg"
               >
-                {copiedKey === 'url' ? (
-                  <Check className="h-3.5 w-3.5 text-success" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
+                <Copy className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
@@ -159,20 +145,11 @@ export function RuntimeSection(): React.JSX.Element {
             <button
               type="button"
               disabled={logs.length === 0}
-              onClick={() => handleCopy('logs', logs.join('\n'))}
+              onClick={() => void copyText(logs.join('\n'))}
               className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control border border-card bg-surface px-2.5 text-caption font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:opacity-45"
             >
-              {copiedKey === 'logs' ? (
-                <>
-                  <Check className="h-3 w-3 text-success" />
-                  <span>已复制</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3 w-3" />
-                  <span>复制</span>
-                </>
-              )}
+              <Copy className="h-3 w-3" />
+              <span>复制</span>
             </button>
           </div>
         </div>

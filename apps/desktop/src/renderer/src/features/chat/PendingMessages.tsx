@@ -1,8 +1,7 @@
-import { useState } from 'react'
 import { Copy, CornerDownRight, Ellipsis, ListEnd, Pencil, Trash2 } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { useSessionStore } from '@renderer/stores/session-store'
-import { InlineNotice } from '@renderer/ui/InlineNotice'
+import { copyText } from '@renderer/ui/clipboard'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
 import { cn } from '@renderer/ui/cn'
 
@@ -13,7 +12,6 @@ const button =
 export function PendingMessages({ disabled }: { disabled: boolean }): React.JSX.Element | null {
   const queue = useSessionStore((s) => s.queue)
   const changePending = useSessionStore((s) => s.changePending)
-  const [copyError, setCopyError] = useState<string>()
   if (!queue.length) return null
 
   async function edit(id: string): Promise<void> {
@@ -22,18 +20,8 @@ export function PendingMessages({ disabled }: { disabled: boolean }): React.JSX.
     }
   }
 
-  async function copy(id: string, text: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopyError(undefined)
-    } catch {
-      setCopyError(id)
-    }
-  }
-
   return (
     <div className="mx-3 -mb-6 rounded-card border border-hairline bg-surface px-2 pt-1 pb-6">
-      {queue.some((item) => item.id === copyError) && <InlineNotice message="复制失败，请重试" />}
       <ul className="max-h-36 overflow-y-auto overscroll-contain" aria-label="待发消息">
         {queue.map(({ id, text, imageCount, state, delivery }) => {
           const pending = state === 'pending'
@@ -94,7 +82,7 @@ export function PendingMessages({ disabled }: { disabled: boolean }): React.JSX.
                     label="复制"
                     icon={<Copy className="size-4" />}
                     disabled={!text}
-                    onSelect={() => void copy(id, text)}
+                    onSelect={() => void copyText(text)}
                   />
                 </MenuContent>
               </DropdownMenu.Root>

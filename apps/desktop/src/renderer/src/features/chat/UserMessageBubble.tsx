@@ -1,8 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Pencil } from 'lucide-react'
+import { memo, useMemo } from 'react'
+import { Copy, Pencil } from 'lucide-react'
 import type { UserInput } from '@renderer/sdk/runtime-types'
 import { useSessionStore } from '@renderer/stores/session-store'
-import { cn } from '@renderer/ui/cn'
+import { copyText } from '@renderer/ui/clipboard'
 import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
 import { ImagePreview } from './ImagePreview'
 import { MessageText } from './MessageText'
@@ -25,26 +25,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
   startedAt: string
   canEdit: boolean
 }): React.JSX.Element {
-  const [copied, setCopied] = useState(false)
-  const timerRef = useRef<number | null>(null)
   const timeLabel = useMemo(() => formatMessageTime(startedAt), [startedAt])
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    }
-  }, [])
-
-  const handleCopy = (): void => {
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true)
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-      timerRef.current = window.setTimeout(() => {
-        setCopied(false)
-        timerRef.current = null
-      }, 1600)
-    })
-  }
 
   return (
     <div className="flex justify-end">
@@ -66,28 +47,17 @@ export const UserMessageBubble = memo(function UserMessageBubble({
             <MessageText text={text} />
           </div>
         )}
-        <div
-          className={cn(
-            'flex items-center gap-0.5 pt-1 pr-0.5 text-caption text-fg-secondary transition-opacity duration-150',
-            copied
-              ? 'opacity-100'
-              : 'opacity-0 group-hover/user:opacity-100 focus-within:opacity-100'
-          )}
-        >
+        <div className="flex items-center gap-0.5 pt-1 pr-0.5 text-caption text-fg-secondary opacity-0 transition-opacity duration-150 group-hover/user:opacity-100 focus-within:opacity-100">
           {timeLabel && <span className="mr-1.5 tabular-nums select-none">{timeLabel}</span>}
           {text && (
             <button
               type="button"
-              onClick={handleCopy}
-              title={copied ? '已复制' : '复制'}
-              aria-label={copied ? '已复制' : '复制'}
+              onClick={() => void copyText(text)}
+              title="复制"
+              aria-label="复制"
               className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
             >
-              {copied ? (
-                <Check className="h-4 w-4 text-fg" strokeWidth={1.85} />
-              ) : (
-                <Copy className="h-4 w-4" strokeWidth={1.85} />
-              )}
+              <Copy className="h-4 w-4" strokeWidth={1.85} />
             </button>
           )}
           {canEdit && (

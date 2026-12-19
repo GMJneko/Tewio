@@ -182,7 +182,7 @@ export function ComposerInput({
           align="start"
           sideOffset={8}
           inert={!menu}
-          className="w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-card shadow-floating ring-1 ring-hairline"
+          className="w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-card"
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
           onInteractOutside={(event) => {

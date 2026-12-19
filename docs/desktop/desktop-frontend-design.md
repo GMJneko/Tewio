@@ -99,7 +99,7 @@
 - 时长：微交互 `120ms`，面板展开/拉宽 `200ms`，缓动统一 `cubic-bezier(0.2, 0, 0, 1)`，由 Token `--ease-standard` 提供。
 - 遵守 `prefers-reduced-motion`，开启时关闭位移与逐字动画。
 - **浮层动效**：锚定控件的浮层（DropdownMenu、Select、Popover）统一使用 `.tewio-menu`，以 Radix `transform-origin` 为原点按 `data-side` 方向做小幅位移（6px）+ 缩放淡入（`160ms / 220ms`）；光标触发的右键菜单（ContextMenu）统一使用 `.tewio-context-menu`，复用同样的向下轻展淡入节奏（不做横向滑出），收口在 `ui/Menu.tsx`。下拉选择统一用 `ui/primitives/Select`（Radix Select），禁止原生 `<select>` 或自写弹出层。
-- **Dialog** 统一使用 `.tewio-dialog` 和 `.tewio-overlay`。面板无描边和外阴影，从中心展开（`96% → 100%`，`280ms`），关闭时收拢（`100% → 97.5%`，`180ms`）。静止时通过布局居中，不保留 `transform`。遮罩在 `240ms` 内淡入，应用 `10px` 背景模糊。由 Radix 控制退场和卸载。
+- **Dialog** 统一使用 `.tewio-dialog` 和 `.tewio-overlay`。面板沿用 §4.3 的浮层边缘，从中心展开（`96% → 100%`，`280ms`），关闭时收拢（`100% → 97.5%`，`180ms`）。静止时通过布局居中，不保留 `transform`。遮罩在 `240ms` 内淡入，应用 `10px` 背景模糊。由 Radix 控制退场和卸载。
 - **界面/组件入场不做上浮（translateY）动画**：页面切换与设置页分区统一使用 `CrossfadeView` 交叉淡化（旧页短暂留底、新页带不透明底色叠层淡入 ~150ms，消除白底闪烁）；内联卡片使用淡入配合轻微缩放（scale）；折叠展开（`.tewio-collapsible`）保留高度展开 + 淡入淡出 + 模糊过渡。位移只允许出现在“跟随触发点方向”的浮层弹出上。
 - **流式文本做逐字动画**：新增字符以短淡入（约 120ms）呈现，按 `requestAnimationFrame` 合批推进，不重复解析已渲染部分的 Markdown；轮次完成后移除动画包装，历史消息直接渲染。
 
@@ -171,6 +171,9 @@ Token 统一定义在 `app/styles/tokens.css`，**业务代码禁止写死色值
   - **语义圆角阶梯**：`rounded-composer`（26px，悬浮输入框/交互卡片）、`rounded-dialog`（22px，模态弹窗/悬浮概览卡/消息气泡）、`rounded-card`（20px，一级卡片/代码块/表格）、`rounded-menu`（16px，弹出菜单/浮层）、`rounded-panel`（14px，二级子卡/提示条/分段轨道）、`rounded-control`（12px，按钮/输入框/导航行/标准图标按钮）、`rounded-chip`（8px，微小标签/行内代码/微型图标按钮）。
   - **同心嵌套自动推导**：外层语义圆角自动发布 `--radius-outer` 并重置 `--radius-inset: 0px`；容器通过 `concentric-p-*`（同时设 `padding` 与 `--radius-inset`）或 `concentric-inset-*`（非对称内边距）声明内边距，内层贴角元素（菜单高亮项、选中阴影导航项、分段滑块等）使用 `rounded-nested` 自动推导 `max(8px, R_outer - inset)`。
   - 禁止 Tailwind 默认圆角（`rounded`、`rounded-sm/md/lg/xl/2xl`）与任意像素圆角（`rounded-[Npx]`），由 ESLint 强制拦截。
+- **浮层边缘**：所有悬浮面板统一使用 `shadow-floating`。由一圈 0.5px、8% 黑色的不模糊外描边和一层向下 1px、模糊 2px 的轻阴影组成。圆角按面板类型选择，外框不再叠加 `border`、`ring` 或其他阴影。内部控件的键盘焦点环保留。
+  - 弹窗、菜单、右键菜单和 Toast 通过 `.tewio-dialog`、`.tewio-menu`、`.tewio-context-menu`、`.tewio-toast` 自动应用。下拉框和 Popover 复用菜单样式。
+  - 新增独立悬浮面板时在外层使用 `shadow-floating`，例如悬浮概览和文件更新提示。普通页面卡片、输入框及其聚焦样式仍使用各自的语义 Token。
 - 层级 Token：`--z-drawer`、`--z-popover`、`--z-dialog`、`--z-toast`，不写零散的 `z-50`。
 
 ---
@@ -505,7 +508,9 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 ### 9.5 错误处理
 
 - 禁止空 `catch`。确实可以忽略的错误，要写一行注释说明原因（现有 `// Ignore` 会因 persist 迁移而消失）。
-- 用户触发的操作失败时，必须在 UI 上可见：内联错误或 Toast。
+- 临时操作反馈统一调用 `toast.success` 或 `toast.error`。全局 Toast 在窗口顶部居中，浮于弹窗之上，不占页面布局空间。白底圆角，边缘遵循 §4.3，成功用绿色图标，失败用红色图标。入场下滑淡入，退场上滑淡出，遵守减少动态效果偏好。
+- 成功提示 3 秒、失败提示 6 秒后自动关闭。悬停或聚焦时暂停，可手动关闭。同类同文案的重复提示重新计时，同时最多显示三条，其余排队。临时提示不写入后台消息列表。
+- 聊天执行错误、发送失败、文件冲突、需要重试或修复的持久状态保留在对应内容旁。待审批操作沿用交互卡片。
 - 错误转字符串统一用 `sdk/errors.ts` 的 `toErrorMessage(err)`，不要到处写 `err instanceof Error ? err.message : String(err)`。
 
 ### 9.6 Lint 与格式化（落到配置）

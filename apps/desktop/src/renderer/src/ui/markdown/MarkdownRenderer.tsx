@@ -7,7 +7,8 @@ import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import 'katex/dist/katex.min.css'
-import { Check, Code2, Copy } from 'lucide-react'
+import { Code2, Copy } from 'lucide-react'
+import { copyText } from '../clipboard'
 import { normalizeMathDelimiters } from './math-normalize'
 import { rehypeStreamFresh, type StreamCursor } from './rehype-stream-fresh'
 import { useStreamingText } from './use-streaming-text'
@@ -19,15 +20,6 @@ interface CodeBlockProps {
 }
 
 function CodeBlock({ language, rawCode, children }: CodeBlockProps): React.JSX.Element {
-  const [copied, setCopied] = useState(false)
-
-  const handleCopy = (): void => {
-    void navigator.clipboard.writeText(rawCode).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
-    })
-  }
-
   return (
     <div className="my-3 overflow-hidden rounded-card border border-hairline bg-subtle/60">
       <div className="flex items-center justify-between border-b border-hairline px-3.5 py-2 text-caption text-fg-secondary select-none">
@@ -37,15 +29,11 @@ function CodeBlock({ language, rawCode, children }: CodeBlockProps): React.JSX.E
         </span>
         <button
           type="button"
-          onClick={handleCopy}
+          onClick={() => void copyText(rawCode)}
           className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 text-caption text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
         >
-          {copied ? (
-            <Check className="h-3.5 w-3.5 text-success" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
-          )}
-          {copied ? '已复制' : '复制'}
+          <Copy className="h-3.5 w-3.5" />
+          复制
         </button>
       </div>
       <pre className="m-0 overflow-x-auto bg-transparent px-3.5 py-3 font-mono text-code text-fg">

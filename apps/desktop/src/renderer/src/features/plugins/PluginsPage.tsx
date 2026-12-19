@@ -5,6 +5,7 @@ import type { InstalledPlugin, PluginCatalog } from '@renderer/sdk/runtime-types
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
+import { toast } from '@renderer/ui/toast'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
 import { AddPluginDialog } from './AddPluginDialog'
@@ -165,7 +166,7 @@ export function PluginsPage(): React.JSX.Element {
       await action()
       refresh()
     } catch (err) {
-      setError(String(err))
+      toast.error(err)
       setBusy(false)
     }
   }

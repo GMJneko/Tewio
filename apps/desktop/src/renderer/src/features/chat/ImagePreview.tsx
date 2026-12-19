@@ -31,7 +31,7 @@ export function ImagePreview({ image, index, className }: ImagePreviewProps): Re
         <Dialog.Overlay className="tewio-overlay" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="tewio-dialog h-fit w-fit overflow-hidden bg-surface shadow-floating"
+          className="tewio-dialog h-fit w-fit overflow-hidden bg-surface"
         >
           <div className="flex min-w-48 items-center justify-between gap-5 py-2 pr-2 pl-4">
             <Dialog.Title className="text-ui font-medium text-fg">{label}</Dialog.Title>

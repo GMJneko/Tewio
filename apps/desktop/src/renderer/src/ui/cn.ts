@@ -11,7 +11,7 @@ const mergeClasses = extendTailwindMerge<'concentric-inset'>({
       'font-size': [
         { text: ['caption', 'label', 'ui', 'nav', 'body', 'code', 'heading', 'display'] }
       ],
-      shadow: [{ shadow: ['floating', 'menu', 'composer', 'composer-focus', 'tab'] }],
+      shadow: [{ shadow: ['floating', 'composer', 'composer-focus', 'tab'] }],
       rounded: [
         { rounded: ['composer', 'dialog', 'card', 'menu', 'panel', 'control', 'chip', 'nested'] }
       ],

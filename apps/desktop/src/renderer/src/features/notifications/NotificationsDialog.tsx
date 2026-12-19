@@ -34,7 +34,7 @@ export function NotificationsDialog(): React.JSX.Element {
         <Dialog.Overlay className="tewio-overlay" />
         <Dialog.Content
           onCloseAutoFocus={preventPointerCloseAutoFocus}
-          className="tewio-dialog h-fit w-[460px] overflow-hidden bg-surface shadow-floating"
+          className="tewio-dialog h-fit w-[460px] overflow-hidden bg-surface"
         >
           <div className="flex items-center gap-2 border-b border-hairline px-4 py-3">
             <Dialog.Title className="inline-flex items-center gap-2 text-heading font-semibold text-fg">

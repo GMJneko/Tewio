@@ -105,7 +105,7 @@ export function InspectorDrawer(): React.JSX.Element | null {
         )}
       >
         <aside className="my-3 mr-3.5 ml-2.5 flex max-h-[calc(100%-24px)] w-[264px] shrink-0 flex-col">
-          <div className="flex max-h-full flex-col overflow-hidden rounded-dialog border border-card bg-surface shadow-floating">
+          <div className="flex max-h-full flex-col overflow-hidden rounded-dialog bg-surface shadow-floating">
             {renderWidgetStack()}
           </div>
         </aside>

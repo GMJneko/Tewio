@@ -77,6 +77,7 @@ The right-hand overview and sidebar share a layout mode. Register sidebar views 
 #### Styling
 
 - Design tokens live in `app/styles/tokens.css`. Use semantic font sizes (`text-caption/ui/body/code/heading/display`) and semantic colors.
+- Floating surfaces use `shadow-floating` with semantic corners (desktop design §4.3). Dialogs, menus, popovers and toasts inherit it from their shared classes. Apply it directly to standalone floating panels. Avoid additional borders, rings or shadows on the same surface.
 - Lint rejects hard-coded hex colors in `className`, arbitrary pixel font sizes (`text-[11px]`) and Tailwind's default font sizes (`text-xs`…`text-xl`).
 
 ### Runtime layering (`services/agent-runtime/src`)

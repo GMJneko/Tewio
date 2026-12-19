@@ -2,6 +2,7 @@ import { FileReferenceContext } from '@renderer/ui/markdown/file-references'
 import { FileReference } from '@renderer/features/file-preview/FileReference'
 import { useEffect } from 'react'
 import { Tooltip } from 'radix-ui'
+import { Toaster } from '@renderer/ui/Toaster'
 import { NotificationsDialog } from '@renderer/features/notifications/NotificationsDialog'
 import { SettingsDialog } from '@renderer/features/settings/SettingsDialog'
 import { ToolRendererContext } from '@renderer/shell/contracts'
@@ -36,6 +37,7 @@ export function App(): React.JSX.Element {
     <FileReferenceContext.Provider value={FileReference}>
       <ToolRendererContext.Provider value={listToolRenderers}>
         <Tooltip.Provider delayDuration={300}>
+          <Toaster />
           <WorkbenchShell
             overlays={
               <>

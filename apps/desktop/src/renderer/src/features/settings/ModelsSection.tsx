@@ -24,7 +24,7 @@ import type {
 import { useRuntimeStore } from '@renderer/stores/runtime-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
-import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
+import { toast } from '@renderer/ui/toast'
 import { MENU_CLASSES } from '@renderer/ui/menu-styles'
 import { Popover, PopoverAnchor, PopoverContent } from '@renderer/ui/primitives/Popover'
 import {
@@ -126,7 +126,6 @@ export function ModelsSection(): React.JSX.Element {
   const [expandedProviders, setExpandedProviders] = useState<Record<string, boolean>>({})
 
   const [saving, setSaving] = useState(false)
-  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   // 首次打开且尚未拉取供应商目录时自动触发加载
   useEffect(() => {
@@ -157,7 +156,6 @@ export function ModelsSection(): React.JSX.Element {
   }
 
   const openAddProvider = (): void => {
-    setFeedback(null)
     setConfirmDisconnectId(null)
     setConfirmDeleteCustomId(null)
     setEditingCustomProvider(null)
@@ -173,7 +171,6 @@ export function ModelsSection(): React.JSX.Element {
   }
 
   const openBuiltinKeyEditor = (provider: ProviderInfo): void => {
-    setFeedback(null)
     setConfirmDisconnectId(null)
     setEditingCustomProvider(null)
     setEditingCustomModel(null)
@@ -188,7 +185,6 @@ export function ModelsSection(): React.JSX.Element {
   }
 
   const handleSelectFromCombobox = (next: AddPanelSelection): void => {
-    setFeedback(null)
     setAddSelection(next)
     setStagedModelDraft(null)
     setDiscovery(null)
@@ -206,23 +202,16 @@ export function ModelsSection(): React.JSX.Element {
     if (addSelection.kind !== 'builtin') return
     const key = providerApiKey.trim()
     if (!key) {
-      setFeedback({ kind: 'err', text: '请输入 API Key' })
+      toast.error('请输入 API Key')
       return
     }
     setSaving(true)
-    setFeedback(null)
     try {
       const updated = await connectProvider(addSelection.provider.id, key)
       closeAddPanel()
-      setFeedback({
-        kind: 'ok',
-        text: `已连接 ${updated.name}（共 ${updated.models.length} 个可用模型）`
-      })
+      toast.success(`已连接 ${updated.name}（共 ${updated.models.length} 个可用模型）`)
     } catch (err) {
-      setFeedback({
-        kind: 'err',
-        text: err instanceof Error ? err.message : String(err)
-      })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -231,19 +220,15 @@ export function ModelsSection(): React.JSX.Element {
   const handleDisconnectBuiltin = async (provider: ProviderInfo): Promise<void> => {
     if (saving) return
     setSaving(true)
-    setFeedback(null)
     try {
       await disconnectProvider(provider.id)
       if (selectedModel?.provider_id === provider.id) {
         setSelectedModel(null)
       }
       setConfirmDisconnectId(null)
-      setFeedback({ kind: 'ok', text: `已断开供应商 ${provider.name}` })
+      toast.success(`已断开供应商 ${provider.name}`)
     } catch (err) {
-      setFeedback({
-        kind: 'err',
-        text: err instanceof Error ? err.message : String(err)
-      })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -262,7 +247,6 @@ export function ModelsSection(): React.JSX.Element {
       return
     }
     setSaving(true)
-    setFeedback(null)
     try {
       const payload = buildSettingsUpdateWithDefaultModel(settings, {
         provider_id: providerId,
@@ -270,12 +254,9 @@ export function ModelsSection(): React.JSX.Element {
       })
       await saveSettings(payload)
       setSelectedModel(null)
-      setFeedback({ kind: 'ok', text: `已将「${displayName}」设为当前使用模型` })
+      toast.success(`已将「${displayName}」设为当前使用模型`)
     } catch (err) {
-      setFeedback({
-        kind: 'err',
-        text: err instanceof Error ? err.message : String(err)
-      })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -286,10 +267,9 @@ export function ModelsSection(): React.JSX.Element {
     if (!newCustomDraft) return
     const baseUrl = newCustomDraft.baseUrl.trim()
     if (!baseUrl || (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://'))) {
-      setFeedback({ kind: 'err', text: '请先填写正确的 Base URL（以 http:// 或 https:// 开头）' })
+      toast.error('请先填写正确的 Base URL（以 http:// 或 https:// 开头）')
       return
     }
-    setFeedback(null)
     setStagedModelDraft(null)
     setDiscovery({ target: 'new-custom', loading: true, error: null, models: [] })
     try {
@@ -310,7 +290,6 @@ export function ModelsSection(): React.JSX.Element {
   }
 
   const handleDiscoverForSavedCustom = async (providerId: string): Promise<void> => {
-    setFeedback(null)
     setEditingCustomModel(null)
     setEditingCustomProvider(null)
     setDiscovery({ target: providerId, loading: true, error: null, models: [] })
@@ -336,7 +315,7 @@ export function ModelsSection(): React.JSX.Element {
         (m) => m.id === parsed.id && m.id !== stagedModelDraft.originalId
       )
       if (duplicate) {
-        setFeedback({ kind: 'err', text: `模型 ID「${parsed.id}」已在列表中` })
+        toast.error(`模型 ID「${parsed.id}」已在列表中`)
         return
       }
       const nextModels =
@@ -345,9 +324,8 @@ export function ModelsSection(): React.JSX.Element {
           : [...newCustomDraft.models, parsed]
       setNewCustomDraft({ ...newCustomDraft, models: nextModels })
       setStagedModelDraft(null)
-      setFeedback(null)
     } catch (err) {
-      setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
+      toast.error(err)
     }
   }
 
@@ -363,13 +341,12 @@ export function ModelsSection(): React.JSX.Element {
     }
     setNewCustomDraft({ ...newCustomDraft, models: merged })
     setDiscovery(null)
-    setFeedback({ kind: 'ok', text: `已添加 ${incoming.length} 个模型到列表` })
+    toast.success(`已添加 ${incoming.length} 个模型到列表`)
   }
 
   const handleSaveNewCustomProvider = async (): Promise<void> => {
     if (!newCustomDraft) return
     setSaving(true)
-    setFeedback(null)
     try {
       const { providerId, payload } = buildCustomProviderUpsertPayload(
         newCustomDraft,
@@ -377,9 +354,9 @@ export function ModelsSection(): React.JSX.Element {
       )
       await upsertCustomProvider(providerId, payload)
       closeAddPanel()
-      setFeedback({ kind: 'ok', text: `已保存自定义供应商「${newCustomDraft.name.trim()}」` })
+      toast.success(`已保存自定义供应商「${newCustomDraft.name.trim()}」`)
     } catch (err) {
-      setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -401,9 +378,9 @@ export function ModelsSection(): React.JSX.Element {
       )
         setSelectedModel(null)
       setDiscovery(null)
-      setFeedback({ kind: 'ok', text: '已重新加载模型配置和凭据' })
+      toast.success('已重新加载模型配置和凭据')
     } catch (error) {
-      setFeedback({ kind: 'err', text: error instanceof Error ? error.message : String(error) })
+      toast.error(error)
     } finally {
       setSaving(false)
     }
@@ -411,7 +388,6 @@ export function ModelsSection(): React.JSX.Element {
   const handleSaveEditedCustomProvider = async (): Promise<void> => {
     if (!editingCustomProvider) return
     setSaving(true)
-    setFeedback(null)
     try {
       const { providerId, isRenaming, payload } = buildCustomProviderUpsertPayload(
         editingCustomProvider,
@@ -439,9 +415,9 @@ export function ModelsSection(): React.JSX.Element {
         setSelectedModel({ provider_id: providerId, model_id: selectedModel.model_id })
       }
       setEditingCustomProvider(null)
-      setFeedback({ kind: 'ok', text: '供应商配置已更新' })
+      toast.success('供应商配置已更新')
     } catch (err) {
-      setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -450,7 +426,6 @@ export function ModelsSection(): React.JSX.Element {
   const handleDeleteCustomProvider = async (providerId: string): Promise<void> => {
     if (saving) return
     setSaving(true)
-    setFeedback(null)
     try {
       await deleteCustomProvider(providerId)
       if (selectedModel?.provider_id === providerId) {
@@ -466,9 +441,9 @@ export function ModelsSection(): React.JSX.Element {
         setDiscovery(null)
       }
       setConfirmDeleteCustomId(null)
-      setFeedback({ kind: 'ok', text: '已删除自定义供应商' })
+      toast.success('已删除自定义供应商')
     } catch (err) {
-      setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -481,7 +456,6 @@ export function ModelsSection(): React.JSX.Element {
     if (!targetProvider) return
 
     setSaving(true)
-    setFeedback(null)
     try {
       const parsed = parseCustomModelDraft(editingCustomModel.draft)
       const originalId = editingCustomModel.draft.originalId
@@ -532,9 +506,9 @@ export function ModelsSection(): React.JSX.Element {
         setSelectedModel({ provider_id: targetProvider.id, model_id: parsed.id })
       }
       setEditingCustomModel(null)
-      setFeedback({ kind: 'ok', text: '模型配置已保存' })
+      toast.success('模型配置已保存')
     } catch (err) {
-      setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -548,7 +522,6 @@ export function ModelsSection(): React.JSX.Element {
     if (!targetProvider) return
 
     setSaving(true)
-    setFeedback(null)
     try {
       const existingModels = targetProvider.models.map(providerModelToCustomModel)
       const seen = new Set(existingModels.map((m) => m.id))
@@ -562,9 +535,9 @@ export function ModelsSection(): React.JSX.Element {
       const payload = buildCustomProviderPayloadWithModels(targetProvider, merged)
       await upsertCustomProvider(providerId, payload)
       setDiscovery(null)
-      setFeedback({ kind: 'ok', text: `已批量添加 ${incoming.length} 个模型` })
+      toast.success(`已批量添加 ${incoming.length} 个模型`)
     } catch (err) {
-      setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -576,7 +549,6 @@ export function ModelsSection(): React.JSX.Element {
   ): Promise<void> => {
     if (saving) return
     setSaving(true)
-    setFeedback(null)
     try {
       if (provider.source === 'builtin') {
         await deleteProviderCustomModel(provider.id, modelId)
@@ -596,9 +568,9 @@ export function ModelsSection(): React.JSX.Element {
       ) {
         setEditingCustomModel(null)
       }
-      setFeedback({ kind: 'ok', text: `已移除模型「${modelId}」` })
+      toast.success(`已移除模型「${modelId}」`)
     } catch (err) {
-      setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
+      toast.error(err)
     } finally {
       setSaving(false)
     }
@@ -634,13 +606,6 @@ export function ModelsSection(): React.JSX.Element {
           <span>添加供应商</span>
         </button>
       </div>
-
-      {/* Feedback Banner */}
-      {feedback && (
-        <InlineNotice kind={feedback.kind} message={feedback.text} className="tewio-fade-in-soft">
-          <NoticeAction onClick={() => setFeedback(null)}>关闭</NoticeAction>
-        </InlineNotice>
-      )}
 
       {/* Unified Add Provider Card */}
       {addPanelOpen && (
@@ -942,7 +907,6 @@ export function ModelsSection(): React.JSX.Element {
                           type="button"
                           disabled={saving}
                           onClick={() => {
-                            setFeedback(null)
                             setDiscovery(null)
                             setEditingCustomProvider(null)
                             setEditingCustomModel({
@@ -1139,7 +1103,6 @@ export function ModelsSection(): React.JSX.Element {
                               type="button"
                               disabled={saving}
                               onClick={() => {
-                                setFeedback(null)
                                 setDiscovery(null)
                                 setEditingCustomProvider(null)
                                 setEditingCustomModel({
@@ -1289,7 +1252,6 @@ export function ModelsSection(): React.JSX.Element {
                           type="button"
                           disabled={saving}
                           onClick={() => {
-                            setFeedback(null)
                             setDiscovery(null)
                             setEditingCustomProvider(null)
                             setEditingCustomModel({
@@ -1307,7 +1269,6 @@ export function ModelsSection(): React.JSX.Element {
                           type="button"
                           disabled={saving}
                           onClick={() => {
-                            setFeedback(null)
                             setDiscovery(null)
                             setEditingCustomModel(null)
                             setEditingCustomProvider(
@@ -1499,7 +1460,6 @@ export function ModelsSection(): React.JSX.Element {
                               type="button"
                               disabled={saving}
                               onClick={() => {
-                                setFeedback(null)
                                 setDiscovery(null)
                                 setEditingCustomProvider(null)
                                 setEditingCustomModel({

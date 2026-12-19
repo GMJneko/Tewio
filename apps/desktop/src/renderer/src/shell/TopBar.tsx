@@ -12,6 +12,7 @@ import type { ExternalAppKind } from '@shared/ipc-contracts'
 import { AnimatedTitle } from '@renderer/ui/AnimatedTitle'
 import { cn } from '@renderer/ui/cn'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
+import { toast } from '@renderer/ui/toast'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { pageRegistry } from './registries'
@@ -63,7 +64,7 @@ export function TopBar(): React.JSX.Element {
 
   const handleOpenExternal = (app: ExternalAppKind): void => {
     if (!workspaceDir) return
-    void window.tewioDesktop.openInExternalApp(workspaceDir, app).catch(() => undefined)
+    void window.tewioDesktop.openInExternalApp(workspaceDir, app).catch(toast.error)
   }
 
   return (

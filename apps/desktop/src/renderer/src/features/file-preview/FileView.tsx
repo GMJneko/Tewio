@@ -13,6 +13,7 @@ import {
   X,
   FileClock
 } from 'lucide-react'
+import { copyText } from '@renderer/ui/clipboard'
 import { FileTypeIcon } from '@renderer/ui/FileTypeIcon'
 import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
 import {
@@ -75,7 +76,6 @@ function TextFile({ tab }: { tab: FileTab }): React.JSX.Element | null {
     modes.set(tab, mode)
   }, [tab, mode])
   const [readError, setReadError] = useState('')
-  const [copied, setCopied] = useState(false)
   const [formatting, setFormatting] = useState(false)
   const [reading, setReading] = useState(false)
   const [noticeDismissed, dismissNotice] = useState(false)
@@ -112,15 +112,6 @@ function TextFile({ tab }: { tab: FileTab }): React.JSX.Element | null {
         id,
         (snapshot.text.startsWith('\uFEFF') ? '\uFEFF' : '') + value.replace(/\n/g, newline)
       )
-    }
-  }
-  const copyPath = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(key)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
-    } catch (err) {
-      setReadError(String(err))
     }
   }
   const iconButton =
@@ -208,16 +199,12 @@ function TextFile({ tab }: { tab: FileTab }): React.JSX.Element | null {
           )}
           <button
             type="button"
-            title={copied ? '已复制路径' : '复制文件路径'}
+            title="复制文件路径"
             aria-label="复制文件路径"
             className={iconButton}
-            onClick={() => void copyPath()}
+            onClick={() => void copyText(key)}
           >
-            {copied ? (
-              <Check className="size-3.5 text-success" />
-            ) : (
-              <Copy className="size-3.5" strokeWidth={1.75} />
-            )}
+            <Copy className="size-3.5" strokeWidth={1.75} />
           </button>
           <button
             type="button"
@@ -266,7 +253,7 @@ function TextFile({ tab }: { tab: FileTab }): React.JSX.Element | null {
           >
             <div
               key={updated ? 'updated' : 'locked'}
-              className="tewio-fade-in-soft pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full bg-surface py-1.5 pr-1.5 pl-3.5 text-ui text-fg shadow-menu"
+              className="tewio-fade-in-soft pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full bg-surface py-1.5 pr-1.5 pl-3.5 text-ui text-fg shadow-floating"
             >
               {updated ? (
                 <>

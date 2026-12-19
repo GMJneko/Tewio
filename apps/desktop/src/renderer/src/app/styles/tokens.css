@@ -73,11 +73,8 @@
   --text-display: 30px;
   --text-display--line-height: 40px;
 
-  /* Elevation scale → shadow-floating / shadow-menu / shadow-composer / shadow-composer-focus */
-  --shadow-floating: 0 8px 28px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
-  --shadow-menu:
-    0 0 0 0.5px var(--menu-border), 0 4px 12px rgba(0, 0, 0, 0.06),
-    0 12px 32px -4px rgba(0, 0, 0, 0.1);
+  /* 浮层用零模糊的半像素描边和短阴影，不占布局宽度。 */
+  --shadow-floating: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-composer:
     0 0 0 0.5px rgba(0, 0, 0, 0.09), 0 2px 6px rgba(15, 23, 42, 0.045),
     0 6px 22px -2px rgba(15, 23, 42, 0.085);
@@ -150,7 +147,6 @@
 
   /* Shared surface/ink tokens for all menus (Dropdown, ContextMenu, SlashMenu) */
   --menu-bg: #ffffff;
-  --menu-border: rgba(0, 0, 0, 0.08);
   --menu-ink: #0d0d0d;
   --menu-ink-muted: #52525b;
   --menu-icon: #71717a;
@@ -191,6 +187,7 @@
   --radius-dialog: 22px;
   --radius-composer: 26px;
   --radius-nested-min: 8px;
+  --z-toast: 100;
 }
 
 /*
@@ -553,6 +550,29 @@ body,
   }
 }
 
+@keyframes tewio-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes tewio-toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.tewio-toast[data-state='open'] {
+  animation: tewio-toast-in 200ms var(--tewio-ease-popover) backwards;
+}
+
+.tewio-toast[data-state='closed'] {
+  pointer-events: none;
+  animation: tewio-toast-out 140ms var(--tewio-ease-in) both;
+}
+
 @keyframes tewio-dialog-in {
   from {
     opacity: 0;
@@ -681,6 +701,13 @@ body,
 }
 
 @layer components {
+  .tewio-dialog,
+  .tewio-menu,
+  .tewio-context-menu,
+  .tewio-toast {
+    @apply shadow-floating;
+  }
+
   .tewio-dialog {
     @apply fixed inset-0 z-50 m-auto max-w-[92vw] focus:outline-none;
     --radius-outer: var(--radius-dialog);
@@ -851,6 +878,7 @@ body,
   .tewio-menu,
   .tewio-context-menu,
   .tewio-overlay,
+  .tewio-toast,
   .tewio-dialog,
   .tewio-collapsible,
   .tewio-crossfade-in,

@@ -17,6 +17,7 @@ import { fileName, type SidebarTab } from '@shared/inspector'
 import { FileTypeIcon } from '@renderer/ui/FileTypeIcon'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { cn } from '@renderer/ui/cn'
+import { toast } from '@renderer/ui/toast'
 
 function DiffDetailView({
   workspaceDir,
@@ -301,7 +302,6 @@ function Directory({
 }
 export function WorkspaceView({ tab, workspaceDir }: SidebarViewProps): React.JSX.Element | null {
   const [epoch, setEpoch] = useState(0)
-  const [error, setError] = useState('')
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
     () => expansion.get(tab) ?? new Set()
   )
@@ -334,10 +334,7 @@ export function WorkspaceView({ tab, workspaceDir }: SidebarViewProps): React.JS
             title="在系统文件管理器中打开"
             className={actionClass}
             onClick={() => {
-              setError('')
-              void desktop()
-                .openInExternalApp(workspaceDir, 'finder')
-                .catch((err) => setError(String(err)))
+              void desktop().openInExternalApp(workspaceDir, 'finder').catch(toast.error)
             }}
           >
             <FolderOpen className="size-3.5" strokeWidth={1.75} />
@@ -352,7 +349,6 @@ export function WorkspaceView({ tab, workspaceDir }: SidebarViewProps): React.JS
           </button>
         </div>
       </div>
-      <InlineNotice message={error} className="m-2" />
       <div className="min-h-0 flex-1 overflow-y-auto p-2 font-mono">
         <Directory
           key={epoch}

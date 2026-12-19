@@ -1,12 +1,13 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Collapsible } from 'radix-ui'
-import { Check, ChevronRight, Copy, Loader2, MoreHorizontal } from 'lucide-react'
+import { ChevronRight, Copy, Loader2, MoreHorizontal } from 'lucide-react'
 import {
   formatDurationZh,
   projectSessionToTimeline,
   type ProjectedTurn,
   type ProjectedTurnItem
 } from '@renderer/sdk/event-projection'
+import { copyText } from '@renderer/ui/clipboard'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
@@ -101,26 +102,6 @@ function ReplyActionBar({
   content: string
   visible: boolean
 }): React.JSX.Element {
-  const [copied, setCopied] = useState(false)
-  const timerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    }
-  }, [])
-
-  const handleCopy = (): void => {
-    void navigator.clipboard.writeText(content).then(() => {
-      setCopied(true)
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-      timerRef.current = window.setTimeout(() => {
-        setCopied(false)
-        timerRef.current = null
-      }, 1600)
-    })
-  }
-
   return (
     <div
       aria-hidden={!visible}
@@ -133,16 +114,12 @@ function ReplyActionBar({
         type="button"
         tabIndex={visible ? 0 : -1}
         disabled={!visible}
-        onClick={handleCopy}
-        title={copied ? '已复制' : '复制'}
-        aria-label={copied ? '已复制' : '复制'}
+        onClick={() => void copyText(content)}
+        title="复制"
+        aria-label="复制"
         className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg"
       >
-        {copied ? (
-          <Check className="h-4 w-4 text-fg" strokeWidth={1.85} />
-        ) : (
-          <Copy className="h-4 w-4" strokeWidth={1.85} />
-        )}
+        <Copy className="h-4 w-4" strokeWidth={1.85} />
       </button>
       <button
         type="button"
