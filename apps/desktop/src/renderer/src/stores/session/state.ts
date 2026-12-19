@@ -10,12 +10,15 @@ import type {
   SessionMessage,
   SessionStatus,
   SessionSummary,
+  TokenUsage,
   UserInput
 } from '@renderer/sdk/runtime-types'
 export interface SessionStoreState {
   sessions: SessionSummary[]
   /** 临时分支只展示此回复之后的对话，继承的历史仍由 Runtime 传给模型。 */
   afterMessageId?: string
+  /** 分支点之前的消息不在侧聊时间线内，保留其最近一次用量。 */
+  inheritedUsage?: TokenUsage | null
 
   activeSessionId: string | null
   activeWorkspaceDir: string | null

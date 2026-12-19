@@ -92,11 +92,21 @@ const server = createServer((req, res) => {
       const content = body.includes('会话标题')
         ? 'Example'
         : 'Check `sample.txt:2` and [outside](../outside.txt). Open docs/guide.md\n\n```\nsample.txt\n```'
+      const promptTokens = body.includes('仅在侧聊中追问') ? 63_040 : 40_000
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
       res.end(
         'data: ' +
           JSON.stringify({
-            choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: 'stop' }]
+            choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: 'stop' }],
+            usage: body.includes('检查示例文件')
+              ? {
+                  prompt_tokens: promptTokens,
+                  completion_tokens: 960,
+                  total_tokens: promptTokens + 960,
+                  prompt_tokens_details: { cached_tokens: 30_000, cache_write_tokens: 1000 },
+                  completion_tokens_details: { reasoning_tokens: 768 }
+                }
+              : undefined
           }) +
           '\n\ndata: [DONE]\n\n'
       )
@@ -137,7 +147,10 @@ async function seed(): Promise<void> {
           name: 'Fixture',
           base_url: host + '/v1',
           api_key: 'fixture',
-          models: [{ id: 'test-model' }]
+          models: [
+            { id: 'test-model', name: 'DeepSeek V4.1 Flash', context_limit: 128_000 },
+            { id: 'test-small', name: 'Small window', context_limit: 51_200 }
+          ]
         })
       })
       assert.ok(provider.ok, await provider.text())

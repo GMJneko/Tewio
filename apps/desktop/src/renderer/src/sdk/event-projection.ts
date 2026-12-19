@@ -45,15 +45,6 @@ export type ProjectedTurnItem =
       text: string
     }
 
-export interface ProjectedUsage {
-  input: number
-  output: number
-  reasoning: number
-  cacheRead: number
-  cacheWrite: number
-  totalTokens: number
-}
-
 export interface ProjectedTurn {
   id: string
   /** 已完成回复的真实消息 ID。轮次 ID 通常来自用户消息，不能用于创建会话分支。 */
@@ -64,14 +55,13 @@ export interface ProjectedTurn {
   startedAt: string
   completedAt: string | null
   durationMs: number | null
-  usage: ProjectedUsage | null
   error: string | null
 }
 
 export interface ProjectedTimeline {
   turns: ProjectedTurn[]
   pendingInteractions: InteractionRequest[]
-  latestUsage: ProjectedUsage | null
+  latestUsage: TokenUsage | null
   isRunning: boolean
 }
 
@@ -98,19 +88,27 @@ export function classifyTool(toolName: string): ToolCategory {
   return 'action'
 }
 
-function toProjectedUsage(tokens: TokenUsage | undefined | null): ProjectedUsage | null {
-  if (!tokens) return null
-  const input = Math.max(0, Math.round(tokens.input))
-  const output = Math.max(0, Math.round(tokens.output))
-  const reasoning = Math.max(0, Math.round(tokens.reasoning))
-  const cacheRead = Math.max(0, Math.round(tokens.cacheRead))
-  const cacheWrite = Math.max(0, Math.round(tokens.cacheWrite))
-  const totalTokens = Math.max(
-    Math.round(tokens.totalTokens),
-    input + output + reasoning + cacheRead + cacheWrite
-  )
-  if (totalTokens === 0) return null
-  return { input, output, reasoning, cacheRead, cacheWrite, totalTokens }
+/**
+ * 最近一次有效的模型用量已经包含此前的上下文和推理输出。压缩会使之前的读数失效，
+ * 包括侧聊继承的分支点读数，直到模型再次返回用量。
+ */
+export function latestContextUsage(
+  messages: readonly SessionMessage[],
+  inherited: TokenUsage | null = null
+): TokenUsage | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!
+    if (message.type === 'compaction') return null
+    if (
+      message.type === 'assistant' &&
+      message.stopReason !== 'aborted' &&
+      message.stopReason !== 'error' &&
+      message.tokens &&
+      message.tokens.totalTokens > 0
+    )
+      return message.tokens
+  }
+  return inherited
 }
 
 function toIso(ms: number): string {
@@ -164,7 +162,7 @@ function pushToolCall(
 type Notice = Extract<ProjectedTurnItem, { kind: 'notice' }>
 
 /** 每个视图独立复用已完成的轮次。消息引用或分组边界变化后重新投影。 */
-export function createTimelineProjector() {
+export function createTimelineProjector(inheritedUsage: TokenUsage | null = null) {
   const completed = new WeakMap<
     SessionMessage,
     { messages: SessionMessage[]; turn: ProjectedTurn }
@@ -176,7 +174,6 @@ export function createTimelineProjector() {
     notice: Notice | null = null
   ): ProjectedTimeline {
     const turns: ProjectedTurn[] = []
-    let latestUsage: ProjectedUsage | null = null
     for (let start = 0; start < messages.length;) {
       const first = messages[start]!
       let end = start + 1
@@ -196,10 +193,14 @@ export function createTimelineProjector() {
         if (!live) completed.set(first, { messages: group, turn })
       }
       turns.push(turn)
-      if (turn.usage) latestUsage = turn.usage
       start = end
     }
-    return { turns, pendingInteractions, latestUsage, isRunning }
+    return {
+      turns,
+      pendingInteractions,
+      latestUsage: latestContextUsage(messages, inheritedUsage),
+      isRunning
+    }
   }
 }
 
@@ -218,7 +219,6 @@ function projectTurn(
     startedAt,
     completedAt: startedAt,
     durationMs: null,
-    usage: null,
     error: null
   }
   for (const msg of messages) {
@@ -265,11 +265,6 @@ function projectTurn(
         !msg.content.some((part) => part?.type === 'tool')
           ? msg.id
           : undefined
-      const usage = toProjectedUsage(msg.tokens)
-      if (usage) {
-        turn.usage = usage
-      }
-
       const completedMs = msg.completed ?? msg.created
       turn.completedAt = toIso(completedMs)
       const startMs = Date.parse(turn.startedAt)

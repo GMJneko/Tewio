@@ -303,7 +303,11 @@ export function ConversationView({ header }: { header?: ReactNode }): React.JSX.
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const positionedSessionRef = useRef<string | null>(null)
-  const [projectSessionToTimeline] = useState(createTimelineProjector)
+  const inheritedUsage = useChatStore((s) => s.inheritedUsage)
+  const projectSessionToTimeline = useMemo(
+    () => createTimelineProjector(inheritedUsage),
+    [inheritedUsage]
+  )
   const timeline = useMemo(
     () =>
       projectSessionToTimeline(messages, isStreaming && !awaitingTurn, pendingInteractions, notice),
@@ -404,6 +408,7 @@ export function ConversationView({ header }: { header?: ReactNode }): React.JSX.
           >
             <ComposerCard
               isRunning={isRunning}
+              usage={timeline.latestUsage}
               placeholder={side && !isRunning ? '在 Side Chat 中提问' : undefined}
             />
           </InteractionBanner>

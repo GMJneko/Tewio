@@ -65,7 +65,7 @@ describe('event-projection', () => {
           reasoning: 10,
           cacheRead: 20,
           cacheWrite: 0,
-          totalTokens: 170
+          totalTokens: 160
         },
         stopReason: 'toolUse',
         created: BASE_MS + 2000,
@@ -101,6 +101,8 @@ describe('event-projection', () => {
       { id: 'summary', type: 'compaction', summary: 'Done', created: BASE_MS + 5100 }
     ])
     expect(compacted.turns[0]?.replyMessageId).toBe('msg_a2')
+    expect(compacted.latestUsage).toBeNull()
+    expect(projectSessionToTimeline(messages.slice(0, 2), true).latestUsage?.totalTokens).toBe(160)
     expect(turn.status).toBe('completed')
     expect(turn.items.map((item) => item.kind)).toEqual(['thinking', 'text', 'tool_group', 'text'])
 
@@ -120,6 +122,41 @@ describe('event-projection', () => {
       cacheWrite: 0,
       totalTokens: 170
     })
+  })
+
+  it('keeps the last successful measurement until compaction and uses the next reported usage', () => {
+    const messages: SessionMessage[] = []
+    const measure = (id: string, input: number, stopReason: string) => {
+      applyTranscriptEvent(messages, {
+        type: 'session.step.ended',
+        created: BASE_MS,
+        data: {
+          sessionId: 'session',
+          messageId: id,
+          stopReason,
+          tokens: {
+            input,
+            output: 30,
+            reasoning: 20,
+            cacheRead: 50,
+            cacheWrite: 20,
+            totalTokens: input + 100
+          }
+        }
+      })
+    }
+    measure('valid', 5000, 'stop')
+    measure('interrupted', 5500, 'aborted')
+    measure('failed', 5800, 'error')
+    expect(projectSessionToTimeline(messages).latestUsage?.totalTokens).toBe(5100)
+    applyTranscriptEvent(messages, {
+      type: 'session.compaction.ended',
+      created: BASE_MS,
+      data: { sessionId: 'session', messageId: 'compact', summary: 'Summary', aborted: false }
+    })
+    expect(projectSessionToTimeline(messages).latestUsage).toBeNull()
+    measure('next', 300, 'stop')
+    expect(projectSessionToTimeline(messages).latestUsage?.totalTokens).toBe(400)
   })
 
   it('projects live normalized events including reasoning, text, tools, and unified interactions', () => {

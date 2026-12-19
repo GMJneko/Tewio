@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { formatVariantLabel } from '@renderer/sdk/model-format'
 import { groupAvailableModelsByProvider, resolveActiveModel } from '@renderer/sdk/model-selection'
-import type { ProviderModelInfo, ThinkingLevel } from '@renderer/sdk/runtime-types'
+import type { ProviderModelInfo, ThinkingLevel, TokenUsage } from '@renderer/sdk/runtime-types'
+import { ContextUsageIndicator } from './ContextUsageIndicator'
 import { cn } from '@renderer/ui/cn'
 import { MENU_CLASSES } from '@renderer/ui/menu-styles'
 import {
@@ -23,7 +24,7 @@ const HOVER_CLOSE_DELAY_MS = 140
  * - 弹出面板按 Provider 分组平铺所有可用模型；
  * - 所有支持思考等级的模型均在行尾展示右箭头，悬停即可在右侧弹出思考等级选择浮层。
  */
-export function ModelSelector(): React.JSX.Element {
+export function ModelSelector({ usage }: { usage?: TokenUsage | null }): React.JSX.Element {
   const settings = useSettingsStore((s) => s.settings)
   const providers = useProvidersStore((s) => s.providers)
 
@@ -111,10 +112,11 @@ export function ModelSelector(): React.JSX.Element {
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
+      <ContextUsageIndicator usage={usage} limit={activeEntry?.model.context_limit} />
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="group inline-flex h-8 max-w-[280px] cursor-pointer items-center gap-1.5 rounded-nested px-2.5 text-ui font-normal text-fg transition-colors hover:bg-hover data-[state=open]:bg-hover"
+          className="group inline-flex h-8 min-w-0 max-w-[280px] cursor-default items-center gap-1.5 rounded-nested px-2.5 text-ui font-normal text-fg transition-colors hover:bg-hover data-[state=open]:bg-hover"
         >
           <span className="truncate">{triggerModelLabel}</span>
           {effectiveThinkingLabel && (

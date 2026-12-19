@@ -6,7 +6,7 @@ import { useSettingsStore } from '@renderer/stores/settings-store'
 import { useProvidersStore } from '@renderer/stores/providers-store'
 import { useConnectionStore, isConnected } from '@renderer/stores/connection-store'
 import { create, createStore, type StateCreator } from 'zustand'
-import type { SessionSummary } from '@renderer/sdk/runtime-types'
+import type { SessionSummary, TokenUsage } from '@renderer/sdk/runtime-types'
 import { assertImageCount, draftText } from '@renderer/sdk/attachments'
 import type { RuntimeClient } from '@renderer/sdk/runtime-client'
 import { emptyView, isActiveStatus, type SessionStoreState } from './session/state'
@@ -287,12 +287,13 @@ const sessionState: StateCreator<SessionStoreState> = (set, get) => {
 export const useSessionStore = create(sessionState)
 
 /** 从刚创建的临时分支开始。此时没有新增消息，首次发送可直接订阅自己的事件流。 */
-export function createSideChatStore(session: SessionSummary, afterMessageId: string) {
+export function createSideChatStore(fork: SessionSummary, msgId: string, usage: TokenUsage | null) {
   const store = createStore(sessionState)
   store.setState({
-    activeSessionId: session.session_id,
-    activeWorkspaceDir: session.workspace_dir,
-    afterMessageId
+    activeSessionId: fork.session_id,
+    activeWorkspaceDir: fork.workspace_dir,
+    afterMessageId: msgId,
+    inheritedUsage: usage
   })
   return store
 }

@@ -9,6 +9,9 @@ export async function checkPromptSubmission(
   manifest: Record<string, string | number>
 ): Promise<void> {
   const input = page.locator('[data-chat-input]')
+  const main = page.locator('[data-chat-view="main"]')
+  const meter = main.getByRole('meter', { name: '上下文窗口' })
+  assert.equal(await meter.getAttribute('aria-valuenow'), '0')
   // Stall the browser transport before acceptance, then disconnect once and retry for real.
   const prompt = '检查示例文件'
   const bubbles = page.locator('main').getByText(prompt, { exact: true }).and(page.locator('div'))
@@ -60,11 +63,33 @@ export async function checkPromptSubmission(
   await page.getByTitle('sample.txt:2', { exact: true }).first().waitFor()
   await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
   assert.equal(await bubbles.count(), 1)
+  assert.equal(await meter.getAttribute('aria-valuenow'), '32')
+  await main.locator('pre').getByText('sample.txt', { exact: true }).waitFor()
+  await meter.hover()
+  const usage = page.getByRole('tooltip')
+  await usage.waitFor()
+  assert.match(await usage.innerText(), /41K.*128K/s)
+  assert.match(await usage.innerText(), /缓存命中率.*75%/s)
+  await page.screenshot({
+    path: join(run, 'context-usage.png'),
+    scale: 'css',
+    animations: 'disabled'
+  })
+  const picker = page.getByRole('dialog')
+  await main.getByRole('button', { name: 'DeepSeek V4.1 Flash' }).click()
+  await picker.getByText('Small window', { exact: true }).click()
+  await picker.waitFor({ state: 'detached' })
+  assert.equal(await meter.getAttribute('aria-valuenow'), '80')
+  await main.getByRole('button', { name: 'Small window' }).click()
+  await picker.getByText('DeepSeek V4.1 Flash', { exact: true }).click()
+  await picker.waitFor({ state: 'detached' })
   await input.fill(prompt)
   await input.press('Enter')
   await page.getByTitle('sample.txt:2', { exact: true }).nth(1).waitFor()
   await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
   assert.equal(await bubbles.count(), 2)
+  // 第二次请求已经包含前文，不能把两轮用量相加。
+  assert.equal(await meter.getAttribute('aria-valuenow'), '32')
   // A rejected follow-up is editable. Editing invalidates retry for the original draft.
   await page.route(startUrl, (route) => route.abort('connectionfailed'), { times: 1 })
   await input.fill(prompt)
@@ -164,6 +189,7 @@ export async function checkPromptSubmission(
   assert.ok(response.request().postDataJSON().message_id)
   await assertReady('[fork]Example')
   await forkHere.first().waitFor()
+  assert.equal(await meter.getAttribute('aria-valuenow'), '32')
   assert.equal(await forkHere.count(), 1)
   assert.equal(await bubbles.count(), 1)
   assert.equal(await marker.count(), 0)
@@ -208,11 +234,14 @@ export async function checkPromptSubmission(
   assert.equal(kind, 'ephemeral')
   assert.ok(created.request().postDataJSON().initial_message)
   const side = page.getByRole('region', { name: 'Side Chat' })
+  const sideMeter = side.getByRole('meter', { name: '上下文窗口' })
+  assert.equal(await sideMeter.getAttribute('aria-valuenow'), '32')
   const sideInput = side.locator('[data-chat-input]')
   await sideInput.fill('仅在侧聊中追问')
   await sideInput.press('Enter')
   const quote = side.getByRole('button', { name: '引用到主会话' })
   await quote.waitFor()
+  assert.equal(await sideMeter.getAttribute('aria-valuenow'), '50')
   assert.equal(await quote.count(), 1)
   assert.equal(await side.getByText(prompt, { exact: true }).count(), 0)
   assert.equal(await sidebar.getByText('仅在侧聊中追问').count(), 0)
@@ -220,7 +249,9 @@ export async function checkPromptSubmission(
   await answer.press('Enter')
   await answer.waitFor({ state: 'hidden' })
   await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
-  const mainInput = page.locator('[data-chat-view="main"] [data-chat-input]')
+  const mainInput = main.locator('[data-chat-input]')
+  assert.equal(await meter.getAttribute('aria-valuenow'), '32')
+  manifest.context = 'window usage, cache hits, model switch, fork and independent side chat'
   await mainInput.fill('原草稿')
   await quote.click()
   assert.match(await mainInput.inputValue(), /^原草稿\n\n> Check/)

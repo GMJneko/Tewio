@@ -77,7 +77,7 @@ export function EmptyWelcomeView(): React.JSX.Element {
               <DropdownMenu.Trigger asChild>
                 <button
                   type="button"
-                  className="group inline-flex max-w-[260px] cursor-pointer items-center gap-1.5 rounded-nested px-2 py-1 text-left text-fg transition-colors hover:bg-black/[0.06] data-[state=open]:bg-black/[0.08]"
+                  className="group inline-flex max-w-[260px] cursor-default items-center gap-1.5 rounded-nested px-2 py-1 text-left text-fg transition-colors hover:bg-black/[0.06] data-[state=open]:bg-black/[0.08]"
                 >
                   <Folder className="h-4 w-4 shrink-0 text-fg" strokeWidth={1.7} />
                   <span className="truncate font-normal">

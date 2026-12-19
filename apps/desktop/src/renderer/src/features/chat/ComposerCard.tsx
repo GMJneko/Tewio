@@ -1,4 +1,5 @@
 import { desktop } from '@renderer/sdk/desktop-bridge'
+import type { TokenUsage } from '@renderer/sdk/runtime-types'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { openTab } from '@renderer/stores/sidebar-store'
 import { useRef } from 'react'
@@ -54,12 +55,14 @@ function RemoveAttachment({
 
 interface ComposerCardProps {
   isRunning?: boolean
+  usage?: TokenUsage | null
   placeholder?: string
   className?: string
 }
 
 export function ComposerCard({
   isRunning = false,
+  usage,
   placeholder,
   className
 }: ComposerCardProps): React.JSX.Element {
@@ -231,7 +234,7 @@ export function ComposerCard({
           松开鼠标添加文件或图片
         </span>
         <div className="ml-auto flex min-w-0 items-center gap-1.5">
-          <ModelSelector />
+          <ModelSelector usage={usage} />
 
           {isRunning ? (
             <button

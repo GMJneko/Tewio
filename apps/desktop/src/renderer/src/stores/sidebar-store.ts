@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import type { BrowserPage } from '@shared/ipc-contracts'
 import type { OpenTarget, SidebarTab } from '@shared/inspector'
 import { desktop } from '@renderer/sdk/desktop-bridge'
+import { latestContextUsage } from '@renderer/sdk/event-projection'
 import { attachDocument, prepareDocuments, releaseDocument } from './document-store'
 import { createSideChatStore, useSessionStore } from './session-store'
 import { isConnected, requireClient } from './connection-store'
@@ -88,7 +89,7 @@ export function openTab(target: OpenTarget): void {
 
 /** 同一条回复再次打开时复用标签。收起面板、切换主会话都保留独立的草稿和订阅。 */
 export function openSideChat(messageId: string, content: string): void {
-  const session = useSessionStore.getState().activeSessionId
+  const { activeSessionId: session, messages } = useSessionStore.getState()
   if (!session || deleting.has(session) || quitting) return
   useLayoutStore.getState().setInspectorMode('panel')
   opening = opening
@@ -97,6 +98,9 @@ export function openSideChat(messageId: string, content: string): void {
         (tab) => tab.kind === 'side-chat' && tab.messageId === messageId
       )
       if (existing) return selectTab(session, existing.id)
+      const boundary = messages.findIndex((message) => message.id === messageId)
+      if (boundary < 0) throw Error('找不到临时会话的起始回复')
+      const inheritedUsage = latestContextUsage(messages.slice(0, boundary + 1))
       const client = requireClient()
       const branch = await client.forkSession(session, {
         kind: 'ephemeral',
@@ -106,7 +110,7 @@ export function openSideChat(messageId: string, content: string): void {
       })
       if (!isConnected(client)) throw Error('连接已变更，请重新打开 Side Chat')
       const id = branch.session_id
-      sideChats.set(id, createSideChatStore(branch, messageId))
+      sideChats.set(id, createSideChatStore(branch, messageId, inheritedUsage))
       activate(session, {
         kind: 'side-chat',
         id,
