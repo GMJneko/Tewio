@@ -443,7 +443,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 ### 9.2 TypeScript
 
-- 开启 `strict`，并开启 `noUncheckedIndexedAccess`、`noImplicitOverride`。
+- Node 与 Web 都开启 `strict`、`noImplicitAny`、`noUncheckedIndexedAccess`、`noImplicitOverride`。
 - 禁止 `any`（必须用时写 `unknown` 再收窄）；禁止非空断言 `!`，除非紧跟注释说明为什么一定非空。
 - 联合类型的状态用判别联合，并用 `switch` 加 `satisfies never` 做穷尽检查。
 - 导出函数显式写返回类型；组件返回类型写 `React.JSX.Element`。
@@ -474,7 +474,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 ### 9.6 Lint 与格式化（落到配置）
 
-- `pnpm lint` 在桌面包中运行 Oxlint。`oxlint.config.mts` 用 `no-restricted-imports` 落实 §5.2 的分层边界，组装根 `app/` 不受这些导入限制。
+- `pnpm lint` 在桌面包中运行 Oxlint。`oxlint.config.mts` 用 `no-restricted-imports` 检查别名导入，`desktop/boundaries` 按文件所在层和 feature 校验相对路径，以及桌面桥接的访问位置。组装根 `app/` 可以跨层导入。
 - 禁用显式 `any`，要求类型导入，检查 React Hooks 和 Fast Refresh。非测试 TypeScript 文件超过 400 行时告警，空行和注释不计入。
 - `oxlint-style.mjs` 的 `tewio/style-tokens` 检查渲染层非测试文件中的字符串字面量，禁止硬编码十六进制色值、像素字号、默认字号、任意圆角值和默认圆角。
 - Prettier 以仓库现有 `.prettierrc.yaml` 为准，不单独争论格式。
@@ -498,7 +498,7 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 
 | # | 事项 | 涉及 |
 | :---: | :--- | :--- |
-| 1 | 增加 Oxlint 边界规则与样式禁用规则，接入 CI | `oxlint.config.mts` |
+| 1 | 将现有 Oxlint 分层与样式检查接入 CI | `oxlint.config.mts` |
 | 2 | 颜色映射为 Tailwind 主题色，批量替换 `[var(--…)]` 和硬编码色值 / 字号；Main 进程色值收敛到 `shared/theme.ts` | `tokens.css`、各组件、`main/index.ts` |
 
 ---

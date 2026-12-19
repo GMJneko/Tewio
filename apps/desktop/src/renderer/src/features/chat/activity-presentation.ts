@@ -109,7 +109,7 @@ function describeRunningTool(call: ProjectedToolCall): Omit<ActivityPresentation
 }
 
 function buildCompletedSummary(steps: ActivityStep[]): ActivityPresentation {
-  if (steps.length === 1 && steps[0].kind === 'thinking') {
+  if (steps.length === 1 && steps[0]?.kind === 'thinking') {
     const dur = formatDurationZh(steps[0].durationMs)
     return {
       stepKey: 'summary',
@@ -187,10 +187,11 @@ export function resolveActivityPresentation(
   }
   for (let i = steps.length - 1; i >= 0; i--) {
     const step = steps[i]
+    if (!step) continue
     if (step.kind === 'tool_group') {
       for (let j = step.toolCalls.length - 1; j >= 0; j--) {
         const call = step.toolCalls[j]
-        if (call.status === 'running') {
+        if (call?.status === 'running') {
           return { ...describeRunningTool(call), shimmer: true }
         }
       }

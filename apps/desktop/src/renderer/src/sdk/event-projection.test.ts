@@ -19,16 +19,16 @@ describe('event-projection', () => {
       created: BASE_MS,
       data: { sessionId: 'session', messageId: 'response' }
     })
-    expect(projectSessionToTimeline(messages, true).turns[0].items).toEqual([])
+    expect(projectSessionToTimeline(messages, true).turns[0]?.items).toEqual([])
     applyTranscriptEvent(messages, {
       type: 'session.reasoning.started',
       created: BASE_MS,
       data: { sessionId: 'session', messageId: 'response', ordinal: 0 }
     })
-    expect(projectSessionToTimeline(messages, true).turns[0].items).toMatchObject([
+    expect(projectSessionToTimeline(messages, true).turns[0]?.items).toMatchObject([
       { kind: 'thinking', streaming: true, text: '' }
     ])
-    expect(projectSessionToTimeline(messages).turns[0].items).toEqual([])
+    expect(projectSessionToTimeline(messages).turns[0]?.items).toEqual([])
   })
 
   it('projects persisted SessionMessage[] with reasoning, text, tool calls, and usage', () => {
@@ -92,16 +92,17 @@ describe('event-projection', () => {
     const timeline = projectSessionToTimeline(messages)
     expect(timeline.turns).toHaveLength(1)
     const turn = timeline.turns[0]
+    if (!turn) throw Error('Missing turn')
     expect(turn.user?.text).toBe('Check git status')
     expect(turn.status).toBe('completed')
     expect(turn.items.map((item) => item.kind)).toEqual(['thinking', 'text', 'tool_group', 'text'])
 
     const toolGroup = turn.items[2]
-    expect(toolGroup.kind).toBe('tool_group')
-    if (toolGroup.kind === 'tool_group') {
+    expect(toolGroup?.kind).toBe('tool_group')
+    if (toolGroup?.kind === 'tool_group') {
       expect(toolGroup.counts).toEqual({ actions: 0, reads: 0, commands: 1 })
-      expect(toolGroup.toolCalls[0].output).toBe('On branch main')
-      expect(toolGroup.toolCalls[0].status).toBe('completed')
+      expect(toolGroup.toolCalls[0]?.output).toBe('On branch main')
+      expect(toolGroup.toolCalls[0]?.status).toBe('completed')
     }
 
     expect(timeline.latestUsage).toEqual({
@@ -195,7 +196,7 @@ describe('event-projection', () => {
     for (const { event } of live) applyTranscriptEvent(messages, event)
     const active = projectSessionToTimeline(messages, true)
     expect(active.isRunning).toBe(true)
-    expect(active.turns[0].items.map((item) => item.kind)).toEqual([
+    expect(active.turns[0]?.items.map((item) => item.kind)).toEqual([
       'thinking',
       'text',
       'tool_group'
@@ -211,7 +212,7 @@ describe('event-projection', () => {
         output: 'All tests passed'
       }
     })
-    expect(projectSessionToTimeline(messages).turns[0].items.at(-1)).toMatchObject({
+    expect(projectSessionToTimeline(messages).turns[0]?.items.at(-1)).toMatchObject({
       toolCalls: [{ status: 'completed', output: 'All tests passed' }]
     })
   })
@@ -244,7 +245,7 @@ describe('event-projection', () => {
       created: BASE_MS + 100,
       data: { sessionId: 'ses_1', messageId: 'msg_a1', ordinal: 1, delta: 'Answer' }
     })
-    const liveItem = projectSessionToTimeline(live, true).turns[0].items.at(-1)
+    const liveItem = projectSessionToTimeline(live, true).turns[0]?.items.at(-1)
     const persisted: SessionMessage[] = [
       {
         id: 'msg_a1',
@@ -255,7 +256,7 @@ describe('event-projection', () => {
         completed: BASE_MS + 200
       }
     ]
-    const persistedItem = projectSessionToTimeline(persisted, false).turns[0].items.at(-1)
+    const persistedItem = projectSessionToTimeline(persisted, false).turns[0]?.items.at(-1)
     expect(liveItem?.id).toBe('msg_a1:text:0')
     expect(persistedItem?.id).toBe(liveItem?.id)
   })
@@ -289,16 +290,16 @@ it('keeps settled turns stable during deltas and invalidates them for corrected 
   })
   const next = projectSessionToTimeline(messages, true)
   expect(next.turns[0]).toBe(first.turns[0])
-  expect(next.turns[1].items[0]).toMatchObject({ text: 'new', streaming: true })
+  expect(next.turns[1]?.items[0]).toMatchObject({ text: 'new', streaming: true })
   const settled = projectSessionToTimeline(messages)
-  expect(settled.turns[1].status).toBe('completed')
-  expect(next.turns[1].status).toBe('running')
+  expect(settled.turns[1]?.status).toBe('completed')
+  expect(next.turns[1]?.status).toBe('running')
   const corrected = projectSessionToTimeline([
     question,
     { ...answer, content: [{ type: 'text', text: 'corrected' }] },
     followUp
   ])
-  expect(corrected.turns[0].items[0]).toMatchObject({ text: 'corrected' })
-  expect(projectSessionToTimeline([question, followUp]).turns[0].items).toEqual([])
+  expect(corrected.turns[0]?.items[0]).toMatchObject({ text: 'corrected' })
+  expect(projectSessionToTimeline([question, followUp]).turns[0]?.items).toEqual([])
   expect(projectSessionToTimeline([]).turns).toEqual([])
 })

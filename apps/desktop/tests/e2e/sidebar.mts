@@ -170,14 +170,13 @@ async function seed(): Promise<void> {
 
 async function guestVisible(expected: boolean): Promise<void> {
   for (let n = 0; n < 60; n++) {
-    const visible = await app!.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].contentView.children.some(
-        (v) =>
-          v.getVisible() &&
-          'webContents' in v &&
-          v.webContents !== BrowserWindow.getAllWindows()[0].webContents
+    const visible = await app!.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0]
+      if (!window) throw Error('Missing workbench window')
+      return window.contentView.children.some(
+        (v) => v.getVisible() && 'webContents' in v && v.webContents !== window.webContents
       )
-    )
+    })
     if (visible === expected) return
     await delay(50)
   }

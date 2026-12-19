@@ -27,7 +27,8 @@ it('round-trips rendered document edits with front matter, formatting, tasks, ta
   ].join('\n')
   const { prefix, body, suffix } = markdownParts(text)
   const doc = md.parse(body)
-  const heading = doc.content![0].content![0]
+  const heading = doc.content?.[0]?.content?.[0]
+  if (!heading) throw Error('Missing heading in parsed Markdown')
   heading.text = '修改后的标题'
   const written = prefix + md.serialize(doc) + suffix
   expect(written).toMatch(/^---\ntitle: 测试\n---\n\n# 修改后的标题/)

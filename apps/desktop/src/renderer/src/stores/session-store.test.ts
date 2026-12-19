@@ -226,20 +226,20 @@ describe('useSessionStore async races, session switching, and live stream sync',
     const store = useSessionStore.getState()
     await store.addAttachments([file, file])
     await store.submitPrompt()
-    const { prompt } = JSON.parse(request.mock.calls[0][1].body)
+    const { prompt } = JSON.parse(request.mock.calls[0]?.[1].body)
     expect(prompt.split(path)).toHaveLength(2)
     expect(prompt).not.toContain('private content')
-    expect(useSessionStore.getState().drafts[''].files).toEqual([{ path, size: file.size }])
+    expect(useSessionStore.getState().drafts['']?.files).toEqual([{ path, size: file.size }])
     useSessionStore.setState({ activeSessionId: 'edit', isStreaming: true })
     store.setDraft({ text: '看看这些', images: [png] })
     await store.addAttachments([file])
     await store.queueDraft()
-    expect(request.mock.calls[1][0]).toMatch(/\/queue$/)
-    const queued = JSON.parse(request.mock.calls[1][1].body)
+    expect(request.mock.calls[1]?.[0]).toMatch(/\/queue$/)
+    const queued = JSON.parse(request.mock.calls[1]?.[1].body)
     expect(queued.message).toContain(path)
     expect(queued.message).toContain('看看这些')
     expect(queued.images).toEqual([png])
-    expect(useSessionStore.getState().drafts.edit.files).toEqual([])
+    expect(useSessionStore.getState().drafts.edit?.files).toEqual([])
   })
 
   it('sends an image without text and restores it when the selected model rejects it', async () => {
@@ -250,7 +250,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     globalThis.fetch = request
     useSessionStore.getState().setDraft({ images: [png] })
     await useSessionStore.getState().submitPrompt()
-    expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ prompt: '', images: [png] })
+    expect(JSON.parse(request.mock.calls[0]?.[1].body)).toMatchObject({ prompt: '', images: [png] })
     expect(useSessionStore.getState()).toMatchObject({
       activeSessionId: null,
       drafts: { '': { text: '', images: [png] } },
@@ -489,8 +489,8 @@ describe('useSessionStore async races, session switching, and live stream sync',
     const { messages, isStreaming } = useSessionStore.getState()
     const timeline = projectSessionToTimeline(messages, isStreaming)
     expect(timeline.turns).toHaveLength(2)
-    expect(timeline.turns[0].user?.text).toBe('Turn 1')
-    expect(timeline.turns[1].user?.text).toBe('Turn 2')
+    expect(timeline.turns[0]?.user?.text).toBe('Turn 1')
+    expect(timeline.turns[1]?.user?.text).toBe('Turn 2')
     expect(timeline.isRunning).toBe(true)
   })
 
@@ -514,6 +514,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
       return channel.response
     }) as typeof fetch
     await useSessionStore.getState().openSession(session)
+    if (!channels[0]) throw Error('Missing first stream')
     channels[0].close()
     await flushMicrotasks()
     expect(requests).toBe(2)
@@ -523,6 +524,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
       type: 'session.text.delta',
       data: { sessionId: 'resume', messageId: 'reply', ordinal: 0, delta: ' after' }
     })
+    if (!channels[1]) throw Error('Missing resumed stream')
     channels[1].push(frame)
     channels[1].push(frame)
     channels[1].push(
@@ -614,7 +616,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     const editing = store.changePending('photo', 'withdraw')
     expect(await store.changePending('photo', 'delete')).toBe(false)
     expect(request).toHaveBeenCalledTimes(1)
-    expect(request.mock.calls[0][0]).toMatch(/\/queue\/photo\/withdraw$/)
+    expect(request.mock.calls[0]?.[0]).toMatch(/\/queue\/photo\/withdraw$/)
     store.startNewTask()
     response.resolve(jsonResponse({ ...original, images: [png] }))
     expect(await editing).toBe(false)
@@ -702,14 +704,14 @@ describe('useSessionStore async races, session switching, and live stream sync',
     }) as typeof fetch
 
     await useSessionStore.getState().refreshSessions()
-    expect(useSessionStore.getState().sessions[0].status).toBe('running')
+    expect(useSessionStore.getState().sessions[0]?.status).toBe('running')
 
     await vi.advanceTimersByTimeAsync(2050)
-    expect(useSessionStore.getState().sessions[0].status).toBe('idle')
+    expect(useSessionStore.getState().sessions[0]?.status).toBe('idle')
     expect(pollCount).toBe(2)
 
     await vi.advanceTimersByTimeAsync(2050)
-    expect(useSessionStore.getState().sessions[0].title).toBe('新标题')
+    expect(useSessionStore.getState().sessions[0]?.title).toBe('新标题')
 
     await vi.advanceTimersByTimeAsync(6000)
     expect(pollCount).toBe(3)

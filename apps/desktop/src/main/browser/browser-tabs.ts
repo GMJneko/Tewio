@@ -131,7 +131,7 @@ export class BrowserTabs {
     this.visible = next
     if (!next || !target) return
     const { x, y, width, height } = target
-    const [w, h] = this.win.getContentSize()
+    const { width: w, height: h } = this.win.getContentBounds()
     if (
       ![x, y, width, height].every(Number.isSafeInteger) ||
       x < 0 ||

@@ -12,15 +12,15 @@ export function normalizeMathDelimiters(markdown: string): string {
 
   for (const line of lines) {
     const trimmed = line.trimStart()
-    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed)
+    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed)?.[0]
 
     if (activeFence) {
       out.push(line)
       if (
         fenceMatch &&
-        fenceMatch[1][0] === activeFence.char &&
-        fenceMatch[1].length >= activeFence.len &&
-        trimmed.slice(fenceMatch[1].length).trim() === ''
+        fenceMatch[0] === activeFence.char &&
+        fenceMatch.length >= activeFence.len &&
+        trimmed.slice(fenceMatch.length).trim() === ''
       ) {
         activeFence = null
       }
@@ -28,7 +28,7 @@ export function normalizeMathDelimiters(markdown: string): string {
     }
 
     if (fenceMatch) {
-      activeFence = { char: fenceMatch[1][0] as '`' | '~', len: fenceMatch[1].length }
+      activeFence = { char: fenceMatch[0] as '`' | '~', len: fenceMatch.length }
       out.push(line)
       continue
     }

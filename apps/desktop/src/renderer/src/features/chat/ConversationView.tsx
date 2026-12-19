@@ -258,7 +258,8 @@ export function ConversationView(): React.JSX.Element {
 
   const lastUserTurnId = useMemo(() => {
     for (let i = timeline.turns.length - 1; i >= 0; i--) {
-      if (timeline.turns[i].user) return timeline.turns[i].id
+      const turn = timeline.turns[i]
+      if (turn?.user) return turn.id
     }
     return null
   }, [timeline.turns])

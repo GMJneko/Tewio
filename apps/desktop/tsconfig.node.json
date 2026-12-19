@@ -1,8 +1,20 @@
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
-  "include": ["electron.vite.config.*", "*.config.mts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"],
+  "include": [
+    "electron.vite.config.*",
+    "*.config.mts",
+    "src/main/**/*",
+    "src/preload/**/*",
+    "src/shared/**/*",
+    "tests/e2e/**/*.mts",
+    "src/renderer/src/sdk/sse-parser.ts"
+  ],
   "compilerOptions": {
     "composite": true,
+    "rewriteRelativeImportExtensions": true,
+    "noImplicitAny": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
     "paths": {
       "@shared/*": ["./src/shared/*"]
     },

@@ -87,7 +87,7 @@ const MARKDOWN_COMPONENTS: Components = {
     let language: string | null = null
     if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
       const match = /language-([\w-]+)/.exec(children.props.className || '')
-      language = match ? match[1] : null
+      language = match?.[1] ?? null
     }
     const rawCode = extractText(children).replace(/\n$/, '')
     return (

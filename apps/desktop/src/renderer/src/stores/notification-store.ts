@@ -53,7 +53,10 @@ export function trackSessionNotifications(): () => void {
 
 export function markRead(ids: Iterable<string>): void {
   const entries = { ...useNotificationStore.getState().entries }
-  for (const id of ids) entries[id] = { ...entries[id], unread: false }
+  for (const id of ids) {
+    const entry = entries[id]
+    if (entry?.unread) entries[id] = { ...entry, unread: false }
+  }
   useNotificationStore.setState({ entries })
 }
 
@@ -65,7 +68,7 @@ export function useSessionNotifications(): {
   const entries = useNotificationStore((s) => s.entries)
   const notifications = sessions.filter((s) => entries[s.session_id]?.version === version(s))
   const unread = new Set(
-    notifications.filter((s) => entries[s.session_id].unread).map((s) => s.session_id)
+    notifications.filter((s) => entries[s.session_id]?.unread).map((s) => s.session_id)
   )
   return { notifications, unread }
 }

@@ -18,7 +18,7 @@ export function extractSlashQuery(
 export function filterSlashCommands(commands: CommandInfo[], query: string): CommandInfo[] {
   if (!query) return commands
   const term = query.toLowerCase()
-  const groups: CommandInfo[][] = [[], [], [], []]
+  const groups: [CommandInfo[], CommandInfo[], CommandInfo[], CommandInfo[]] = [[], [], [], []]
   for (const command of commands) {
     const name = command.name.toLowerCase()
     if (name === term) groups[0].push(command)

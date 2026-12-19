@@ -7,6 +7,11 @@ function boundary(
   path: string,
   ...patterns: { group: string[]; message: string }[]
 ): OxlintOverride {
+  if (path.startsWith('renderer/'))
+    patterns.push({
+      group: ['@renderer/app/**', '@renderer/main'],
+      message: '组装入口不能被下层引用'
+    })
   return {
     files: [`src/${path}/**`],
     rules: { 'no-restricted-imports': ['error', { patterns }] }
@@ -40,7 +45,7 @@ const noRenderer = {
 export default defineConfig({
   ignorePatterns: ['**/dist/**', '**/out/**', '**/generated/**'],
   plugins: ['typescript', 'react', 'unicorn', 'oxc'],
-  jsPlugins: ['./oxlint-style.mjs'],
+  jsPlugins: ['./oxlint-style.mjs', './oxlint-boundaries.mjs'],
   categories: { correctness: 'error' },
   rules: {
     'react/rules-of-hooks': 'error',
@@ -55,6 +60,7 @@ export default defineConfig({
       excludeFiles: ['**/*.test.{ts,tsx}'],
       rules: { 'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }] }
     },
+    { files: ['src/renderer/src/**/*.{ts,tsx}'], rules: { 'desktop/boundaries': 'error' } },
     boundary('renderer/src/shell', noFeatures),
     boundary('renderer/src/features', noFeatures, noShell),
     boundary('renderer/src/stores', noFeatures, noShellAll, noUi, noReact),

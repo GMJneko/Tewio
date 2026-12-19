@@ -25,7 +25,7 @@ export function QuestionForm({
         answers[q.id] = Boolean(val)
       } else if (q.type === 'multi_select') {
         answers[q.id] = Array.isArray(val) ? val : []
-      } else if (q.type === 'single_select' && q.options.length > 0) {
+      } else if (q.type === 'single_select' && q.options[0]) {
         answers[q.id] = typeof val === 'string' && val ? val : q.options[0].value
       } else {
         answers[q.id] = typeof val === 'string' ? val : ''

@@ -9,6 +9,9 @@
   ],
   "compilerOptions": {
     "composite": true,
+    "noImplicitAny": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
     "jsx": "react-jsx",
     "types": ["node"],
     "paths": {

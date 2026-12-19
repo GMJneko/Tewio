@@ -12,7 +12,7 @@ export function parseReference(raw: string): { path: string; line?: number } | n
   const value = raw.trim()
   if (!value || value.startsWith('#') || value.startsWith('//') || value.includes('\n')) return null
   const match = /(?:#L(\d+)(?:-L?\d+)?|:(\d+)(?::\d+)?)$/i.exec(value)
-  let path = value.slice(0, match?.index).split('#')[0]
+  let path = value.slice(0, match?.index).replace(/#.*/, '')
   if (/^file:\/\//i.test(path)) {
     if (!/^file:\/\/(?:localhost)?\//i.test(path)) return null
     path = path.replace(/^file:\/\/(?:localhost)?/i, '').replace(/^\/([a-z]:\/)/i, '$1')
@@ -41,7 +41,7 @@ export function candidates(text: string): { raw: string; index: number }[] {
       !/[.][a-z\d_-]{1,16}(?:[:#].*)?$/i.test(raw)
     )
       continue
-    if (match.index && /[:/@\\]/.test(text[match.index - 1])) continue
+    if (match.index && /[:/@\\]/.test(text.charAt(match.index - 1))) continue
     found.push({ raw, index: match.index })
   }
   return found
@@ -74,7 +74,7 @@ export function rehypeFileReferences() {
             nodes.push(reference(href, child.children))
             continue
           }
-          if (tag === 'code' && child.children.length === 1 && child.children[0].type === 'text') {
+          if (tag === 'code' && child.children.length === 1 && child.children[0]?.type === 'text') {
             const raw = child.children[0].value
             if (/[./\\]/.test(raw) && raw.length < 1024 && parseReference(raw)) {
               nodes.push(reference(raw, [child]))

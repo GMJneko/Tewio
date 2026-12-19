@@ -74,7 +74,8 @@ function SlidingChevron({
   useEffect(() => {
     const trigger = ref.current!.parentElement!
     const observer = new ResizeObserver(([entry]) => {
-      lastWidth.current = entry.borderBoxSize[0].inlineSize
+      const size = entry?.borderBoxSize[0]
+      if (size) lastWidth.current = size.inlineSize
     })
     observer.observe(trigger)
     return () => {
@@ -276,7 +277,7 @@ export function ActivityCluster({
   if (steps.length === 0 && !active) return null
 
   const presentation = resolveActivityPresentation(steps, active)
-  const singleThinking = steps.length === 1 && steps[0].kind === 'thinking' ? steps[0] : null
+  const singleThinking = steps.length === 1 && steps[0]?.kind === 'thinking' ? steps[0] : null
   const canExpand = steps.length > 0 && (!singleThinking || !!singleThinking.text)
   const customRenderers = listToolRenderers()
 
