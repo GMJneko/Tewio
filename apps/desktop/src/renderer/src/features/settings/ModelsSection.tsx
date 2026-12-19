@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   Image,
-  KeyRound,
   Pencil,
   Plus,
   RefreshCw,
@@ -44,19 +43,18 @@ import {
   filterAndRankProviders,
   formatContextLimit,
   formatExtraInputModalitiesSummary,
-  formatThinkingLevelsSummary,
   parseCustomModelDraft,
   providerModelToCustomModel,
   type CustomModelFormDraft,
   type CustomProviderFormDraft
 } from '@renderer/sdk/model-format'
 
-const CONNECTION_TYPE_LABEL: Record<NonNullable<ProviderInfo['connection_type']>, string> = {
-  credential: '已配密钥',
-  env: '环境变量',
-  builtin: '内置可用',
-  custom: '自定义端点'
-}
+const CONNECTION_TYPE_LABEL: Partial<Record<NonNullable<ProviderInfo['connection_type']>, string>> =
+  {
+    env: '环境变量',
+    builtin: '内置可用',
+    custom: '自定义端点'
+  }
 
 /** 单个内置供应商卡片默认折叠展示的最大模型条数。 */
 const COLLAPSED_MODEL_LIMIT = 8
@@ -809,7 +807,7 @@ export function ModelsSection(): React.JSX.Element {
                             <span className="truncate text-ui font-medium text-fg">
                               {m.name || m.id}
                             </span>
-                            <CustomModelMetaBadges model={m} />
+                            <ModelInputBadge model={m} />
                           </div>
                           <CustomModelMetaLine model={m} />
                         </div>
@@ -895,6 +893,8 @@ export function ModelsSection(): React.JSX.Element {
               ? orderedModels
               : orderedModels.slice(0, COLLAPSED_MODEL_LIMIT)
             const hasMore = !query && orderedModels.length > COLLAPSED_MODEL_LIMIT
+            const connectionLabel =
+              provider.connection_type && CONNECTION_TYPE_LABEL[provider.connection_type]
             const confirmingDisconnect = confirmDisconnectId === provider.id
             const isAddingBuiltinModelHere =
               editingCustomModel?.providerId === provider.id &&
@@ -909,9 +909,9 @@ export function ModelsSection(): React.JSX.Element {
                     <span className="shrink-0 rounded-chip bg-subtle px-2 py-0.5 font-mono text-caption text-fg-secondary">
                       {provider.id}
                     </span>
-                    {provider.connection_type && (
+                    {connectionLabel && (
                       <span className="shrink-0 rounded-full bg-subtle/70 px-2 py-0.5 text-caption text-fg-muted">
-                        {CONNECTION_TYPE_LABEL[provider.connection_type]}
+                        {connectionLabel}
                       </span>
                     )}
                   </div>
@@ -1245,15 +1245,6 @@ export function ModelsSection(): React.JSX.Element {
                       {!provider.connected && (
                         <span className="text-caption text-fg-muted">未连接，请配置 API Key</span>
                       )}
-                      {provider.has_api_key && (
-                        <span
-                          title="已保存在 ~/.tewio/auth.json"
-                          className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-muted"
-                        >
-                          <KeyRound className="h-3 w-3" strokeWidth={1.7} />
-                          <span>已配密钥</span>
-                        </span>
-                      )}
                     </div>
                     {provider.base_url && (
                       <div className="mt-0.5 truncate font-mono text-caption text-fg-muted">
@@ -1475,7 +1466,7 @@ export function ModelsSection(): React.JSX.Element {
                                   当前使用
                                 </span>
                               )}
-                              <CustomModelMetaBadges model={model} />
+                              <ModelInputBadge model={model} />
                             </div>
                             <CustomModelMetaLine model={model} />
                           </button>
@@ -1556,33 +1547,19 @@ export function ModelsSection(): React.JSX.Element {
   )
 }
 
-function CustomModelMetaBadges({ model }: { model: CustomProviderModel }): React.JSX.Element {
-  const thinkingSummary = formatThinkingLevelsSummary(model.thinking_levels)
+function ModelInputBadge({ model }: { model: CustomProviderModel }): React.JSX.Element {
   const extraModalities = formatExtraInputModalitiesSummary(model.input_modalities)
   return (
-    <>
-      {thinkingSummary && (
-        <span
-          title={`支持的思考等级：${thinkingSummary}`}
-          className="inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-0.5 text-caption text-fg-secondary ring-1 ring-hairline"
-        >
-          思考: {thinkingSummary}
-        </span>
+    <span
+      title={extraModalities ? `支持的输入模态：文本 / ${extraModalities}` : undefined}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-caption ring-1 ring-hairline',
+        extraModalities ? 'text-fg-secondary' : 'text-fg-muted'
       )}
-      {extraModalities ? (
-        <span
-          title={`支持的输入模态：文本 / ${extraModalities}`}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-caption text-fg-secondary ring-1 ring-hairline"
-        >
-          <Image className="h-3 w-3" strokeWidth={1.7} />
-          <span>{extraModalities}</span>
-        </span>
-      ) : (
-        <span className="inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-0.5 text-caption text-fg-muted ring-1 ring-hairline">
-          纯文本
-        </span>
-      )}
-    </>
+    >
+      {extraModalities && <Image className="h-3 w-3" strokeWidth={1.7} />}
+      {extraModalities || '纯文本'}
+    </span>
   )
 }
 
