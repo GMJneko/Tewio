@@ -204,7 +204,7 @@ apps/desktop/src/
     │   ├── file-preview/ # 文件引用、CodeMirror 源码、Markdown 所见即所得编辑与 HTML 实时预览
     │   ├── workspace/   # 工作目录树和 Git Diff
     │   ├── inspector-widgets/ # 悬浮概览卡片
-    │   ├── mcp/         # MCP Server
+    │   ├── mcp/         # MCP 服务管理、项目范围和手动检测
     │   ├── notifications/ # 通知
     │   ├── plugins/     # 本地 Pi 插件管理与资源启停
     │   ├── settings/    # 设置
@@ -335,8 +335,14 @@ apps/desktop/src/
 | `listProviders` / `connectProvider` / `upsertCustomProvider` / … | `/providers/*` |
 | `listCommands` | `GET /commands?workspace_dir=…`，运行中改用 `session_id`，读取 Pi 当前轮次的命令 |
 | `listSkills` | `GET /skills?workspace_dir=…`，合并去重后的可用技能 |
+| `listMcpServers` / `saveMcpServer` | `GET / POST /mcp` 和 `PUT /mcp/:id`，仅限已鉴权的本地 Runtime |
+| `removeMcpServer` / `testMcpServer` | `DELETE /mcp/:id` 和 `POST /mcp/test`，仅限已鉴权的本地 Runtime |
 | `listPlugins` / `installPlugin` | `GET / POST /plugins`，仅本地 |
 | `updatePlugin` / `removePlugin` | `PUT / DELETE /plugins/:id`，仅本地 |
+
+MCP 页全局管理服务。每行分别显示启用状态、项目范围与上次手动检测结果。展开工具列表只能查看名称和描述。进入页面只读取已有记录，手动测试或刷新才会发起连接。检测失败时移除旧清单。保存后清除该行的检测状态，配置从下一次执行开始生效。
+
+添加和编辑共用弹窗，支持本地 stdio 与远程 Streamable HTTP。环境变量和请求头逐项编辑，已保存值留空保留，删除行清空。选择指定项目时至少选一个目录。本地测试可另选范围内的项目，主会话工作区保持不变。编辑输入、切换项目或关闭弹窗会取消未完成的检测。草稿结果仅在弹窗显示，未检测和检测失败均可直接保存。
 
 Composer 在草稿以单个 `/` 开头时查询当前命令目录，光标位于命令名内时展示补全菜单。方向键选择，Tab 或点击补全，Esc 关闭。Enter 补全未输入完整的命令，完整命令沿用普通消息的发送快捷键。参数展开和执行由运行时负责。
 

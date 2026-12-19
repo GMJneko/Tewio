@@ -13,6 +13,7 @@ import { SessionStreamHub, type SessionStream } from '../../engine/session-strea
 import { NotFoundError, StateConflictError } from '../../shared/errors.ts'
 import { sessionKind } from '../../shared/session-kind.ts'
 import type { SessionStore } from '../../storage/session-store.ts'
+import type { McpService } from '../mcp-service.ts'
 import type { SkillService } from '../skill-service.ts'
 import { resolveExecutionConfig } from './execution-config.ts'
 import { SessionTitles } from './titles.ts'
@@ -23,6 +24,7 @@ export interface SessionServiceOptions {
     sessionStore: SessionStore
     readSettings: () => LocalSettingsResponse
     skills: SkillService
+    mcp?: McpService
 }
 
 /** 一次 /start 对应的 Pi 会话、事件流和交互门，同一次执行可以包含多个 Pi Turn。 */
@@ -131,6 +133,7 @@ export class SessionExecutions {
                 sessionId,
                 ...config,
                 store: sessionStore,
+                mcpServers: this.options.mcp?.forWorkspace(config.workspaceDir),
                 takeInitialMessage: this.initialMessages.get(sessionId),
                 history: existing ? await sessionStore.loadEntries(sessionId) : undefined,
                 gate,

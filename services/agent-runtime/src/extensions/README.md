@@ -11,9 +11,17 @@
 每次运行启动时，`SessionExecutions` 调用 `PiHost.createSessionForExecution()` 获取 `PiSession`。`PiHost` 在创建原生 `AgentSession` 时注入以下资源：
 
 1. **自定义工具（`customTools`）**：由 `createSessionBuiltinTools(interactionGate, sessionId)` 返回，默认包含内置 HITL 工具 `ask_user_question` 及 `BUILTIN_TOOLS`。
-2. **生命周期扩展（`extensionFactories`）**：由 `createBuiltinExtensions()` 返回，直接传入 Pi `DefaultResourceLoader({ extensionFactories })`，可挂载 `tool_call`、`tool_result`、`context` 等 Pi 生命周期钩子。
+2. **生命周期扩展（`extensionFactories`）**：`PiHost` 依次向 `DefaultResourceLoader` 传入 MCP 扩展、内置 Plugin、宿主指定的扩展和本次执行的钩子。
 3. **技能（`skills`）**：`SkillService` 汇总启用的插件资源，Pi 适配层按 `workspace (.agents/skills)` > `global (~/.tewio/skills)` > `configured` > `package` > `builtin (BUILTIN_SKILL_NAMES)` 优先级扫描去重，通过 `DefaultResourceLoader({ skillsOverride })` 注入会话。
 4. **提示词模板**：通过 `additionalPromptTemplatePaths` 依次加载工作区 `.pi/prompts/`、本地 `~/.tewio/prompts/` 和启用的插件模板。同名模板优先使用前面的来源。
+
+### 使用 MCP
+
+用户在桌面端「MCP → 添加 MCP」配置本地 stdio 或远程 Streamable HTTP。只添加可信服务。每个 Execution 启动时，Pi 通过 `createMcpExtension` 加载选中服务，用 `direct` 暴露可直接声明的工具。保持 CodeMode 可选。Tewio 负责配置和认证，不开放 Pi 自带的 `/mcp` 管理命令。
+
+测试和执行共用传输工厂。stdio 在项目目录或配置的工作目录中直接启动程序，继承系统基本路径等有限环境变量。远程服务允许匿名或静态请求头，支持 `Authorization` 和 `X-API-Key`，不跟随跳转。环境变量和请求头的值按字面传递。密钥请放在这些字段内，避免写入命令参数或 URL。首版不支持 OAuth。
+
+`extensions/mcp/` 只声明和注册内置服务。参考 `custom-mcp.ts` 定义服务并加入 `BUILTIN_MCPS` 即可。它们随 Runtime 发布，独立于本地用户的服务列表。`engine/pi/` 负责合并本次执行可用的服务、创建传输、检测连接和适配工具调用。
 
 ### 添加斜杠命令
 

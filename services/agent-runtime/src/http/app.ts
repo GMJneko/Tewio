@@ -5,6 +5,7 @@ import type { RuntimeServices } from '../services/index.ts'
 import { authMiddleware, corsMiddleware, errorHandler } from './middleware.ts'
 import { commandRoutes } from './routes/commands.ts'
 import { providerRoutes } from './routes/providers.ts'
+import { mcpRoutes } from './routes/mcp.ts'
 import { pluginRoutes } from './routes/plugins.ts'
 import { sessionRoutes } from './routes/sessions.ts'
 import { settingsRoutes } from './routes/settings.ts'
@@ -17,7 +18,7 @@ export interface HttpAppOptions {
 
 /**
  * HTTP 传输层：只负责 CORS、鉴权、请求解析与错误映射，业务全部委托给 services。
- * `/settings`、`/providers` 和 `/plugins` 仅在本地模式挂载。
+ * `/settings`、`/providers`、`/mcp` 和 `/plugins` 仅在本地模式挂载。
  */
 export function createHttpApp({ config, services }: HttpAppOptions): Hono {
     const app = new Hono()
@@ -47,6 +48,7 @@ export function createHttpApp({ config, services }: HttpAppOptions): Hono {
         }
         app.route('/settings', settingsRoutes(services.local.settings))
         app.route('/providers', providerRoutes(services.local.providers))
+        app.route('/mcp', mcpRoutes(services.local.mcp, !!config.authToken))
         app.route('/plugins', pluginRoutes(services.local.plugins, !!config.authToken))
     }
 

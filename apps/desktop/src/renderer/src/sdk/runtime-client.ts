@@ -12,6 +12,11 @@ import type {
   InteractionReplyRequest,
   LocalSettingsResponse,
   LocalSettingsUpdate,
+  McpConfig,
+  McpServer,
+  McpServerSummary,
+  McpTestRequest,
+  McpTestResult,
   MessageControlRequest,
   PluginCatalog,
   PluginInstall,
@@ -171,6 +176,24 @@ export class RuntimeClient {
       `/sessions/${encodeURIComponent(sessionId)}/interactions/${encodeURIComponent(interactionId)}/cancel`,
       body ? { body } : undefined
     )
+  }
+
+  public listMcpServers(): Promise<McpServerSummary[]> {
+    return this.request('GET', '/mcp')
+  }
+
+  public saveMcpServer(body: McpConfig, id?: string): Promise<McpServer> {
+    return id
+      ? this.request('PUT', `/mcp/${encodeURIComponent(id)}`, { body })
+      : this.request('POST', '/mcp', { body })
+  }
+
+  public removeMcpServer(id: string): Promise<void> {
+    return this.request('DELETE', `/mcp/${encodeURIComponent(id)}`)
+  }
+
+  public testMcpServer(body: McpTestRequest, signal: AbortSignal): Promise<McpTestResult> {
+    return this.request('POST', '/mcp/test', { body, signal })
   }
 
   public listPlugins(): Promise<PluginCatalog> {
@@ -373,7 +396,7 @@ export class RuntimeClient {
   private async request<T>(
     method: string,
     path: string,
-    options?: { body?: unknown; auth?: boolean }
+    options?: { body?: unknown; auth?: boolean; signal?: AbortSignal }
   ): Promise<T> {
     const headers: Record<string, string> = {}
     if (options?.auth !== false && this.authToken) {
@@ -386,6 +409,7 @@ export class RuntimeClient {
     const response = await fetch(`${this.baseUrl}${path}`, {
       method,
       headers,
+      signal: options?.signal,
       body: options?.body !== undefined ? JSON.stringify(options.body) : undefined
     })
 

@@ -4,7 +4,11 @@ import { PiSession } from './session.ts'
 import { decodeSessionEntries } from './message-mapper.ts'
 import type { InteractionRequester } from '../../shared/interaction.ts'
 import type { SessionStore, StoredSessionEntries } from '../../storage/session-store.ts'
-import { createBuiltinExtensions, createSessionBuiltinTools } from '../../extensions/index.ts'
+import {
+    BUILTIN_EXTENSIONS,
+    createSessionBuiltinTools,
+    type McpRegistration
+} from '../../extensions/index.ts'
 import {
     createAgentSessionFromServices,
     createAgentSessionRuntime,
@@ -18,6 +22,7 @@ import {
 } from '@earendil-works/pi-coding-agent'
 import type { ModelEndpointInput, ThinkingLevel } from '@tewio/protocol'
 import type { ProviderCatalog } from '../../storage/models-store.ts'
+import { createMcpExtensions } from './mcp.ts'
 import { PiModels } from './models.ts'
 import { InvalidInputError } from '../../shared/errors.ts'
 
@@ -28,6 +33,7 @@ export interface PiHostOptions {
 }
 
 interface PiResources {
+    mcpServers?: readonly McpRegistration[]
     skills: LoadSkillsResult
     extensionPaths: string[]
     promptPaths: string[]
@@ -120,7 +126,8 @@ export class PiHost {
             ],
             noThemes: true,
             extensionFactories: [
-                ...createBuiltinExtensions(),
+                ...createMcpExtensions(options.mcpServers),
+                ...BUILTIN_EXTENSIONS.map(({ factory }) => factory),
                 ...(this.options.extensions ?? []),
                 ...executionExtensions
             ],

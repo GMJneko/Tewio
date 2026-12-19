@@ -89,9 +89,9 @@ The right-hand overview and sidebar share a layout mode. Register sidebar views 
 The Runtime Oxlint rule in `oxlint-boundaries.mjs` checks imports and re-exports in `src/`. Run `pnpm --filter @tewio/agent-runtime lint` after changing dependencies.
 
 - Layers from high to low: `http` > `services` > `engine` > `extensions` / `storage` / `clients` > `shared`. A layer may depend only on lower layers, and may skip layers (e.g. `http` → `shared`); it must never depend on its own level's siblings or on a higher layer. Only the composition roots (`main.ts`, `runtime.ts`) may import across all layers; nothing else imports `http/`. HTTP may import the process configuration from `config.ts`.
-- `services/` is the use-case layer (`SessionService`, `ProviderService`, `SettingsService`, `SkillService`, `PluginService`). It orchestrates the lower layers and is exposed to HTTP as `RuntimeServices`. Business logic goes here, not in routes, and stays independent of HTTP transport details.
+- `services/` is the use-case layer (`SessionService`, `ProviderService`, `SettingsService`, `SkillService`, `PluginService`, `McpService`). It orchestrates the lower layers and is exposed to HTTP as `RuntimeServices`. Business logic goes here, not in routes, and stays independent of HTTP transport details.
 - `services/session/` owns the session use cases. `SessionService` exposes queries and controls, `SessionExecutions` reserves one execution per session through final persistence, and `SessionTitles` manages title requests independently of execution completion. Each execution creates its own `InteractionGate`.
-- Keep Pi SDK integration under `engine/pi/` and Pi extensions under `extensions/`. The stream hub and interaction gate stay in `engine/` and have no Pi dependency.
+- Keep Pi SDK integration under `engine/pi/` and Pi extensions under `extensions/`. Limit `extensions/mcp/` to builtin server declarations and registration. `engine/pi/` owns MCP transports, connection testing, and tool adaptation. The stream hub and interaction gate stay in `engine/` and have no Pi dependency.
 - `engine/` may use `extensions/`, and may use `storage/` only through type-only imports of its contracts (`SessionStore`, `ProviderCatalog`). The concrete stores are injected by `runtime.ts`. `storage/`, `extensions/` and `clients/` do not import each other or anything above them. When a lower layer needs a contract implemented higher up (e.g. tools need `InteractionGate`), define the interface in `shared/` (`shared/interaction.ts`) and inject the implementation.
 - Define domain errors in `shared/errors.ts` without HTTP status codes. Map them to status codes in `http/middleware.ts`.
 - Keep `shared/` independent of all other runtime modules.
@@ -99,14 +99,15 @@ The Runtime Oxlint rule in `oxlint-boundaries.mjs` checks imports and re-exports
 #### Current implementation
 
 - Local vs cloud differences:
-  - route mounting in `http/app.ts`; `/settings`, `/providers` and `/plugins` are mounted in local mode only. Plugin mutations require authentication.
-  - `runtime.ts` assembles settings, providers and user plugins only in local mode. Both modes include global skills from the configured Tewio home. Only local mode includes the user's global prompt templates and saved preferences. Skill lists, command discovery and session startup share resource resolution.
+  - `http/app.ts` mounts `/settings`, `/providers`, `/mcp` and `/plugins` only in local mode. All MCP management requests and Plugin mutations require authentication.
+  - `runtime.ts` assembles settings, providers, user MCP services and user plugins only in local mode. Both modes include global skills from the configured Tewio home. Only local mode includes the user's global prompt templates and saved preferences. Skill lists, command discovery and session startup share resource resolution.
   - Cloud requires an explicit `endpoint` and uses an in-memory model runtime and credential store.
 - `engine/pi/` hosts Pi sessions, normalizes events, and tracks message identity, queue delivery and incremental writes. Package discovery uses local paths only.
 - `engine/` buffers events for SSE replay. Its HITL gate handles `ask_user_question`. Permission approval remains a stub.
-- Data lives in `~/.tewio` (overridable via tewioHome): `tewio.db`, `settings.json`, `models.json`, `auth.json`, `plugins.json`, `npm/` and `skills/`. Paths are resolved once in `storage/paths.ts` and injected.
+- Data lives in `~/.tewio` (overridable via tewioHome): `tewio.db`, `settings.json`, `models.json`, `auth.json`, `mcp.json`, `plugins.json`, `npm/` and `skills/`. Paths are resolved once in `storage/paths.ts` and injected.
 - Prefer Pi's own behavior over reimplementing it:
   - Pi schedules steer and follow-up messages.
+  - At the start of each Execution, `McpService` selects enabled servers for its workspace. Pi discovers tools and closes connections at session shutdown. The management UI uses only manual test results.
   - Pi validates model fields.
   - `GET /skills` and session injection both use Pi `loadSkills()`, with priority workspace `.agents/skills` > `~/.tewio/skills` > configured > enabled package skills > builtin.
 - `POST /sessions/:id/abort` returns 204 only after the turn ends, extensions shut down and the final persistence completes.
@@ -114,7 +115,7 @@ The Runtime Oxlint rule in `oxlint-boundaries.mjs` checks imports and re-exports
 
 ### Extensions
 
-Tools, Pi `ExtensionFactory` plugins, MCP configs and builtin skills live in `services/agent-runtime/src/extensions/`. `custom-*` files are examples only and are disabled. See `src/extensions/README.md` for how to add each kind. A new builtin skill must be added to `BUILTIN_SKILL_NAMES`, otherwise it is not copied into `dist/skills/`.
+Tools, Pi `ExtensionFactory` plugins, builtin MCP registrations and builtin skills live in `services/agent-runtime/src/extensions/`. `custom-*` files are examples only and are disabled. See `src/extensions/README.md` for how to add each kind. A new builtin skill must be added to `BUILTIN_SKILL_NAMES`, otherwise it is not copied into `dist/skills/`.
 
 ## Project rules
 

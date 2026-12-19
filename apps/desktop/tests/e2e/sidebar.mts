@@ -12,6 +12,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { checkToasts } from './toasts.mts'
 import { checkNotifications } from './notifications.mts'
+import { checkMcp } from './mcp.mts'
 import { checkPromptSubmission } from './prompts.mts'
 
 const run = await mkdtemp(join(tmpdir(), 'tewio-sidebar-'))
@@ -253,7 +254,9 @@ try {
   await start()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await switchImmediately(page.getByRole('button', { name: 'MCP', exact: true }), 'main')
-  await page.getByRole('heading', { name: 'MCP', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'MCP 服务', exact: true }).waitFor()
+  await checkMcp(page, run, root)
+  manifest.mcp = 'manual discovery, project scope, credentials, edit, toggle and delete'
   await session('A')
   await click('展开右侧详情边栏')
   const launcher = page.getByRole('group', { name: '侧栏启动页' })

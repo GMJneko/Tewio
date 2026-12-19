@@ -7,6 +7,8 @@ import { ProviderService } from './services/provider-service.ts'
 import { SessionService } from './services/session/session-service.ts'
 import { SettingsService } from './services/settings-service.ts'
 import { SkillService } from './services/skill-service.ts'
+import { McpService } from './services/mcp-service.ts'
+import { McpStore } from './storage/mcp-store.ts'
 import { PluginService } from './services/plugin-service.ts'
 import { SerialLock } from './shared/async.ts'
 import { resolveTewioHome, tewioPaths, type TewioPaths } from './storage/paths.ts'
@@ -32,7 +34,7 @@ export interface Runtime {
     shutdown(): Promise<void>
 }
 
-/** 只在本地打开偏好、模型配置和用户插件，三类管理接口共同启用。 */
+/** 只在本地打开偏好、模型配置、MCP 和用户插件。 */
 function createLocalServices(
     paths: TewioPaths,
     host: PiHost,
@@ -49,6 +51,7 @@ function createLocalServices(
     )
     return {
         settings,
+        mcp: new McpService(new McpStore(paths.mcpFile)),
         providers: new ProviderService({ host, store: new ModelsStore(paths), settings, lock }),
         plugins: new PluginService(
             new PluginStore(paths.pluginsFile),
@@ -87,7 +90,14 @@ export function createRuntime(options: RuntimeOptions): Runtime {
         enabledPlugins: async () =>
             local ? local.plugins.enabledResources() : { extensions: [], skills: [], prompts: [] }
     })
-    const sessions = new SessionService({ mode, host, sessionStore, readSettings, skills })
+    const sessions = new SessionService({
+        mode,
+        host,
+        sessionStore,
+        readSettings,
+        skills,
+        mcp: local?.mcp
+    })
 
     return {
         services: { sessions, skills, local },

@@ -43,13 +43,13 @@ services/agent-runtime/
 ├── src/
 │   ├── http/                # 传输、鉴权、错误映射
 │   │   └── routes/          # 请求解析、调用用例与 HTTP/SSE 响应
-│   ├── services/            # 供应商、设置、技能和插件管理，通过 RuntimeServices 暴露用例
+│   ├── services/            # 供应商、设置、技能、插件和 MCP 管理，通过 RuntimeServices 暴露用例
 │   │   └── session/         # 会话查询和控制、运行生命周期、配置解析、异步标题
 │   ├── engine/              # 单轮交互门、事件缓冲与重放
-│   │   └── pi/              # Pi 宿主与模型、资源发现、事件适配、队列交接和会话树增量写入
+│   │   └── pi/              # Pi 宿主与模型、资源发现、MCP 传输与工具适配、事件适配、队列交接和会话树增量写入
 │   ├── extensions/          # 进程内扩展
 │   │   ├── tools/           # 内置工具
-│   │   ├── mcp/             # MCP 注册
+│   │   ├── mcp/             # 内置 MCP 服务声明与注册
 │   │   ├── skills/          # 内置 Skill 注册及资源
 │   │   └── plugins/         # 内置 ExtensionFactory
 │   ├── storage/             # SQLite 磁盘与内存会话存储、本地配置文件
@@ -60,7 +60,7 @@ services/agent-runtime/
 
 ### 运行模式与资源来源
 
-`runtime.ts` 只在本地组装供应商、偏好和用户插件管理服务。两种模式都允许工作区资源、当前 `TEWIO_HOME` 的全局 Skill、请求指定的 Skill 和随包资源。只有本地模式读取已保存的偏好、用户插件和全局 Prompt Template。部署云端时，需将全局 Skill 目录视作该运行环境的输入。显式 `endpoint` 和工作目录约束由会话启动用例校验。
+`runtime.ts` 只在本地组装供应商、偏好、MCP 和用户插件管理服务。两种模式都允许工作区资源、当前 `TEWIO_HOME` 的全局 Skill、请求指定的 Skill 和随包资源。只有本地模式读取已保存的偏好、MCP 服务、用户插件和全局 Prompt Template。部署云端时，需将全局 Skill 目录视作该运行环境的输入。显式 `endpoint` 和工作目录约束由会话启动用例校验。
 
 ### Sidecar 构建产物
 
@@ -76,6 +76,7 @@ services/agent-runtime/
 ├── models.json          # Pi 原生模型配置，允许手动编辑标准 JSON
 ├── auth.json            # Pi 格式凭据（POSIX 0600）
 ├── settings.json        # Tewio 专属偏好：default_model、skills（技能路径）
+├── mcp.json             # 本地 MCP 服务、作用范围、环境变量和静态请求头
 ├── plugins.json         # 按添加顺序保存的插件来源和停用资源标识
 ├── npm/                 # Pi 包管理器管理的本地 npm 安装根目录
 ├── prompts/             # 本地模式的全局 Pi 提示词模板
@@ -111,6 +112,10 @@ services/agent-runtime/
 | `POST /sessions/:sessionId/interactions/:interactionId/cancel` | 取消/跳过挂起交互（可选 `reason`） |
 | `GET /commands?workspace_dir=…` | 列出工作区可用的斜杠命令。未选择工作区时只加载非工作区来源。运行中改用 `GET /commands?session_id=…` 获取本轮实际可用命令。 |
 | `GET /skills?workspace_dir=…` | 返回指定工作区所有来源合并、按名称去重的技能；未选工作区时略过工作区来源 |
+| `GET /mcp` | 仅本地，必须鉴权。返回服务配置和最近一次手动检测结果，凭据值全部替换为 `null` |
+| `POST /mcp` / `PUT /mcp/:id` | 仅本地，必须鉴权。新增或整项替换配置，分别返回 201 或 200 和脱敏后的服务。不会启动命令或连接远端 |
+| `DELETE /mcp/:id` | 仅本地，必须鉴权。删除配置及检测结果，返回 204 |
+| `POST /mcp/test` | 仅本地，必须鉴权。传 `id` 测试已保存的服务，传 `config` 测试未保存的草稿。编辑草稿可同时带原 `id`。连接和工具发现结束后立即关闭客户端 |
 | `GET /plugins` | **仅本地**：内置插件与用户包的完整资源清单、启用状态或解析错误 |
 | `POST /plugins` | **仅本地，必须鉴权**：`{kind: 'npm' 或 'local', source}`，安装后默认全部启用，返回 201 和 `{id}` |
 | `PUT /plugins/:id` | **仅本地，必须鉴权**：`{disabled: string[]}`，替换用户包内停用资源集合，返回 204 |
@@ -126,6 +131,14 @@ services/agent-runtime/
 | `POST / DELETE /providers/:providerId/connect` | **仅本地模式**：用 API Key 连接 / 断开内置供应商 |
 
 错误响应统一为 `{ error: { code, message } }`：输入非法 `400`、未鉴权 `401`、资源不存在 `404`、状态冲突 `409`、请求体 Schema 校验失败 `422`；云端模式下 `500` 不回传内部错误信息。
+
+### MCP 服务与执行范围
+
+`McpService` 将用户服务按稳定 ID 存在 `mcp.json`，本地文件原子替换。环境变量和请求头以明文保存，非 Windows 系统的文件权限为 `0600`。只在这两个字段传递密钥。读取时仅返回键名，更新时同名字段传 `null` 保留、传字符串替换、移除键清空。修改地址、启动命令、参数或工作目录后必须重新填写或移除原凭据。服务名遵循 Pi 命名规则，短横线和下划线共享工具命名空间。
+
+`workspace_dirs` 为 `null` 表示所有项目，否则为非空绝对路径列表。每次 Execution 开始时按会话工作区与开关筛选一次，将快照传给 Pi 的 `loadConfig`。普通会话、Fork 和临时会话共用这条路径。当前执行的插话和排队消息沿用原连接。执行结束由 Pi 关闭连接。后续执行重新发现工具，不依赖管理页记录。
+
+本地 stdio 测试需要一个有效项目目录，范围内只有一个项目时自动选取。检测只握手和发现工具，结果区分连接成功、认证失败和其他失败。Runtime 在内存里按服务保留最近一次手动检测的时间、项目与工具名称和描述。新检测会替换旧请求的记录，更新或删除服务后清除记录。草稿检测只返回给请求方。
 
 ## 4. 会话一致性
 
