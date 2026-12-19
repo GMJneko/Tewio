@@ -6,11 +6,13 @@ import {
 } from '@earendil-works/pi-coding-agent'
 import {
     applyTranscriptEvent,
+    matchSlashCommand,
     type AgentEvent,
     type PendingQueue,
     type QueuedMessage,
     type SessionMessage,
     type UserInput,
+    type UserMessageDelivery,
     type SessionQueue
 } from '@tewio/protocol'
 import { SerialLock } from '../shared/async.ts'
@@ -19,6 +21,7 @@ import type { StoredSessionEntry, SessionStore } from '../storage/session-store.
 import { compactRequest, listPiCommands } from './pi-commands.ts'
 import { PiEventMapper } from './pi-event-mapper.ts'
 import {
+    type CommandInvocation,
     type DecodedHistory,
     extractUserInput,
     projectSessionEntriesToMessages
@@ -33,13 +36,13 @@ export class PiSession {
     private readonly liveMessages: SessionMessage[] = []
     private pastMessages?: SessionMessage[]
     private readonly mapper: PiEventMapper
-    // Pi 事件与会话树条目共享消息对象，按对象关联实时 ID，避免相同文本的消息串号。
-    private readonly ids = new WeakMap<object, string>()
+    // Pi 事件与会话树条目共享消息对象，按对象关联实时 ID 和原始调用，避免相同文本的消息串号。
+    private readonly identities = new WeakMap<object, { id: string; command?: CommandInvocation }>()
     private readonly submissions = new SerialLock()
     // 同一条消息保留两种顺序：中止按提交顺序退回，Pi 按实际入队顺序分通道消费。
     private readonly remaining = new Map<string, QueuedMessage>()
     private readonly queued = new Set<QueuedMessage>()
-    private delivering?: QueuedMessage
+    private delivering?: UserInput & { id: string; delivery: UserMessageDelivery }
     private finished = false
     // 输入钩子和鉴权期间 Pi 仍可能处于空闲状态，必须记住此时收到的取消请求。
     private cancelled = false
@@ -106,15 +109,18 @@ export class PiSession {
         return this.agent.sessionManager
     }
 
-    private serialize = (entry: SessionEntry): StoredSessionEntry => ({
-        id: entry.id,
-        type: entry.type,
-        parentId: entry.parentId,
-        timestamp: entry.timestamp,
-        payload: JSON.stringify(entry),
-        messageId: this.ids.get(entry.type === 'message' ? entry.message : entry) ?? null,
-        title: entry.type === 'session_info' ? entry.name?.trim() : undefined
-    })
+    private serialize = (entry: SessionEntry): StoredSessionEntry => {
+        const identity = this.identities.get(entry.type === 'message' ? entry.message : entry)
+        return {
+            id: entry.id,
+            type: entry.type,
+            parentId: entry.parentId,
+            timestamp: entry.timestamp,
+            payload: JSON.stringify(identity?.command ? { ...entry, tewioCommand: identity.command } : entry),
+            messageId: identity?.id ?? null,
+            title: entry.type === 'session_info' ? entry.name?.trim() : undefined
+        }
+    }
 
     async initialize(workspaceDir: string, title: string, existing: boolean): Promise<void> {
         const entries = this.manager.getEntries().slice(this.committed).map(this.serialize)
@@ -162,25 +168,25 @@ export class PiSession {
         return [...queued, ...pending].map(item => ({
             id: item.id,
             text: item.text,
+            commandSource: item.commandSource,
             delivery: item.delivery,
             state: this.queued.has(item) ? 'queued' : 'pending',
             ...(item.images?.length ? { imageCount: item.images.length } : {})
         }))
     }
 
-    private isExtensionCommand(text: string): boolean {
-        return text.startsWith('/') && !!this.agent.extensionRunner.getCommand(text.slice(1).split(' ', 1)[0])
-    }
-
-    /** 在接受请求前拒绝不会消费图片的命令和纯文本模型，客户端据此保留原草稿。 */
-    validateInput({ text, images }: UserInput): void {
-        if (!images?.length) return
-        if (compactRequest(text) || this.isExtensionCommand(text)) {
-            throw new InvalidInputError('此命令不支持附带图片')
+    /** 按本轮目录确认命令来源，在接受请求前拒绝不支持图片的命令和模型。 */
+    prepareInput({ text, images }: UserInput): UserInput {
+        const commandSource = text.startsWith('/') ? matchSlashCommand(text, this.commands)?.source : undefined
+        if (images?.length) {
+            if (compactRequest(text) || commandSource === 'extension') {
+                throw new InvalidInputError('此命令不支持附带图片')
+            }
+            if (!this.agent.model?.input.includes('image')) {
+                throw new InvalidInputError('当前模型不支持图片，请选择支持图片的模型')
+            }
         }
-        if (!this.agent.model?.input.includes('image')) {
-            throw new InvalidInputError('当前模型不支持图片，请选择支持图片的模型')
-        }
+        return { text, images, commandSource }
     }
 
     /**
@@ -190,20 +196,19 @@ export class PiSession {
     enqueue(delivery: QueuedMessage['delivery'] | 'pending', input: UserInput): Promise<void> {
         return this.submissions.run(async () => {
             if (this.finished || this.cancelled) throw new StateConflictError('Run already ended')
-            this.validateInput(input)
-            const { text } = input
-            if (compactRequest(text)) {
+            const prepared = this.prepareInput(input)
+            if (compactRequest(prepared.text)) {
                 throw new StateConflictError('请等待当前任务结束后再压缩上下文')
             }
             // Pi 的 steer() 和 followUp() 拒绝接收 Extension 命令，须交给 prompt() 立即执行。
-            if (this.isExtensionCommand(text)) {
-                await this.agent.prompt(text)
+            if (prepared.commandSource === 'extension') {
+                await this.agent.prompt(prepared.text)
                 return
             }
             const item: QueuedMessage = {
                 id: randomUUID(),
                 delivery: delivery === 'pending' ? 'follow_up' : delivery,
-                ...input
+                ...prepared
             }
             if (delivery === 'pending') {
                 this.remaining.set(item.id, item)
@@ -286,9 +291,10 @@ export class PiSession {
             const identities = [...this.queued]
             const steering = identities.filter((item) => item.delivery === 'steer').length
             const delivery = event.steering.length < steering ? 'steer' : 'follow_up'
-            this.delivering = identities.find((item) => item.delivery === delivery)!
-            this.queued.delete(this.delivering)
-            this.remaining.delete(this.delivering.id)
+            const item = identities.find(item => item.delivery === delivery)!
+            this.delivering = item
+            this.queued.delete(item)
+            this.remaining.delete(item.id)
             this.publishQueue()
             return
         }
@@ -296,27 +302,29 @@ export class PiSession {
             const item = this.delivering
             this.delivering = undefined
             const messageId = item?.id ?? randomUUID()
-            this.ids.set(event.message, messageId)
+            // Pi 的消息已展开，保留对应调用供时间线使用，不改写模型上下文。
+            const command = item?.commandSource ? { text: item.text, commandSource: item.commandSource } : undefined
+            this.identities.set(event.message, { id: messageId, command })
             this.publish({
                 type: 'session.user.submitted',
                 created: event.message.timestamp,
                 data: {
                     sessionId,
                     messageId,
-                    ...extractUserInput(event.message.content),
+                    ...extractUserInput(event.message.content, command),
                     delivery: item?.delivery ?? 'prompt'
                 }
             })
         }
         for (const mapped of this.mapper.map(event)) {
             if (mapped.type === 'session.step.ended' && event.type === 'message_end') {
-                this.ids.set(event.message, mapped.data.messageId)
+                this.identities.set(event.message, { id: mapped.data.messageId })
             }
             if (mapped.type === 'session.compaction.ended' && mapped.data.summary) {
                 const entry = this.manager
                     .getEntries()
                     .findLast((entry) => entry.type === 'compaction')
-                if (entry) this.ids.set(entry, mapped.data.messageId)
+                if (entry) this.identities.set(entry, { id: mapped.data.messageId })
             }
             this.publish(mapped)
         }
@@ -345,6 +353,7 @@ export class PiSession {
             if (compact) {
                 await this.agent.compact(compact.instructions)
             } else {
+                this.delivering = { id: randomUUID(), delivery: 'prompt', ...input }
                 await this.agent.prompt(input.text, {
                     images: piImages(input),
                     preflightResult: (state) => {

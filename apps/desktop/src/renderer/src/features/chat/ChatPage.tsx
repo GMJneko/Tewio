@@ -4,11 +4,13 @@ import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { ConversationView } from './ConversationView'
 import { EmptyWelcomeView } from './EmptyWelcomeView'
+import { CommandCatalog, useCommandCatalog } from './command-catalog'
 
 export function ChatPage(): React.JSX.Element {
   const activeSessionId = useSessionStore((s) => s.activeSessionId)
   const selected = useWorkspaceStore((s) => s.selectedWorkspaceDir)
   const workspace = useSessionStore((s) => s.activeWorkspaceDir) ?? selected
+  const catalog = useCommandCatalog(workspace)
   const streaming = useSessionStore((s) => s.isStreaming)
   // 欢迎页、概览和 Diff 共用当前工作区，避免多个视图在同一帧重复读取。
   useEffect(() => {
@@ -47,7 +49,9 @@ export function ChatPage(): React.JSX.Element {
       }}
       onDrop={handleDrag}
     >
-      {activeSessionId ? <ConversationView /> : <EmptyWelcomeView />}
+      <CommandCatalog value={catalog}>
+        {activeSessionId ? <ConversationView /> : <EmptyWelcomeView />}
+      </CommandCatalog>
     </div>
   )
 }

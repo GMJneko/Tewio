@@ -4,6 +4,8 @@ import { useSessionStore } from '@renderer/stores/session-store'
 import { copyText } from '@renderer/ui/clipboard'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
 import { cn } from '@renderer/ui/cn'
+import { CommandMark } from './CommandMark'
+import { splitCommand } from './slash-commands'
 
 const button =
   'inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-control px-1.5 text-ui text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:cursor-default disabled:opacity-50'
@@ -23,17 +25,20 @@ export function PendingMessages({ disabled }: { disabled: boolean }): React.JSX.
   return (
     <div className="mx-3 -mb-6 rounded-card border border-hairline bg-surface px-2 pt-1 pb-6">
       <ul className="max-h-36 overflow-y-auto overscroll-contain" aria-label="待发消息">
-        {queue.map(({ id, text, imageCount, state, delivery }) => {
+        {queue.map(({ id, text, commandSource, imageCount, state, delivery }) => {
           const pending = state === 'pending'
-          const label = (imageCount ? `[${imageCount} 张图片] ` : '') + text
+          const images = imageCount ? `[${imageCount} 张图片] ` : ''
+          const content = splitCommand({ text, commandSource })
           return (
             <li key={id} className="flex h-9 items-center gap-1 pl-1 text-body">
               <ListEnd
                 className="mr-1 size-4 shrink-0 -scale-x-100 text-fg-muted"
                 strokeWidth={1.5}
               />
-              <span className="min-w-0 flex-1 truncate font-medium text-fg" title={label}>
-                {label}
+              <span className="min-w-0 flex-1 truncate font-medium text-fg" title={images + text}>
+                {images}
+                {content.command && <CommandMark {...content.command} />}
+                {content.text}
               </span>
               {pending ? (
                 <>

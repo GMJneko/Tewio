@@ -302,7 +302,6 @@ export class SessionService {
                 request.workspace_dir
             )
             const config = this.resolveRunConfig(request)
-            const input = { text: request.prompt, images: request.images }
             const title = existing?.title || deriveTitle(request.prompt) || '图片'
             if (!existing && request.prompt) active.initialTitle = title
 
@@ -326,7 +325,7 @@ export class SessionService {
                 ...(await this.resources(workspaceDir, config.skills))
             })
             this.assertNotShuttingDown()
-            createdSession.validateInput(input)
+            const input = createdSession.prepareInput({ text: request.prompt, images: request.images })
             await createdSession.initialize(workspaceDir, title, !!existing)
 
             this.assertNotShuttingDown()

@@ -2,8 +2,8 @@ import type { AgentEvent, SessionMessage, SessionMessageToolPart } from './event
 
 export function applyTranscriptEvent(messages: SessionMessage[], event: AgentEvent): void {
     if (event.type === 'session.user.submitted') {
-        const { messageId, text, images } = event.data
-        messages.push({ id: messageId, type: 'user', text, images, created: event.created })
+        const { messageId, text, images, commandSource } = event.data
+        messages.push({ id: messageId, type: 'user', text, images, commandSource, created: event.created })
         return
     }
     if (event.type === 'session.compaction.ended' && event.data.summary) {

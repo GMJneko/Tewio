@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
 
@@ -76,4 +77,51 @@ export async function checkPromptSubmission(
   assert.equal(await bubbles.count(), 2)
   assert.equal(await input.inputValue(), '修改后的内容')
   manifest.prompt = 'bubble before startup, retry, identical turns, edit after rejection'
+
+  const skill = join(run, 'repo', '.agents', 'skills', 'review-changes')
+  await mkdir(skill, { recursive: true })
+  const body = 'Private skill instructions'
+  await writeFile(
+    join(skill, 'SKILL.md'),
+    `---\nname: review-changes\ndescription: Review\n---\n${body}`
+  )
+  const prompts = join(run, 'repo', '.pi', 'prompts')
+  await mkdir(prompts, { recursive: true })
+  await writeFile(join(prompts, 'plan.md'), 'Create a plan for $1')
+  const name = '/skill:review-changes'
+  const marker = page.getByTitle(name, { exact: true })
+  await input.fill('/skill:rev')
+  await page.getByRole('option', { name: /review-changes/ }).waitFor()
+  assert.equal(await marker.count(), 0)
+  await input.press('Tab')
+  await page.keyboard.insertText('检查改动')
+  await marker.waitFor()
+  assert.equal(await marker.innerText(), 'review-changes')
+  assert.equal(await input.inputValue(), name + ' 检查改动')
+  await page.getByRole('listbox', { includeHidden: true }).waitFor({ state: 'detached' })
+  await page.screenshot({ path: join(run, 'command-input.png'), scale: 'css' })
+  await input.press('Enter')
+  await page.getByTitle('sample.txt:2', { exact: true }).nth(2).waitFor()
+  await page.getByTitle('中止当前执行').waitFor({ state: 'hidden' })
+  await marker.waitFor()
+  assert.match(await marker.locator('..').innerText(), /检查改动/)
+  assert.equal(await page.getByText(body).count(), 0)
+  await input.fill('/plan 下一步')
+  const plan = page.getByTitle('/plan', { exact: true })
+  await plan.waitFor()
+  await page.screenshot({ path: join(run, 'command-history.png'), scale: 'css' })
+  await input.press('ControlOrMeta+a')
+  await input.press('ArrowLeft')
+  await input.press('ArrowRight')
+  await plan.waitFor({ state: 'hidden' })
+  await page.keyboard.insertText('unknown-')
+  assert.equal(await input.inputValue(), '/unknown-plan 下一步')
+  assert.equal(await plan.count(), 0)
+  await input.fill('')
+  await page.locator('aside').first().getByText('Session B', { exact: true }).first().click()
+  await marker.waitFor({ state: 'detached' })
+  await page.locator('aside').first().getByText('Example', { exact: true }).first().click()
+  await marker.waitFor()
+  assert.equal(await page.getByText(body).count(), 0)
+  manifest.commands = 'skill completion, arguments, pasted template, editing, session history'
 }

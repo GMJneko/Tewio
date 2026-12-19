@@ -2,7 +2,7 @@
  * Pi 消息与 Tewio `SessionMessage` 之间的转换，历史回放与实时事件共用。
  */
 import type { AssistantMessage, ToolResultMessage, Usage, UserMessage } from '@earendil-works/pi-ai'
-import type { SessionEntry } from '@earendil-works/pi-coding-agent'
+import { parseSkillBlock, type SessionEntry } from '@earendil-works/pi-coding-agent'
 import { ImageMimeTypeSchema } from '@tewio/protocol'
 import type {
     UserInput,
@@ -13,17 +13,29 @@ import type {
 } from '@tewio/protocol'
 import type { StoredSessionEntry } from '../storage/session-store.ts'
 
-export function extractUserInput(content: UserMessage['content']): UserInput {
-    if (typeof content === 'string') return { text: content }
-    const text = content
+export type CommandInvocation = Required<Pick<UserInput, 'text' | 'commandSource'>>
+
+export function extractUserInput(content: UserMessage['content'], command?: CommandInvocation): UserInput {
+    const parts = typeof content === 'string' ? [] : content
+    const images = parts
+        .filter((part) => part.type === 'image')
+        .map(({ mimeType, data }) => ({ mimeType: ImageMimeTypeSchema.parse(mimeType), data }))
+    const attachments = images.length ? { images } : {}
+    if (command) {
+        return { ...command, ...attachments }
+    }
+    const text = typeof content === 'string' ? content : parts
         .filter((part) => part.type === 'text')
         .map((part) => part.text)
         .filter(Boolean)
         .join('\n')
-    const images = content
-        .filter((part) => part.type === 'image')
-        .map(({ mimeType, data }) => ({ mimeType: ImageMimeTypeSchema.parse(mimeType), data }))
-    return images.length ? { text, images } : { text }
+    // Pi 原生 Skill 块自带调用名和参数，已有会话也能还原。
+    const skill = parseSkillBlock(text)
+    if (skill) {
+        const invocation = [`/skill:${skill.name}`, skill.userMessage].filter(Boolean).join(' ')
+        return { text: invocation, commandSource: 'skill', ...attachments }
+    }
+    return { text, ...attachments }
 }
 
 export function toTokenUsage(usage: Usage | undefined): TokenUsage | undefined {
@@ -59,18 +71,25 @@ export function extractResultText(result: unknown): string {
 
 export function decodeSessionEntries(stored: readonly StoredSessionEntry[]) {
     const messageIds = new Map<string, string>()
+    const commands = new Map<string, CommandInvocation>()
     const entries = stored.map(({ id, payload, messageId }) => {
         if (messageId !== null) messageIds.set(id, messageId)
-        return JSON.parse(payload) as SessionEntry
+        const entry = JSON.parse(payload) as SessionEntry & { tewioCommand?: CommandInvocation }
+        if (entry.tewioCommand) {
+            commands.set(id, entry.tewioCommand)
+            delete entry.tewioCommand
+        }
+        return entry
     })
-    return { entries, messageIds }
+    return { entries, messageIds, commands }
 }
 
 export type DecodedHistory = ReturnType<typeof decodeSessionEntries>
 
 export function projectSessionEntriesToMessages({
     entries,
-    messageIds
+    messageIds,
+    commands
 }: DecodedHistory): SessionMessage[] {
     const messages: SessionMessage[] = []
     const toolById = new Map<string, SessionMessageToolPart>()
@@ -82,7 +101,7 @@ export function projectSessionEntriesToMessages({
                 messages.push({
                     id: messageIds.get(entry.id) ?? entry.id,
                     type: 'user',
-                    ...extractUserInput(msg.content),
+                    ...extractUserInput(msg.content, commands.get(entry.id)),
                     created: msg.timestamp
                 })
             } else if (msg.role === 'assistant') {

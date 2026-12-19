@@ -1,4 +1,4 @@
-import type { InteractionKind, InteractionRequest, MessageImage, SessionSummary } from './api'
+import type { CommandInfo, InteractionKind, InteractionRequest, MessageImage, SessionSummary } from './api'
 
 /** Token usage breakdown normalized across providers. */
 export interface TokenUsage {
@@ -40,6 +40,8 @@ export type SessionMessageAssistantPart =
 export interface UserInput {
     text: string
     images?: MessageImage[]
+    /** 命令消息的 text 保留原始调用和参数，来源固定为提交时的命令来源。 */
+    commandSource?: CommandInfo['source']
 }
 
 export interface SessionMessageUser extends UserInput {

@@ -330,6 +330,24 @@ export const CommandInfoSchema = z.object({
 })
 export type CommandInfo = z.infer<typeof CommandInfoSchema>
 
+/** 返回包含斜杠的命令前缀，例如 /skill:review。 */
+export function slashCommandToken(text: string): string {
+    if (!text.startsWith('/') || text.startsWith('//')) return ''
+    return text.split(/\s/, 1)[0]!
+}
+
+/** 按实际调用规则匹配完整命令。Skill 和 Extension 只接受普通空格分隔参数。 */
+export function matchSlashCommand(text: string, commands: readonly CommandInfo[]): CommandInfo | undefined {
+    const token = slashCommandToken(text)
+    if (token.length < 2) return
+    const name = token.slice(1)
+    const command = commands.find(item => item.name === name)
+    if (command?.source === 'skill' || command?.source === 'extension') {
+        if (text.length > token.length && text[token.length] !== ' ') return
+    }
+    return command
+}
+
 export const SkillInfoSchema = z.object({
     name: z.string(),
     description: z.string(),

@@ -924,6 +924,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
                     expect(requests.map(({ status }) => status)).toEqual([204, 204, 204])
                     queued = (await snapshot()).queue
                     expect(queued.map(({ text }) => text)).toEqual(['/skill:queued now', '/skill:queued draft'])
+                    expect(queued.map(item => item.commandSource)).toEqual(['skill', 'skill'])
                     await post(`interactions/${event.data.interaction.id}/cancel`)
                 } else {
                     expect((await post('queue', { message: 'pending' })).status).toBe(204)
@@ -946,11 +947,15 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             )
             expect(submitted).toHaveLength(2)
             expect(submitted[1]).toMatchObject({
-                messageId: queued[0].id, delivery: 'steer', text: expect.stringContaining('Expanded body')
+                messageId: queued[0].id, delivery: 'steer', text: '/skill:queued now', commandSource: 'skill'
             })
+            expect(JSON.stringify(fake.requests[1].body.messages)).toContain('Expanded body')
+            expect((await snapshot()).messages).toContainEqual(expect.objectContaining({
+                id: queued[0].id, text: '/skill:queued now', commandSource: 'skill'
+            }))
             expect((await snapshot()).session.title).toBe('active')
             expect((await snapshot()).returned).toEqual([
-                { id: queued[1].id, delivery: 'follow_up', text: '/skill:queued draft' },
+                { id: queued[1].id, delivery: 'follow_up', text: '/skill:queued draft', commandSource: 'skill' },
                 expect.objectContaining({ delivery: 'follow_up', text: 'pending' }),
                 expect.objectContaining({ delivery: 'steer', text: 'late' })
             ])
@@ -1690,10 +1695,14 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             })
             expect((await start('/compact')).status).toBe(400)
             expect((await fetch(url, { headers })).status).toBe(404)
-            await run('/greet "Jane Doe" Pi')
+            const invocation = '/greet "Jane Doe" Pi'
+            const greeting = await run(invocation)
+            expect(greeting.find(event => event.type === 'session.user.submitted')?.data)
+                .toMatchObject({ text: invocation, commandSource: 'prompt' })
             expect(JSON.stringify(fake.requests[0].body.messages)).toContain('Hello Jane Doe, from Pi')
             await run('/etc/hosts ' + 'data '.repeat(24000))
             expect(JSON.stringify(fake.requests[1].body.messages)).toContain('/etc/hosts data')
+            expect(JSON.stringify(fake.requests[1].body.messages)).toContain('Hello Jane Doe, from Pi')
             const events = await run('/compact keep-paths')
             expect(events).toContainEqual(expect.objectContaining({ type: 'session.compaction.started' }))
             expect(JSON.stringify(fake.requests[2].body.messages)).toContain('keep-paths')
@@ -1703,7 +1712,10 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             expect(saved.at(-1)).toMatchObject({
                 id: end!.data.messageId, type: 'compaction', summary: expect.stringContaining('saved summary')
             })
-            expect(saved.filter(message => message.type === 'user')).toHaveLength(2)
+            const users = saved.filter(message => message.type === 'user')
+            expect(users).toHaveLength(2)
+            expect(users[0]).toMatchObject({ text: invocation, commandSource: 'prompt' })
+            expect(users[1]).not.toHaveProperty('commandSource')
         } finally {
             await rt.close()
             await fake.close()
@@ -1791,7 +1803,7 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             const history = await fetch(`${rt.baseUrl}/sessions/plugin-test/messages`, { headers })
             const messages = await history.json() as SessionMessage[]
             expect(messages.slice(-2)).toMatchObject([
-                { type: 'user', text: 'question: sample' },
+                { type: 'user', text: '/ask sample', commandSource: 'extension' },
                 { type: 'assistant', stopReason: 'stop' }
             ])
             const path = `/${plugin.id}`
@@ -1873,6 +1885,12 @@ describe('TS agent-runtime E2E (Hono + Pi Agent + SQLite)', () => {
             expect(system).not.toContain(join(global, 'SKILL.md'))
             expect(system).not.toContain(manual)
             expect(JSON.stringify(messages.find(({ role }) => role === 'user'))).toContain('Explicit body')
+            const invocation = { text: '/skill:manual sample', commandSource: 'skill' }
+            expect(events.find(({ event }) => event.type === 'session.user.submitted')?.event.data)
+                .toMatchObject(invocation)
+            const snapshot = await (await fetch(`${url}/snapshot`, { headers })).json() as SessionSnapshot
+            expect(snapshot.messages[0]).toMatchObject(invocation)
+            expect(JSON.stringify(snapshot.messages)).not.toContain('Explicit body')
         } finally {
             await rt.close()
             await fake.close()

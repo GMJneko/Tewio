@@ -1,6 +1,5 @@
-import { useWorkspaceStore } from '@renderer/stores/workspace-store'
-import { useConnectionStore } from '@renderer/stores/connection-store'
 import {
+  useContext,
   useEffect,
   useId,
   useImperativeHandle,
@@ -9,15 +8,15 @@ import {
   useRef,
   useState
 } from 'react'
-import { FileText, Minimize2, Puzzle, Sparkles } from 'lucide-react'
+import { matchSlashCommand } from '@tewio/protocol'
 import type { CommandInfo } from '@renderer/sdk/runtime-types'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { menuItemClass } from '@renderer/ui/menu-styles'
 import { Popover, PopoverAnchor, PopoverContent } from '@renderer/ui/primitives/Popover'
+import { CommandCatalog } from './command-catalog'
+import { CommandIcon, CommandMark } from './CommandMark'
 import { applySlashCommand, extractSlashQuery, filterSlashCommands } from './slash-commands'
-
-const icons = { builtin: Minimize2, extension: Puzzle, prompt: FileText, skill: Sparkles }
 
 interface ComposerInputProps {
   ref: React.Ref<HTMLTextAreaElement>
@@ -36,48 +35,21 @@ export function ComposerInput({
   onSend
 }: ComposerInputProps): React.JSX.Element {
   const input = useRef<HTMLTextAreaElement>(null)
+  const mark = useRef<HTMLSpanElement>(null)
+  const raw = useRef<HTMLSpanElement>(null)
   useImperativeHandle(ref, () => input.current!, [])
   const pendingCaret = useRef<number | null>(null)
   const listId = useId()
-  const client = useConnectionStore((s) => s.client)
-  const selected = useWorkspaceStore((s) => s.selectedWorkspaceDir)
-  const workspace = useSessionStore((s) => s.activeWorkspaceDir) ?? selected
-  const running = useSessionStore((s) => (s.isStreaming ? s.activeSessionId : null))
+  const result = useContext(CommandCatalog)
   const text = useSessionStore((s) => s.drafts[s.activeSessionId ?? '']?.text ?? '')
   const setDraft = useSessionStore((s) => s.setDraft)
-  const [caret, setCaret] = useState(0)
+  const [caret, setCaret] = useState<number | null>(null)
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState(false)
-  const match = disabled || readOnly || dismissed ? null : extractSlashQuery(text, caret)
-  const enabled = !!match
-  const request = useMemo(
-    () => (enabled && client ? { client, workspace, running } : null),
-    [enabled, client, workspace, running]
-  )
-  const [catalog, setCatalog] = useState<{
-    request: typeof request
-    commands: CommandInfo[]
-    error?: string
-  }>()
-
-  // 输入前缀时复用本次查询结果，重新打开菜单时再查询，以反映 Plugin 启停变化。
-  useEffect(() => {
-    if (!request) return
-    let current = true
-    request.client.listCommands(request.workspace, request.running).then(
-      (commands) => {
-        if (current) setCatalog({ request, commands })
-      },
-      (error) => {
-        if (current) setCatalog({ request, commands: [], error: String(error) })
-      }
-    )
-    return () => {
-      current = false
-    }
-  }, [request])
-
-  const result = catalog?.request === request ? catalog : undefined
+  const match =
+    disabled || readOnly || dismissed || caret === null ? null : extractSlashQuery(text, caret)
+  const command = result && matchSlashCommand(text, result.commands)
+  const marked = command && caret !== null && caret <= command.name.length ? undefined : command
   const query = match?.query
   const menu = useMemo(() => {
     if (!result || query === undefined) return null
@@ -95,6 +67,14 @@ export function ComposerInput({
 
   useLayoutEffect(() => {
     const el = input.current!
+    // 原生 textarea 保留完整调用以支持选择、复制和撤销。只调整首行宽度，光标进入命令时恢复原文。
+    if (mark.current && raw.current) {
+      const label = mark.current.scrollWidth
+      const token = raw.current.getBoundingClientRect().width
+      el.style.textIndent = `calc(min(${label}px, 100% - 2em) - ${token}px)`
+    } else {
+      el.style.textIndent = ''
+    }
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`
     // 在 React 写入受控值之后恢复光标，否则 Chromium 会将光标移至已有参数末尾。
@@ -103,7 +83,8 @@ export function ComposerInput({
       el.setSelectionRange(pendingCaret.current, pendingCaret.current)
       pendingCaret.current = null
     }
-  }, [text, dismissed])
+    if (mark.current) mark.current.style.top = `${-el.scrollTop}px`
+  }, [text, dismissed, marked])
 
   useEffect(() => {
     if (optionId) document.getElementById(optionId)?.scrollIntoView({ block: 'nearest' })
@@ -150,30 +131,51 @@ export function ComposerInput({
     <Popover open={!!menu} onOpenChange={(value) => setDismissed(!value)}>
       <PopoverAnchor asChild>
         <div className="px-4 pt-2 pb-1.5 first:pt-3.5">
-          <textarea
-            ref={input}
-            data-chat-input
-            rows={1}
-            value={text}
-            aria-autocomplete="list"
-            aria-controls={active ? listId : undefined}
-            aria-activedescendant={optionId}
-            onChange={(event) => {
-              setDraft({ text: event.currentTarget.value })
-              setCaret(event.currentTarget.selectionStart)
-              setHighlight(0)
-              setDismissed(false)
-            }}
-            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-            onPaste={(event) => {
-              if (event.clipboardData.types.includes('Files')) setDismissed(true)
-            }}
-            onKeyDown={handleKeyDown}
-            disabled={disabled}
-            readOnly={readOnly}
-            placeholder={placeholder}
-            className="max-h-[180px] min-h-[42px] w-full resize-none bg-transparent text-body text-fg [-webkit-font-smoothing:auto] placeholder:text-fg-muted focus:outline-none disabled:opacity-60"
-          />
+          <div className="relative overflow-hidden text-body [-webkit-font-smoothing:auto]">
+            {marked && (
+              <>
+                <span ref={raw} aria-hidden className="invisible absolute whitespace-pre">
+                  /{marked.name}
+                </span>
+                <span
+                  ref={mark}
+                  aria-hidden
+                  className="pointer-events-none absolute left-0 max-w-[calc(100%-2em)] truncate bg-surface pr-0.5"
+                >
+                  <CommandMark {...marked} />
+                </span>
+              </>
+            )}
+            <textarea
+              ref={input}
+              data-chat-input
+              rows={1}
+              value={text}
+              aria-autocomplete="list"
+              aria-controls={active ? listId : undefined}
+              aria-activedescendant={optionId}
+              onChange={(event) => {
+                setDraft({ text: event.currentTarget.value })
+                setCaret(event.currentTarget.selectionStart)
+                setHighlight(0)
+                setDismissed(false)
+              }}
+              onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+              onFocus={(event) => setCaret(event.currentTarget.selectionStart)}
+              onBlur={() => setCaret(null)}
+              onScroll={(event) => {
+                if (mark.current) mark.current.style.top = `${-event.currentTarget.scrollTop}px`
+              }}
+              onPaste={(event) => {
+                if (event.clipboardData.types.includes('Files')) setDismissed(true)
+              }}
+              onKeyDown={handleKeyDown}
+              disabled={disabled}
+              readOnly={readOnly}
+              placeholder={placeholder}
+              className="block max-h-[180px] min-h-[42px] w-full resize-none bg-transparent text-fg placeholder:text-fg-muted focus:outline-none disabled:opacity-60"
+            />
+          </div>
         </div>
       </PopoverAnchor>
       {visible && (
@@ -199,7 +201,6 @@ export function ComposerInput({
               className="max-h-[min(264px,var(--radix-popover-content-available-height))] space-y-0.5 overflow-y-auto"
             >
               {visible.commands.map((command, i) => {
-                const Icon = icons[command.source]
                 return (
                   <button
                     key={command.name}
@@ -217,7 +218,10 @@ export function ComposerInput({
                       'min-h-9 w-full justify-start gap-2.5 text-left'
                     )}
                   >
-                    <Icon className="size-4 shrink-0 text-menu-icon" strokeWidth={1.65} />
+                    <CommandIcon
+                      source={command.source}
+                      className="size-4 shrink-0 text-menu-icon"
+                    />
                     <span className="max-w-2/3 truncate font-mono text-code font-medium text-accent">
                       /{command.name}
                     </span>
