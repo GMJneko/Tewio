@@ -202,6 +202,25 @@ const session = async (id: string): Promise<void> =>
 const click = (title: string): Promise<void> =>
   page.getByTitle(title, { exact: true }).first().click()
 const tab = (name: string): Locator => page.getByRole('tab', { name, exact: true })
+/** Inspect the first frame, before an ordinary locator wait could hide a short fade. */
+async function switchImmediately(trigger: Locator, region: string): Promise<void> {
+  const fades = await trigger.evaluate(async (button, selector) => {
+    const surface = document.querySelector(selector)
+    if (!surface) throw Error('Missing switch region ' + selector)
+    if (!(button instanceof HTMLElement)) throw Error('Missing navigation button')
+    button.click()
+    await new Promise<number>((resolve) => requestAnimationFrame(resolve))
+    return document.getAnimations().filter(({ effect }) => {
+      if (!(effect instanceof KeyframeEffect) || !effect.target) return false
+      const selecting = effect.target.contains(button)
+      if (!selecting && !surface.contains(effect.target)) return false
+      return effect
+        .getKeyframes()
+        .some((frame) => 'opacity' in frame || (selecting && 'backgroundColor' in frame))
+    }).length
+  }, region)
+  assert.equal(fades, 0, 'Unexpected fade switching ' + region)
+}
 const choose = async (name: string): Promise<void> => {
   await click('新建标签页')
   await page.getByRole('menuitem', { name }).click()
@@ -232,6 +251,9 @@ async function disk(expected: string): Promise<void> {
 try {
   await seed()
   await start()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await switchImmediately(page.getByRole('button', { name: 'MCP', exact: true }), 'main')
+  await page.getByRole('heading', { name: 'MCP', exact: true }).waitFor()
   await session('A')
   await click('展开右侧详情边栏')
   const launcher = page.getByRole('group', { name: '侧栏启动页' })
@@ -299,6 +321,10 @@ try {
   assert.equal(await readFile(join(root, 'example.ts'), 'utf8'), 'const answer: number = 43')
   await click('sample.txt')
   await editor().waitFor()
+  await switchImmediately(tab('repo'), 'aside:has([role="tablist"])')
+  await page.getByTitle('sample.txt', { exact: true }).waitFor()
+  await tab('sample.txt').click()
+  await editor().waitFor()
   await click('新建标签页')
   await page.getByRole('menu').waitFor()
   await page.keyboard.press('Escape')
@@ -338,6 +364,14 @@ try {
   await guestVisible(true)
   await click('打开工作台设置')
   await guestVisible(false)
+  const settings = page.getByRole('dialog')
+  await settings.evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined)
+  )
+  await switchImmediately(settings.getByRole('button', { name: '通用与工作区' }), '[role="dialog"]')
+  await settings.getByRole('heading', { name: '通用与工作区' }).waitFor()
+  await settings.getByRole('button', { name: /模型与供应商/ }).click()
+  manifest.navigation = 'instant pages, settings and sidebar tabs'
   await checkToasts(page, run, manifest)
   await guestVisible(true)
   await click('显示悬浮概览卡')

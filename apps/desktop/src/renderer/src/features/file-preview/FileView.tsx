@@ -184,7 +184,7 @@ function TextFile({ tab }: { tab: FileTab }): React.JSX.Element | null {
                     aria-pressed={value === mode}
                     onClick={() => setMode(value)}
                     className={cn(
-                      'inline-flex cursor-pointer items-center gap-1 rounded-nested px-2 py-0.5 font-medium transition-colors',
+                      'inline-flex cursor-pointer items-center gap-1 rounded-nested px-2 py-0.5 font-medium',
                       value === mode
                         ? 'bg-surface text-fg shadow-tab'
                         : 'text-fg-secondary hover:text-fg'
@@ -253,7 +253,7 @@ function TextFile({ tab }: { tab: FileTab }): React.JSX.Element | null {
           >
             <div
               key={updated ? 'updated' : 'locked'}
-              className="tewio-fade-in-soft pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full bg-surface py-1.5 pr-1.5 pl-3.5 text-ui text-fg shadow-floating"
+              className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full bg-surface py-1.5 pr-1.5 pl-3.5 text-ui text-fg shadow-floating"
             >
               {updated ? (
                 <>

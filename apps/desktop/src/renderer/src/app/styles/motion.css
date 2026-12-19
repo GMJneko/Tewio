@@ -34,7 +34,7 @@
   }
 }
 
-/* Motion system across disclosures, menus, dialogs, and pages */
+/* Motion system across disclosures, menus, and dialogs */
 :root {
   --tewio-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --tewio-ease-popover: cubic-bezier(0.16, 1, 0.3, 1);
@@ -480,11 +480,6 @@
   animation: tewio-title-in 720ms cubic-bezier(0.25, 0.1, 0.25, 1) 140ms backwards;
 }
 
-.tewio-crossfade-in {
-  animation: tewio-fade-in var(--tewio-crossfade-ms, 150ms) var(--tewio-ease) backwards;
-  will-change: opacity;
-}
-
 .tewio-fade-in-soft {
   transform-origin: top center;
   animation: tewio-fade-in-soft 200ms var(--tewio-ease-popover) backwards;
@@ -507,7 +502,6 @@
   .tewio-toast,
   .tewio-dialog,
   .tewio-collapsible,
-  .tewio-crossfade-in,
   .tewio-fade-in-soft,
   .tewio-step-enter,
   .tewio-step-exit,

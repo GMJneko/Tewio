@@ -109,7 +109,7 @@ export function ProjectList({
               <div key={dir}>
                 <div
                   className={cn(
-                    'group/project flex items-center gap-1 rounded-control px-2 py-1.5 text-ui font-medium transition-colors',
+                    'group/project flex items-center gap-1 rounded-control px-2 py-1.5 text-ui font-medium',
                     isSelectedDir ? 'bg-hover text-fg' : 'text-fg/85 hover:bg-hover hover:text-fg'
                   )}
                 >
@@ -207,7 +207,7 @@ function SessionRow({
         type="button"
         onClick={onSelect}
         className={cn(
-          'flex w-full items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left text-ui transition-colors data-[state=open]:bg-hover',
+          'flex w-full items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left text-ui data-[state=open]:bg-hover',
           active ? 'bg-active font-medium text-fg' : 'font-medium text-fg/90 hover:bg-hover'
         )}
       >

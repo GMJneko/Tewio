@@ -5,7 +5,6 @@ import { useEffect } from 'react'
 import { Dialog } from 'radix-ui'
 import { Cpu, SlidersHorizontal, Sparkles, Terminal, X, type LucideIcon } from 'lucide-react'
 import { cn } from '@renderer/ui/cn'
-import { CrossfadeView } from '@renderer/ui/CrossfadeView'
 import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { GeneralSection } from './GeneralSection'
@@ -101,7 +100,7 @@ export function SettingsDialog(): React.JSX.Element {
                       type="button"
                       onClick={() => setTab(item.id)}
                       className={cn(
-                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-nested px-3 py-2 text-left text-ui text-fg transition-all',
+                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-nested px-3 py-2 text-left text-ui text-fg',
                         active
                           ? 'bg-surface font-medium shadow-tab ring-1 ring-hairline'
                           : 'hover:bg-hover'
@@ -138,23 +137,16 @@ export function SettingsDialog(): React.JSX.Element {
               </div>
             </aside>
 
-            <CrossfadeView
-              activeKey={tab}
-              value={tab}
-              className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas"
-              surfaceClassName="bg-canvas"
-              render={(activeTab) => (
-                <ScrollArea
-                  className="flex-1"
-                  contentClassName="mx-auto w-full max-w-[680px] px-7 py-6"
-                >
-                  {activeTab === 'general' && <GeneralSection />}
-                  {activeTab === 'models' && <ModelsSection />}
-                  {activeTab === 'skills' && <SkillsSection />}
-                  {activeTab === 'runtime' && <RuntimeSection />}
-                </ScrollArea>
-              )}
-            />
+            <ScrollArea
+              key={tab}
+              className="min-w-0 flex-1 bg-canvas"
+              contentClassName="mx-auto w-full max-w-[680px] px-7 py-6"
+            >
+              {tab === 'general' && <GeneralSection />}
+              {tab === 'models' && <ModelsSection />}
+              {tab === 'skills' && <SkillsSection />}
+              {tab === 'runtime' && <RuntimeSection />}
+            </ScrollArea>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

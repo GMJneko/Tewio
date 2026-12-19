@@ -123,7 +123,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
                 }
               }}
               className={cn(
-                'flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-nav font-medium transition-colors',
+                'flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-nav font-medium',
                 isSelected ? 'bg-active text-fg' : 'text-fg hover:bg-hover'
               )}
             >
@@ -148,7 +148,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
             type="button"
             onClick={() => setHostTab('local')}
             className={cn(
-              'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-caption font-medium transition-colors duration-150',
+              'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-caption font-medium',
               hostTab === 'local' ? 'text-fg' : 'text-fg-secondary hover:text-fg'
             )}
           >
@@ -159,7 +159,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
             type="button"
             onClick={() => setHostTab('cloud')}
             className={cn(
-              'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-caption font-medium transition-colors duration-150',
+              'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-caption font-medium',
               hostTab === 'cloud' ? 'text-fg' : 'text-fg-secondary hover:text-fg'
             )}
           >
@@ -172,7 +172,7 @@ export function Sidebar({ width }: { width: number }): React.JSX.Element {
       {/* Scrollable Projects & Recent sessions list */}
       <ScrollArea className="flex-1 px-2.5 pb-3">
         {hostTab === 'cloud' ? (
-          <div className="tewio-fade-in-soft mx-1 rounded-panel border border-dashed border-card bg-surface/70 p-4 text-center">
+          <div className="mx-1 rounded-panel border border-dashed border-card bg-surface/70 p-4 text-center">
             <Cloud className="mx-auto h-5 w-5 text-fg-muted" strokeWidth={1.6} />
             <div className="mt-2 text-ui font-medium text-fg">云端托管模式</div>
             <p className="mt-1 text-caption text-fg-muted">

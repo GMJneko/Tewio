@@ -25,7 +25,7 @@ function labelFor(tab: SidebarTab, root: string | null): string {
 const actionClass =
   'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg'
 const tabClass =
-  'group flex h-8 min-w-[144px] max-w-[220px] shrink-0 items-center gap-2 rounded-control border pr-2 pl-3 text-ui font-medium transition-colors select-none'
+  'group flex h-8 min-w-[144px] max-w-[220px] shrink-0 items-center gap-2 rounded-control border pr-2 pl-3 text-ui font-medium select-none'
 const selectedClass = 'border-card/70 bg-active text-fg'
 function behavior(): ScrollBehavior {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
