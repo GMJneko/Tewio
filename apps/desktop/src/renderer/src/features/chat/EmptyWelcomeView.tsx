@@ -1,9 +1,9 @@
+import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useEffect, useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { ChevronDown, Folder, FolderPlus, GitBranch, Laptop } from 'lucide-react'
 import { useSessionStore } from '@renderer/stores/session-store'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { InlineNotice, NoticeAction } from '@renderer/ui/InlineNotice'
 import { MenuContent, MenuItem, MenuSeparator } from '@renderer/ui/Menu'
 import { ComposerCard } from './ComposerCard'
@@ -23,10 +23,10 @@ export function EmptyWelcomeView(): React.JSX.Element {
     branch: null
   })
 
-  const savedWorkspaces = useWorkbenchStore((s) => s.savedWorkspaces)
-  const selectedWorkspaceDir = useWorkbenchStore((s) => s.selectedWorkspaceDir)
-  const addWorkspace = useWorkbenchStore((s) => s.addWorkspace)
-  const setSelectedWorkspace = useWorkbenchStore((s) => s.setSelectedWorkspace)
+  const savedWorkspaces = useWorkspaceStore((s) => s.savedWorkspaces)
+  const selectedWorkspaceDir = useWorkspaceStore((s) => s.selectedWorkspaceDir)
+  const addWorkspace = useWorkspaceStore((s) => s.addWorkspace)
+  const setSelectedWorkspace = useWorkspaceStore((s) => s.setSelectedWorkspace)
 
   const runtimeError = useConnectionStore((s) => s.error)
   const restartSidecar = useConnectionStore((s) => s.restartSidecar)

@@ -1,11 +1,11 @@
+import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useSkillsStore } from '@renderer/stores/skills-store'
 import { FolderSearch, RefreshCw, Sparkles } from 'lucide-react'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 
 export function SkillsPage(): React.JSX.Element {
-  const selectedWorkspaceDir = useWorkbenchStore((s) => s.selectedWorkspaceDir)
+  const selectedWorkspaceDir = useWorkspaceStore((s) => s.selectedWorkspaceDir)
   const skills = useSkillsStore((s) => s.skills)
   const skillsError = useSkillsStore((s) => s.skillsError)
   const refreshSkills = useSkillsStore((s) => s.refreshSkills)

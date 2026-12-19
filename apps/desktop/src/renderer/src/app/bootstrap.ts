@@ -1,9 +1,9 @@
+import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { useProvidersStore } from '@renderer/stores/providers-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import { useSkillsStore } from '@renderer/stores/skills-store'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { chatPageContribution } from '@renderer/features/chat'
 import { defaultInspectorWidgets } from '@renderer/features/inspector-widgets'
 import { mcpPageContribution } from '@renderer/features/mcp'
@@ -102,7 +102,7 @@ export function bootstrapWorkbench(): () => void {
     if (next.client !== prev.client) onConnection()
   })
   if (useConnectionStore.getState().client) onConnection()
-  const unsubscribeWorkspace = useWorkbenchStore.subscribe((next, prev) => {
+  const unsubscribeWorkspace = useWorkspaceStore.subscribe((next, prev) => {
     if (next.selectedWorkspaceDir !== prev.selectedWorkspaceDir)
       void useSkillsStore.getState().refreshSkills()
   })

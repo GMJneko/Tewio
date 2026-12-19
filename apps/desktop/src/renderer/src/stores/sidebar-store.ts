@@ -1,3 +1,4 @@
+import { useLayoutStore } from '@renderer/stores/layout-store'
 /** 按会话保存标签，资源的存活独立于 React 视图。 */
 import { create } from 'zustand'
 import type { BrowserPage } from '@shared/ipc-contracts'
@@ -5,7 +6,6 @@ import type { OpenTarget, SidebarTab } from '@shared/inspector'
 import { desktop } from '@renderer/sdk/desktop-bridge'
 import { attachDocument, prepareDocuments, releaseDocument } from './document-store'
 import { useSessionStore } from './session-store'
-import { useWorkbenchStore } from './workbench-store'
 
 interface Group {
   tabs: SidebarTab[]
@@ -54,7 +54,7 @@ export function openTab(target: OpenTarget): void {
   } = useSessionStore.getState()
   if (!session || deleting.has(session) || quitting) return
   if (submittingSessionIds[session] && !sessions.some((s) => s.session_id === session)) return
-  useWorkbenchStore.getState().setInspectorMode('panel')
+  useLayoutStore.getState().setInspectorMode('panel')
   if (target.kind !== 'file') {
     const found =
       target.kind !== 'browser' && group(session).tabs.find((t) => t.kind === target.kind)
@@ -108,7 +108,7 @@ export async function closeTab(session: string, id: string): Promise<void> {
     const tabs = g.tabs.filter((t) => t.id !== id)
     const activeId = g.activeId === id ? ((tabs[i] ?? tabs[i - 1])?.id ?? null) : g.activeId
     update(session, { tabs, activeId, error: undefined })
-    const wb = useWorkbenchStore.getState()
+    const wb = useLayoutStore.getState()
     if (
       !tabs.length &&
       useSessionStore.getState().activeSessionId === session &&

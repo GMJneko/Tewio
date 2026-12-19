@@ -1,9 +1,9 @@
+import { useNavigationStore } from '@renderer/stores/navigation-store'
 import { useLayoutEffect } from 'react'
 import { Dialog } from 'radix-ui'
 import { AlertCircle, Bell, CheckCheck, CircleStop, PauseCircle, X } from 'lucide-react'
 import { markRead, useSessionNotifications } from '@renderer/stores/notification-store'
 import { useSessionStore } from '@renderer/stores/session-store'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
 
@@ -15,9 +15,9 @@ const timeFormat = new Intl.DateTimeFormat('zh-CN', {
 })
 
 export function NotificationsDialog(): React.JSX.Element {
-  const open = useWorkbenchStore((s) => s.notificationsOpen)
-  const setOpen = useWorkbenchStore((s) => s.setNotificationsOpen)
-  const inChat = useWorkbenchStore((s) => s.activePageId === 'chat')
+  const open = useNavigationStore((s) => s.notificationsOpen)
+  const setOpen = useNavigationStore((s) => s.setNotificationsOpen)
+  const inChat = useNavigationStore((s) => s.activePageId === 'chat')
   const activeSessionId = useSessionStore((s) => s.activeSessionId)
   const openSession = useSessionStore((s) => s.openSession)
   const { notifications, unread } = useSessionNotifications()

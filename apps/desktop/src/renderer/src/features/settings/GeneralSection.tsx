@@ -1,11 +1,13 @@
-import { Folder, FolderPlus, RotateCcw, Trash2 } from 'lucide-react'
-import type { ThinkingLevel } from '@renderer/sdk/runtime-types'
+import { useComposerPrefsStore } from '@renderer/stores/composer-prefs-store'
 import {
+  useLayoutStore,
   DEFAULT_RIGHT_PANEL_WIDTH,
   DEFAULT_SIDEBAR_WIDTH,
-  useWorkbenchStore,
   type InspectorMode
-} from '@renderer/stores/workbench-store'
+} from '@renderer/stores/layout-store'
+import { useWorkspaceStore } from '@renderer/stores/workspace-store'
+import { Folder, FolderPlus, RotateCcw, Trash2 } from 'lucide-react'
+import type { ThinkingLevel } from '@renderer/sdk/runtime-types'
 import { cn } from '@renderer/ui/cn'
 
 function baseName(dirPath: string): string {
@@ -31,21 +33,21 @@ const INSPECTOR_MODES: Array<{ value: InspectorMode; label: string }> = [
 
 /** 设置页「通用与工作区」分区：管理默认推理档位、已保存工作区列表与面板布局尺寸。 */
 export function GeneralSection(): React.JSX.Element {
-  const selectedThinkingLevel = useWorkbenchStore((s) => s.selectedThinkingLevel)
-  const setSelectedThinkingLevel = useWorkbenchStore((s) => s.setSelectedThinkingLevel)
+  const selectedThinkingLevel = useComposerPrefsStore((s) => s.selectedThinkingLevel)
+  const setSelectedThinkingLevel = useComposerPrefsStore((s) => s.setSelectedThinkingLevel)
 
-  const savedWorkspaces = useWorkbenchStore((s) => s.savedWorkspaces)
-  const selectedWorkspaceDir = useWorkbenchStore((s) => s.selectedWorkspaceDir)
-  const addWorkspace = useWorkbenchStore((s) => s.addWorkspace)
-  const removeWorkspace = useWorkbenchStore((s) => s.removeWorkspace)
-  const setSelectedWorkspace = useWorkbenchStore((s) => s.setSelectedWorkspace)
+  const savedWorkspaces = useWorkspaceStore((s) => s.savedWorkspaces)
+  const selectedWorkspaceDir = useWorkspaceStore((s) => s.selectedWorkspaceDir)
+  const addWorkspace = useWorkspaceStore((s) => s.addWorkspace)
+  const removeWorkspace = useWorkspaceStore((s) => s.removeWorkspace)
+  const setSelectedWorkspace = useWorkspaceStore((s) => s.setSelectedWorkspace)
 
-  const inspectorMode = useWorkbenchStore((s) => s.inspectorMode)
-  const setInspectorMode = useWorkbenchStore((s) => s.setInspectorMode)
-  const sidebarWidth = useWorkbenchStore((s) => s.sidebarWidth)
-  const setSidebarWidth = useWorkbenchStore((s) => s.setSidebarWidth)
-  const rightPanelWidth = useWorkbenchStore((s) => s.rightPanelWidth)
-  const setRightPanelWidth = useWorkbenchStore((s) => s.setRightPanelWidth)
+  const inspectorMode = useLayoutStore((s) => s.inspectorMode)
+  const setInspectorMode = useLayoutStore((s) => s.setInspectorMode)
+  const sidebarWidth = useLayoutStore((s) => s.sidebarWidth)
+  const setSidebarWidth = useLayoutStore((s) => s.setSidebarWidth)
+  const rightPanelWidth = useLayoutStore((s) => s.rightPanelWidth)
+  const setRightPanelWidth = useLayoutStore((s) => s.setRightPanelWidth)
 
   const isDefaultLayout =
     sidebarWidth === DEFAULT_SIDEBAR_WIDTH && rightPanelWidth === DEFAULT_RIGHT_PANEL_WIDTH

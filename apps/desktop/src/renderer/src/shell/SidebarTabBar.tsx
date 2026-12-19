@@ -1,10 +1,10 @@
+import { useLayoutStore } from '@renderer/stores/layout-store'
 /** 标签过多时仅滚动标签区，保留新建与收起入口。 */
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Compass, Plus, X } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { fileName, type SidebarTab } from '@shared/inspector'
 import { closeTab, openTab, selectTab } from '@renderer/stores/sidebar-store'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { FileTypeIcon } from '@renderer/ui/FileTypeIcon'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
@@ -203,7 +203,7 @@ export function SidebarTabBar({
         className={cn(actionClass, 'text-fg-muted')}
         title="收起右侧边栏"
         aria-label="收起右侧边栏"
-        onClick={() => useWorkbenchStore.getState().setInspectorMode('closed')}
+        onClick={() => useLayoutStore.getState().setInspectorMode('closed')}
       >
         <X className="size-4" />
       </button>

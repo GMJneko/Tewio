@@ -1,3 +1,4 @@
+import { useComposerPrefsStore } from '@renderer/stores/composer-prefs-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import { useProvidersStore } from '@renderer/stores/providers-store'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -5,7 +6,6 @@ import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { formatVariantLabel } from '@renderer/sdk/model-format'
 import { groupAvailableModelsByProvider, resolveActiveModel } from '@renderer/sdk/model-selection'
 import type { ProviderModelInfo, ThinkingLevel } from '@renderer/sdk/runtime-types'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { MENU_CLASSES } from '@renderer/ui/menu-styles'
 import {
@@ -27,10 +27,10 @@ export function ModelSelector(): React.JSX.Element {
   const settings = useSettingsStore((s) => s.settings)
   const providers = useProvidersStore((s) => s.providers)
 
-  const selectedModel = useWorkbenchStore((s) => s.selectedModel)
-  const setSelectedModel = useWorkbenchStore((s) => s.setSelectedModel)
-  const selectedThinkingLevel = useWorkbenchStore((s) => s.selectedThinkingLevel)
-  const setSelectedThinkingLevel = useWorkbenchStore((s) => s.setSelectedThinkingLevel)
+  const selectedModel = useComposerPrefsStore((s) => s.selectedModel)
+  const setSelectedModel = useComposerPrefsStore((s) => s.setSelectedModel)
+  const selectedThinkingLevel = useComposerPrefsStore((s) => s.selectedThinkingLevel)
+  const setSelectedThinkingLevel = useComposerPrefsStore((s) => s.setSelectedThinkingLevel)
 
   const [open, setOpen] = useState(false)
   const [activeSubmenuKey, setActiveSubmenuKey] = useState<string | null>(null)

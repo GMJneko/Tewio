@@ -1,13 +1,13 @@
+import {
+  useLayoutStore,
+  DEFAULT_RIGHT_PANEL_WIDTH,
+  MIN_RIGHT_PANEL_WIDTH,
+  MAX_RIGHT_PANEL_WIDTH
+} from '@renderer/stores/layout-store'
 import { useMemo, useState } from 'react'
 import { Collapsible } from 'radix-ui'
 import { ChevronDown } from 'lucide-react'
 import { useSessionStore } from '@renderer/stores/session-store'
-import {
-  DEFAULT_RIGHT_PANEL_WIDTH,
-  MAX_RIGHT_PANEL_WIDTH,
-  MIN_RIGHT_PANEL_WIDTH,
-  useWorkbenchStore
-} from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { RightSidebar } from './RightSidebar'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
@@ -21,9 +21,9 @@ import { ResizeHandle } from './ResizeHandle'
  * - `'panel'`: crisp, continuous sliding docked right side panel (~480px) with no fade/blur.
  */
 export function InspectorDrawer(): React.JSX.Element | null {
-  const inspectorMode = useWorkbenchStore((s) => s.inspectorMode)
-  const rightPanelWidth = useWorkbenchStore((s) => s.rightPanelWidth)
-  const setRightPanelWidth = useWorkbenchStore((s) => s.setRightPanelWidth)
+  const inspectorMode = useLayoutStore((s) => s.inspectorMode)
+  const rightPanelWidth = useLayoutStore((s) => s.rightPanelWidth)
+  const setRightPanelWidth = useLayoutStore((s) => s.setRightPanelWidth)
   const activeSessionId = useSessionStore((s) => s.activeSessionId)
   const activeWorkspaceDir = useSessionStore((s) => s.activeWorkspaceDir)
 

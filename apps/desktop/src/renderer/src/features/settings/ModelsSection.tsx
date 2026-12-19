@@ -1,3 +1,4 @@
+import { useComposerPrefsStore } from '@renderer/stores/composer-prefs-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import { useProvidersStore } from '@renderer/stores/providers-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
@@ -24,7 +25,6 @@ import type {
   ModelRef,
   ProviderInfo
 } from '@renderer/sdk/runtime-types'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { toast } from '@renderer/ui/toast'
 import { MENU_CLASSES } from '@renderer/ui/menu-styles'
@@ -93,8 +93,8 @@ export function ModelsSection(): React.JSX.Element {
   const discoverModels = useProvidersStore((s) => s.discoverModels)
   const saveSettings = useSettingsStore((s) => s.saveSettings)
 
-  const selectedModel = useWorkbenchStore((s) => s.selectedModel)
-  const setSelectedModel = useWorkbenchStore((s) => s.setSelectedModel)
+  const selectedModel = useComposerPrefsStore((s) => s.selectedModel)
+  const setSelectedModel = useComposerPrefsStore((s) => s.setSelectedModel)
 
   // Unified Add Provider panel state (built-in combobox + custom compatible service)
   const [addPanelOpen, setAddPanelOpen] = useState(false)

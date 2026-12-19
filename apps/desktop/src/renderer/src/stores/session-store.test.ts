@@ -1,3 +1,6 @@
+import { useComposerPrefsStore } from '@renderer/stores/composer-prefs-store'
+import { useNavigationStore } from '@renderer/stores/navigation-store'
+import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectSessionToTimeline } from '@renderer/sdk/event-projection'
@@ -10,7 +13,6 @@ import type {
   SessionSnapshot
 } from '@renderer/sdk/runtime-types'
 import { useSessionStore } from './session-store'
-import { useWorkbenchStore } from './workbench-store'
 
 interface Deferred<T = void> {
   promise: Promise<T>
@@ -173,13 +175,9 @@ describe('useSessionStore async races, session switching, and live stream sync',
       submittingSessionIds: {},
       error: null
     })
-    useWorkbenchStore.setState({
-      selectedWorkspaceDir: null,
-      savedWorkspaces: [],
-      selectedModel: null,
-      selectedThinkingLevel: null,
-      activePageId: 'chat'
-    })
+    useWorkspaceStore.setState({ selectedWorkspaceDir: null, savedWorkspaces: [] })
+    useComposerPrefsStore.setState({ selectedModel: null, selectedThinkingLevel: null })
+    useNavigationStore.setState({ activePageId: 'chat' })
     useConnectionStore.setState({
       client: new RuntimeClient({ baseUrl: 'http://127.0.0.1:9999', authToken: 'tok' }),
       connection: {
@@ -201,7 +199,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
   })
 
   it('restores the welcome draft when the runtime rejects a new command', async () => {
-    useWorkbenchStore.getState().setSelectedWorkspace('/workspace/test')
+    useWorkspaceStore.getState().setSelectedWorkspace('/workspace/test')
     useSessionStore.getState().setDraft({ text: '/compact ' })
     globalThis.fetch = vi
       .fn()
@@ -217,7 +215,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     const path = '/workspace/test/本地 记录.md'
     const file = new File(['private content'], '本地 记录.md', { type: 'text/markdown' })
     vi.stubGlobal('window', { tewioDesktop: { getPathForFile: () => path } })
-    useWorkbenchStore.getState().setSelectedWorkspace('/workspace/test')
+    useWorkspaceStore.getState().setSelectedWorkspace('/workspace/test')
     const request = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse({ error: { message: 'Rejected' } }, 400))
@@ -243,7 +241,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
   })
 
   it('sends an image without text and restores it when the selected model rejects it', async () => {
-    useWorkbenchStore.getState().setSelectedWorkspace('/workspace/test')
+    useWorkspaceStore.getState().setSelectedWorkspace('/workspace/test')
     const request = vi
       .fn()
       .mockResolvedValue(jsonResponse({ error: { message: 'Text only' } }, 400))
@@ -626,7 +624,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
   })
 
   it('refreshSessions registers discovered workspaces without hijacking selectedWorkspaceDir', async () => {
-    useWorkbenchStore.setState({
+    useWorkspaceStore.setState({
       selectedWorkspaceDir: '/workspace/chosen',
       savedWorkspaces: ['/workspace/chosen']
     })
@@ -639,7 +637,7 @@ describe('useSessionStore async races, session switching, and live stream sync',
     ) as typeof fetch
 
     await useSessionStore.getState().refreshSessions()
-    const wb = useWorkbenchStore.getState()
+    const wb = useWorkspaceStore.getState()
     expect(wb.selectedWorkspaceDir).toBe('/workspace/chosen')
     expect(wb.savedWorkspaces).toContain('/workspace/discovered-1')
     expect(wb.savedWorkspaces).toContain('/workspace/discovered-2')

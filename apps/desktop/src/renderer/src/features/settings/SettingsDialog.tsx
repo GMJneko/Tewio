@@ -1,9 +1,9 @@
+import { useNavigationStore, type SettingsTab } from '@renderer/stores/navigation-store'
 import { useProvidersStore } from '@renderer/stores/providers-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useEffect } from 'react'
 import { Dialog } from 'radix-ui'
 import { Cpu, SlidersHorizontal, Sparkles, Terminal, X, type LucideIcon } from 'lucide-react'
-import { useWorkbenchStore, type SettingsTab } from '@renderer/stores/workbench-store'
 import { cn } from '@renderer/ui/cn'
 import { CrossfadeView } from '@renderer/ui/CrossfadeView'
 import { preventPointerCloseAutoFocus } from '@renderer/ui/focus'
@@ -31,10 +31,10 @@ const NAV_ITEMS: readonly SettingsNavItem[] = [
  * 采用全屏轻压暗 + 高斯模糊遮罩，以及「顶栏 + 左侧分类导航 + 右侧独立滚动内容区」的双栏布局。
  */
 export function SettingsDialog(): React.JSX.Element {
-  const open = useWorkbenchStore((s) => s.settingsOpen)
-  const setOpen = useWorkbenchStore((s) => s.setSettingsOpen)
-  const tab = useWorkbenchStore((s) => s.settingsTab)
-  const setTab = useWorkbenchStore((s) => s.setSettingsTab)
+  const open = useNavigationStore((s) => s.settingsOpen)
+  const setOpen = useNavigationStore((s) => s.setSettingsOpen)
+  const tab = useNavigationStore((s) => s.settingsTab)
+  const setTab = useNavigationStore((s) => s.setSettingsTab)
 
   const connection = useConnectionStore((s) => s.connection)
   const providers = useProvidersStore((s) => s.providers)
@@ -44,7 +44,7 @@ export function SettingsDialog(): React.JSX.Element {
     const onKeyDown = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && e.key === ',') {
         e.preventDefault()
-        setOpen(!useWorkbenchStore.getState().settingsOpen)
+        setOpen(!useNavigationStore.getState().settingsOpen)
       }
     }
     window.addEventListener('keydown', onKeyDown)

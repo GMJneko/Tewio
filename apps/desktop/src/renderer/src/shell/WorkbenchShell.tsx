@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useNavigationStore } from '@renderer/stores/navigation-store'
 import {
+  useLayoutStore,
   DEFAULT_SIDEBAR_WIDTH,
-  MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
-  useWorkbenchStore
-} from '@renderer/stores/workbench-store'
+  MAX_SIDEBAR_WIDTH
+} from '@renderer/stores/layout-store'
+import { useState, type ReactNode } from 'react'
 import { cn } from '@renderer/ui/cn'
 import { CrossfadeView } from '@renderer/ui/CrossfadeView'
 import { InspectorDrawer } from './InspectorDrawer'
@@ -24,10 +25,10 @@ interface WorkbenchShellProps {
  * directly importing any feature module.
  */
 export function WorkbenchShell({ overlays }: WorkbenchShellProps): React.JSX.Element {
-  const sidebarOpen = useWorkbenchStore((s) => s.sidebarOpen)
-  const sidebarWidth = useWorkbenchStore((s) => s.sidebarWidth)
-  const setSidebarWidth = useWorkbenchStore((s) => s.setSidebarWidth)
-  const activePageId = useWorkbenchStore((s) => s.activePageId)
+  const sidebarOpen = useLayoutStore((s) => s.sidebarOpen)
+  const sidebarWidth = useLayoutStore((s) => s.sidebarWidth)
+  const setSidebarWidth = useLayoutStore((s) => s.setSidebarWidth)
+  const activePageId = useNavigationStore((s) => s.activePageId)
   const [resizingSidebar, setResizingSidebar] = useState(false)
 
   return (

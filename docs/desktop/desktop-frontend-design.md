@@ -209,6 +209,7 @@ apps/desktop/src/
     │   ├── settings/    # 设置
     │   └── skills/      # 当前工作区合并后的技能列表
     ├── stores/          # 按领域划分的 Zustand store
+    │   └── session/     # 会话列表与轮询、草稿与附件、视图快照与流缓冲，共用单一 store
     ├── sdk/             # 通信与协议层（无 React 依赖）：HTTP + SSE 客户端、SSE 解析、事件投影
     └── ui/              # 无业务的基础组件
         ├── primitives/  # 基于 Radix 的交互原语
@@ -260,17 +261,17 @@ apps/desktop/src/
 
 ### 6.1 Store 划分
 
-连接、设置、供应商和技能分别管理。布局、导航、工作区和输入偏好目前由 workbench-store 管理。
+按状态的生命周期和业务领域划分。左栏搜索和折叠属于局部交互。
 
 | Store | 职责 | 是否持久化 |
 | :--- | :--- | :--- |
-| `layout-store` | 侧栏开合与宽度、Inspector 模式和宽度，目前由 workbench-store 管理 | 宽度持久化 |
+| `layout-store` | 侧栏开合与宽度、Inspector 模式和宽度 | 宽度持久化 |
 | `sidebar-store` | 按会话 ID 管理标签列表和选中项，工作区与 Diff 在会话中各自唯一 | 否 |
 | `document-store` | 按文件真实路径管理标签打开顺序、各自快照、唯一编辑草稿和保存结果 | 否 |
 | `git-store` | 当前目录的 Git 摘要、刷新进度和错误 | 否 |
-| `navigation-store` | 当前页面、搜索、弹窗开关（settings / notifications） | 否 |
+| `navigation-store` | 当前页面、弹窗开关（settings / notifications） | 否 |
 | `workspace-store` | 已保存的工作区、当前选中的工作区 | 是 |
-| `composer-prefs-store` | 选中的模型、思考级别、agent 模式 | 是 |
+| `composer-prefs-store` | 临时模型、思考档位 | 只保存思考档位 |
 | `connection-store` | Runtime 连接信息、`RuntimeClient` 实例、初始化/重启 | 否 |
 | `providers-store` / `settings-store` / `skills-store` | 对应资源的缓存与增删改 | 否（以服务端为准） |
 | `session-store` | 会话列表、当前会话、消息、实时事件缓冲、交互回复 | 否 |
@@ -284,37 +285,7 @@ apps/desktop/src/
 
 ### 6.2 写法
 
-```ts
-// stores/workspace-store.ts
-import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
-import { safeLocalStorage } from './persist'
-
-interface WorkspaceState {
-  saved: string[]
-  selected: string | null
-  add: (dir: string) => void
-  remove: (dir: string) => void
-  select: (dir: string | null) => void
-}
-
-export const useWorkspaceStore = create<WorkspaceState>()(
-  persist(
-    (set) => ({
-      saved: [],
-      selected: null,
-      add: (dir) => set((s) => { const d = dir.trim(); return d ? { saved: s.saved.includes(d) ? s.saved : [d, ...s.saved], selected: d } : s }),
-      remove: (dir) => set((s) => { const saved = s.saved.filter((x) => x !== dir); return { saved, selected: s.selected === dir ? (saved[0] ?? null) : s.selected } }),
-      select: (selected) => set({ selected })
-    }),
-    { name: 'tewio.workspace', version: 1, storage: safeLocalStorage }
-  )
-)
-```
-
-规则：
-
-- **【整改】持久化统一用 `zustand/middleware` 的 `persist`**，配合 `stores/persist.ts` 提供的 `safeLocalStorage`（只在这一处 try/catch）。不要在每个 action 里手写 `localStorage` 加 try/catch。key 统一用 `tewio.<domain>` 前缀，并带 `version` 方便迁移。
+- 偏好统一使用 Zustand persist。按领域保存，宽度、工作区、思考档位从旧的独立字段迁移到版本化快照。弹窗、搜索和当前模型选择不持久化。
 - **敏感数据**（authToken、API Key）不能进 localStorage，也不能进任何会持久化的 store。
 - 组件订阅必须用 selector 取最小切片：`useLayoutStore((s) => s.sidebarWidth)`。需要取多个字段时用 `useShallow`。禁止 `const store = useXxxStore()` 整体订阅。
 - 能从已有状态推导出来的值不进 store，用 selector 或 `useMemo` 计算（例如 `isStreaming` 由会话状态推导）。
@@ -529,7 +500,6 @@ Composer 支持粘贴、文件选择和聊天区拖放，可混合添加图片�
 | :---: | :--- | :--- |
 | 1 | 增加 Oxlint 边界规则与样式禁用规则，接入 CI | `oxlint.config.mts` |
 | 2 | 颜色映射为 Tailwind 主题色，批量替换 `[var(--…)]` 和硬编码色值 / 字号；Main 进程色值收敛到 `shared/theme.ts` | `tokens.css`、各组件、`main/index.ts` |
-| 3 | 拆分 `workbench-store` / `runtime-store`，persist 统一，去掉伪造兜底数据 | `stores/` |
 | 4 | 新增 `sdk/desktop-bridge.ts` 与数据 hook，组件不直接访问桥接 | `features/inspector-widgets`、`features/settings` |
 | 5 | IPC 入参校验、`openExternal` 协议校验、CSP | `main/`、`renderer/index.html` |
 | 6 | 拆分超大文件：ModelsSection 拆到 `settings/models/`，`widgets.tsx` 按 Widget 拆成 `environment/`、`artifacts/`、`references/`，`BrowserWindow` 配置从 `main/index.ts` 拆到 `main/window.ts`；另有 CustomProviderEditors、InteractionBanner、event-projection | `features/settings`、`features/inspector-widgets`、`features/chat`、`sdk/`、`main/` |

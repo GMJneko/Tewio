@@ -1,3 +1,6 @@
+import { useNavigationStore } from '@renderer/stores/navigation-store'
+import { useLayoutStore } from '@renderer/stores/layout-store'
+import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { DropdownMenu } from 'radix-ui'
 import {
   ChevronDown,
@@ -14,7 +17,6 @@ import { cn } from '@renderer/ui/cn'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
 import { toast } from '@renderer/ui/toast'
 import { useSessionStore } from '@renderer/stores/session-store'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { pageRegistry } from './registries'
 
 const EXTERNAL_APPS: Array<{ id: ExternalAppKind; label: string }> = [
@@ -44,13 +46,13 @@ function FloatingCardIcon({ className }: { className?: string }): React.JSX.Elem
 }
 
 export function TopBar(): React.JSX.Element {
-  const sidebarOpen = useWorkbenchStore((s) => s.sidebarOpen)
-  const toggleSidebar = useWorkbenchStore((s) => s.toggleSidebar)
-  const inspectorMode = useWorkbenchStore((s) => s.inspectorMode)
-  const toggleFloatingInspector = useWorkbenchStore((s) => s.toggleFloatingInspector)
-  const toggleRightPanel = useWorkbenchStore((s) => s.toggleRightPanel)
-  const activePageId = useWorkbenchStore((s) => s.activePageId)
-  const selectedWorkspaceDir = useWorkbenchStore((s) => s.selectedWorkspaceDir)
+  const sidebarOpen = useLayoutStore((s) => s.sidebarOpen)
+  const toggleSidebar = useLayoutStore((s) => s.toggleSidebar)
+  const inspectorMode = useLayoutStore((s) => s.inspectorMode)
+  const toggleFloatingInspector = useLayoutStore((s) => s.toggleFloatingInspector)
+  const toggleRightPanel = useLayoutStore((s) => s.toggleRightPanel)
+  const activePageId = useNavigationStore((s) => s.activePageId)
+  const selectedWorkspaceDir = useWorkspaceStore((s) => s.selectedWorkspaceDir)
 
   const activeSessionId = useSessionStore((s) => s.activeSessionId)
   const activeWorkspaceDir = useSessionStore((s) => s.activeWorkspaceDir)

@@ -1,9 +1,9 @@
+import { useNavigationStore } from '@renderer/stores/navigation-store'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { shallow } from 'zustand/vanilla/shallow'
 import type { SessionSummary } from '@renderer/sdk/runtime-types'
 import { useSessionStore } from './session-store'
-import { useWorkbenchStore } from './workbench-store'
 
 interface Notification {
   version: string
@@ -27,7 +27,7 @@ export function trackSessionNotifications(): () => void {
   return useSessionStore.subscribe((state, previous) => {
     if (state.sessions === previous.sessions) return
     const visibleId =
-      useWorkbenchStore.getState().activePageId === 'chat' ? state.activeSessionId : null
+      useNavigationStore.getState().activePageId === 'chat' ? state.activeSessionId : null
     const prior = new Map(previous.sessions.map((s) => [s.session_id, version(s)]))
     const { entries } = useNotificationStore.getState()
     const next: Record<string, Notification> = {}

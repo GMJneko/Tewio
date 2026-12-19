@@ -1,3 +1,4 @@
+import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import {
   useEffect,
@@ -11,7 +12,6 @@ import {
 import { FileText, Minimize2, Puzzle, Sparkles } from 'lucide-react'
 import type { CommandInfo } from '@renderer/sdk/runtime-types'
 import { useSessionStore } from '@renderer/stores/session-store'
-import { useWorkbenchStore } from '@renderer/stores/workbench-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { menuItemClass } from '@renderer/ui/menu-styles'
 import { Popover, PopoverAnchor, PopoverContent } from '@renderer/ui/primitives/Popover'
@@ -40,7 +40,7 @@ export function ComposerInput({
   const pendingCaret = useRef<number | null>(null)
   const listId = useId()
   const client = useConnectionStore((s) => s.client)
-  const selected = useWorkbenchStore((s) => s.selectedWorkspaceDir)
+  const selected = useWorkspaceStore((s) => s.selectedWorkspaceDir)
   const workspace = useSessionStore((s) => s.activeWorkspaceDir) ?? selected
   const running = useSessionStore((s) => (s.isStreaming ? s.activeSessionId : null))
   const text = useSessionStore((s) => s.drafts[s.activeSessionId ?? '']?.text ?? '')
