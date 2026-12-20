@@ -111,7 +111,7 @@ export function ModelSelector({ usage }: { usage?: TokenUsage | null }): React.J
   }
 
   return (
-    <div className="flex min-w-0 items-center">
+    <div className="flex min-w-0 items-center gap-1">
       <ContextUsageIndicator usage={usage} limit={activeEntry?.model.context_limit} />
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
