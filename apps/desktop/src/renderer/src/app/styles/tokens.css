@@ -84,6 +84,7 @@
     0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 2px 4px rgba(15, 23, 42, 0.03),
     0 6px 18px -2px rgba(15, 23, 42, 0.06);
   --shadow-tab: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-slider-thumb: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(15, 23, 42, 0.14);
 }
 
 .tewio-context-usage {
@@ -114,6 +115,8 @@
   --color-accent-fg: var(--accent-primary-fg);
   --color-brand: var(--accent-brand);
   --color-prose-link: var(--prose-link);
+  --color-slider-fill: var(--slider-fill);
+  --color-slider-ink: var(--slider-ink);
   --color-browser-icon: var(--color-sky-600);
   --color-directory-icon: var(--color-amber-600);
   --color-diff-icon: var(--color-emerald-600);
@@ -168,6 +171,8 @@
   --accent-primary-fg: #ffffff;
   --accent-brand: #0ea5e9;
   --prose-link: #0284c7;
+  --slider-fill: #0082ff;
+  --slider-ink: #0b57a4;
   --focus-ring: rgba(24, 24, 27, 0.28);
   --status-success: #16a34a;
   --status-danger: #dc2626;
