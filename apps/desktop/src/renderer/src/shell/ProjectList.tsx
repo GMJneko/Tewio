@@ -3,7 +3,6 @@ import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useNavigationStore } from '@renderer/stores/navigation-store'
 import { useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useMemo, useState } from 'react'
-import { Collapsible } from 'radix-ui'
 import {
   Folder,
   FolderOpen,
@@ -145,9 +144,14 @@ export function ProjectList({
                 </div>
 
                 {dirSessions.length > 0 && (
-                  <Collapsible.Root open={!isCollapsed}>
-                    <Collapsible.Content className="tewio-collapsible">
-                      <div className="ml-4 mt-0.5 space-y-0.5 border-l border-card pl-2">
+                  <div
+                    data-state={isCollapsed ? 'closed' : 'open'}
+                    inert={isCollapsed || undefined}
+                    aria-hidden={isCollapsed}
+                    className="tewio-tree-disclosure"
+                  >
+                    <div className="min-h-0 overflow-hidden">
+                      <div className="tewio-tree-disclosure-inner ml-4 mt-0.5 space-y-0.5 border-l border-card pl-2">
                         {dirSessions.map((s) => (
                           <SessionRow
                             key={s.session_id}
@@ -158,8 +162,8 @@ export function ProjectList({
                           />
                         ))}
                       </div>
-                    </Collapsible.Content>
-                  </Collapsible.Root>
+                    </div>
+                  </div>
                 )}
               </div>
             )

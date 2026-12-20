@@ -384,6 +384,34 @@
     tewio-blur-out 280ms var(--tewio-ease) both;
 }
 
+/* 左侧项目会话列表的展开/收起：grid 高度过渡可随时打断，配合轻微位移与透明度变化。 */
+.tewio-tree-disclosure {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.tewio-tree-disclosure[data-state='closed'] {
+  grid-template-rows: 0fr;
+  transition-duration: 240ms;
+}
+
+.tewio-tree-disclosure-inner {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 220ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.tewio-tree-disclosure[data-state='closed'] .tewio-tree-disclosure-inner {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 160ms ease-out,
+    transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
 /* Continuous split-pane width track (left sidebar, floating card slot, right docked panel) */
 .tewio-width-track {
   transition: width 320ms var(--tewio-ease);
@@ -527,7 +555,9 @@
 
   .tewio-width-track,
   .tewio-chevron,
-  .tewio-process-trigger {
+  .tewio-process-trigger,
+  .tewio-tree-disclosure,
+  .tewio-tree-disclosure-inner {
     transition: none !important;
   }
 }
