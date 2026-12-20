@@ -2,7 +2,7 @@ import { useComposerPrefsStore } from '@renderer/stores/composer-prefs-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import { useProvidersStore } from '@renderer/stores/providers-store'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronRight } from 'lucide-react'
+import { Check, ChevronRight } from 'lucide-react'
 import { formatVariantLabel } from '@renderer/sdk/model-format'
 import { groupAvailableModelsByProvider, resolveActiveModel } from '@renderer/sdk/model-selection'
 import type { ProviderModelInfo, ThinkingLevel, TokenUsage } from '@renderer/sdk/runtime-types'
@@ -111,64 +111,66 @@ export function ModelSelector({ usage }: { usage?: TokenUsage | null }): React.J
   }
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <div className="flex min-w-0 items-center">
       <ContextUsageIndicator usage={usage} limit={activeEntry?.model.context_limit} />
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="group inline-flex h-8 min-w-0 max-w-[280px] cursor-default items-center gap-1.5 rounded-nested px-2.5 text-ui font-normal text-fg transition-colors hover:bg-hover data-[state=open]:bg-hover"
-        >
-          <span className="truncate">{triggerModelLabel}</span>
-          {effectiveThinkingLabel && (
-            <span className="shrink-0 text-fg-secondary">{effectiveThinkingLabel}</span>
-          )}
-          <ChevronDown className="tewio-chevron h-3.5 w-3.5 shrink-0 text-fg group-data-[state=open]:rotate-180" />
-        </button>
-      </PopoverTrigger>
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex h-8 min-w-0 max-w-[280px] cursor-default items-center gap-1.5 rounded-nested px-2 text-ui font-[460] text-menu-ink transition-colors hover:bg-hover data-[state=open]:bg-hover"
+          >
+            <span className="truncate">{triggerModelLabel}</span>
+            {effectiveThinkingLabel && (
+              <span className="shrink-0 font-normal text-fg-muted">{effectiveThinkingLabel}</span>
+            )}
+          </button>
+        </PopoverTrigger>
 
-      <PopoverContent
-        ref={mainContentRef}
-        align="end"
-        sideOffset={8}
-        className="w-[248px] space-y-0 overflow-hidden p-0"
-        onInteractOutside={(event) => {
-          // 右侧思考等级浮层挂载在独立 Portal 中，点击其内部不应提前关闭主弹窗。
-          if (thinkingContentRef.current?.contains(event.target as Node)) {
-            event.preventDefault()
-          }
-        }}
-      >
-        <div
-          onScroll={() => {
-            if (activeSubmenuKey !== null) {
-              cancelCloseSubmenu()
-              setActiveSubmenuKey(null)
+        <PopoverContent
+          ref={mainContentRef}
+          align="end"
+          sideOffset={8}
+          className="w-[248px] space-y-0 overflow-hidden p-0"
+          onInteractOutside={(event) => {
+            // 右侧思考等级浮层挂载在独立 Portal 中，点击其内部不应提前关闭主弹窗。
+            if (thinkingContentRef.current?.contains(event.target as Node)) {
+              event.preventDefault()
             }
           }}
-          className="max-h-[320px] overflow-y-auto concentric-p-1.5"
         >
-          {groups.length === 0 ? (
-            <div className="px-2.5 py-5 text-center text-ui text-fg-muted">暂无可用模型</div>
-          ) : (
-            groups.map((group, groupIndex) => (
-              <div key={group.provider.id} className={cn(groupIndex > 0 && 'mt-1.5')}>
-                <div className={cn(MENU_CLASSES.label, groupIndex === 0 && 'pt-1')}>
-                  {group.provider.name}
-                </div>
+          <div
+            onScroll={() => {
+              if (activeSubmenuKey !== null) {
+                cancelCloseSubmenu()
+                setActiveSubmenuKey(null)
+              }
+            }}
+            className="max-h-[320px] overflow-y-auto concentric-p-1.5"
+          >
+            {groups.length === 0 ? (
+              <div className="px-2.5 py-5 text-center text-ui text-fg-muted">暂无可用模型</div>
+            ) : (
+              groups.map((group, groupIndex) => (
+                <div key={group.provider.id} className={cn(groupIndex > 0 && 'mt-1.5')}>
+                  <div className={cn(MENU_CLASSES.label, groupIndex === 0 && 'pt-1')}>
+                    {group.provider.name}
+                  </div>
 
-                <div className="space-y-0.5">
-                  {group.models.map((model) => {
-                    const rowKey = `${group.provider.id}:${model.id}`
-                    const isSelected =
-                      activeEntry?.provider.id === group.provider.id &&
-                      activeEntry?.model.id === model.id
-                    const hasVariants = model.variants.length > 0
-                    const displayName = model.name || model.id
+                  <div className="space-y-0.5">
+                    {group.models.map((model) => {
+                      const rowKey = `${group.provider.id}:${model.id}`
+                      const isSelected =
+                        activeEntry?.provider.id === group.provider.id &&
+                        activeEntry?.model.id === model.id
+                      const hasVariants = model.variants.length > 0
+                      const displayName = model.name || model.id
 
-                    if (hasVariants) {
-                      const submenuOpen = activeSubmenuKey === rowKey
-                      const thinkingOptions: Array<{ value: ThinkingLevel | null; label: string }> =
-                        [
+                      if (hasVariants) {
+                        const submenuOpen = activeSubmenuKey === rowKey
+                        const thinkingOptions: Array<{
+                          value: ThinkingLevel | null
+                          label: string
+                        }> = [
                           { value: null, label: '默认' },
                           ...model.variants.map((v) => ({
                             value: v,
@@ -176,130 +178,133 @@ export function ModelSelector({ usage }: { usage?: TokenUsage | null }): React.J
                           }))
                         ]
 
-                      return (
-                        <Popover
-                          key={model.id}
-                          open={submenuOpen}
-                          onOpenChange={(next) => {
-                            if (next) {
-                              cancelCloseSubmenu()
-                              setActiveSubmenuKey(rowKey)
-                            } else if (activeSubmenuKey === rowKey) {
-                              setActiveSubmenuKey(null)
-                            }
-                          }}
-                        >
-                          <PopoverAnchor asChild>
-                            <button
-                              type="button"
-                              onMouseEnter={() => {
+                        return (
+                          <Popover
+                            key={model.id}
+                            open={submenuOpen}
+                            onOpenChange={(next) => {
+                              if (next) {
                                 cancelCloseSubmenu()
                                 setActiveSubmenuKey(rowKey)
-                              }}
-                              onMouseLeave={scheduleCloseSubmenu}
-                              onClick={() => handleSelectModel(group.provider.id, model)}
-                              className={cn(
-                                MENU_CLASSES.itemBase,
-                                MENU_CLASSES.itemDefault,
-                                'w-full text-left hover:bg-menu-hover',
-                                (isSelected || submenuOpen) && 'bg-menu-hover'
-                              )}
-                            >
-                              <span className="truncate font-normal">{displayName}</span>
-                              <span className="flex shrink-0 items-center gap-1.5">
-                                {isSelected && (
-                                  <Check className={MENU_CLASSES.check} strokeWidth={1.85} />
-                                )}
-                                <ChevronRight
-                                  className="h-3.5 w-3.5 shrink-0 text-fg-secondary"
-                                  strokeWidth={1.75}
-                                />
-                              </span>
-                            </button>
-                          </PopoverAnchor>
-
-                          <PopoverContent
-                            ref={thinkingContentRef}
-                            side="right"
-                            align="start"
-                            sideOffset={8}
-                            alignOffset={-6}
-                            collisionPadding={8}
-                            className="w-[144px] space-y-0"
-                            onOpenAutoFocus={(e) => e.preventDefault()}
-                            onMouseEnter={cancelCloseSubmenu}
-                            onMouseLeave={scheduleCloseSubmenu}
-                            onInteractOutside={(event) => {
-                              if (mainContentRef.current?.contains(event.target as Node)) {
-                                event.preventDefault()
+                              } else if (activeSubmenuKey === rowKey) {
+                                setActiveSubmenuKey(null)
                               }
                             }}
                           >
-                            <div className={cn(MENU_CLASSES.label, 'pt-1')}>思考等级</div>
-                            <div className="space-y-0.5">
-                              {thinkingOptions.map((opt) => {
-                                const levelSelected =
-                                  isSelected && effectiveThinkingLevel === opt.value
-                                return (
-                                  <button
-                                    key={String(opt.value)}
-                                    type="button"
-                                    onClick={() =>
-                                      handleSelectModelWithThinking(
-                                        group.provider.id,
-                                        model.id,
-                                        opt.value
-                                      )
-                                    }
-                                    className={cn(
-                                      MENU_CLASSES.itemBase,
-                                      MENU_CLASSES.itemDefault,
-                                      'w-full text-left hover:bg-menu-hover',
-                                      levelSelected && 'bg-menu-hover'
-                                    )}
-                                  >
-                                    <span className="truncate font-normal">{opt.label}</span>
-                                    {levelSelected && (
-                                      <Check className={MENU_CLASSES.check} strokeWidth={1.85} />
-                                    )}
-                                  </button>
-                                )
-                              })}
-                            </div>
-                          </PopoverContent>
-                        </Popover>
-                      )
-                    }
+                            <PopoverAnchor asChild>
+                              <button
+                                type="button"
+                                onMouseEnter={() => {
+                                  cancelCloseSubmenu()
+                                  setActiveSubmenuKey(rowKey)
+                                }}
+                                onMouseLeave={scheduleCloseSubmenu}
+                                onClick={() => handleSelectModel(group.provider.id, model)}
+                                className={cn(
+                                  MENU_CLASSES.itemBase,
+                                  MENU_CLASSES.itemDefault,
+                                  'w-full text-left hover:bg-menu-hover',
+                                  (isSelected || submenuOpen) && 'bg-menu-hover'
+                                )}
+                              >
+                                <span className="truncate font-normal">{displayName}</span>
+                                <span className="flex shrink-0 items-center gap-1.5">
+                                  {isSelected && (
+                                    <Check className={MENU_CLASSES.check} strokeWidth={1.85} />
+                                  )}
+                                  <ChevronRight
+                                    className="h-3.5 w-3.5 shrink-0 text-fg-secondary"
+                                    strokeWidth={1.75}
+                                  />
+                                </span>
+                              </button>
+                            </PopoverAnchor>
 
-                    return (
-                      <button
-                        key={model.id}
-                        type="button"
-                        onMouseEnter={() => {
-                          if (activeSubmenuKey !== null) {
-                            cancelCloseSubmenu()
-                            setActiveSubmenuKey(null)
-                          }
-                        }}
-                        onClick={() => handleSelectModel(group.provider.id, model)}
-                        className={cn(
-                          MENU_CLASSES.itemBase,
-                          MENU_CLASSES.itemDefault,
-                          'w-full text-left hover:bg-menu-hover',
-                          isSelected && 'bg-menu-hover'
-                        )}
-                      >
-                        <span className="truncate font-normal">{displayName}</span>
-                        {isSelected && <Check className={MENU_CLASSES.check} strokeWidth={1.85} />}
-                      </button>
-                    )
-                  })}
+                            <PopoverContent
+                              ref={thinkingContentRef}
+                              side="right"
+                              align="start"
+                              sideOffset={8}
+                              alignOffset={-6}
+                              collisionPadding={8}
+                              className="w-[144px] space-y-0"
+                              onOpenAutoFocus={(e) => e.preventDefault()}
+                              onMouseEnter={cancelCloseSubmenu}
+                              onMouseLeave={scheduleCloseSubmenu}
+                              onInteractOutside={(event) => {
+                                if (mainContentRef.current?.contains(event.target as Node)) {
+                                  event.preventDefault()
+                                }
+                              }}
+                            >
+                              <div className={cn(MENU_CLASSES.label, 'pt-1')}>思考等级</div>
+                              <div className="space-y-0.5">
+                                {thinkingOptions.map((opt) => {
+                                  const levelSelected =
+                                    isSelected && effectiveThinkingLevel === opt.value
+                                  return (
+                                    <button
+                                      key={String(opt.value)}
+                                      type="button"
+                                      onClick={() =>
+                                        handleSelectModelWithThinking(
+                                          group.provider.id,
+                                          model.id,
+                                          opt.value
+                                        )
+                                      }
+                                      className={cn(
+                                        MENU_CLASSES.itemBase,
+                                        MENU_CLASSES.itemDefault,
+                                        'w-full text-left hover:bg-menu-hover',
+                                        levelSelected && 'bg-menu-hover'
+                                      )}
+                                    >
+                                      <span className="truncate font-normal">{opt.label}</span>
+                                      {levelSelected && (
+                                        <Check className={MENU_CLASSES.check} strokeWidth={1.85} />
+                                      )}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        )
+                      }
+
+                      return (
+                        <button
+                          key={model.id}
+                          type="button"
+                          onMouseEnter={() => {
+                            if (activeSubmenuKey !== null) {
+                              cancelCloseSubmenu()
+                              setActiveSubmenuKey(null)
+                            }
+                          }}
+                          onClick={() => handleSelectModel(group.provider.id, model)}
+                          className={cn(
+                            MENU_CLASSES.itemBase,
+                            MENU_CLASSES.itemDefault,
+                            'w-full text-left hover:bg-menu-hover',
+                            isSelected && 'bg-menu-hover'
+                          )}
+                        >
+                          <span className="truncate font-normal">{displayName}</span>
+                          {isSelected && (
+                            <Check className={MENU_CLASSES.check} strokeWidth={1.85} />
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
+              ))
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
   )
 }

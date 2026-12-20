@@ -51,15 +51,15 @@ export const ContextUsageIndicator = memo(function ContextUsageIndicator({
           aria-valuenow={fill ?? undefined}
           aria-valuetext={fill === null ? undefined : `${status}，${detail}`}
           className={cn(
-            'inline-flex size-8 shrink-0 cursor-default items-center justify-center rounded-nested transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus-ring',
+            'inline-flex size-7 shrink-0 cursor-default items-center justify-center rounded-full transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus-ring',
             tone
           )}
         >
-          <svg viewBox="0 0 18 18" className="size-4.5" fill="none" strokeWidth="2.4" aria-hidden>
+          <svg viewBox="0 0 18 18" className="size-4.5" fill="none" strokeWidth="3" aria-hidden>
             <circle
               cx="9"
               cy="9"
-              r="6.5"
+              r="6.2"
               className="stroke-fg-muted/35"
               strokeDasharray={fill === null ? '2 2' : undefined}
             />
@@ -67,7 +67,7 @@ export const ContextUsageIndicator = memo(function ContextUsageIndicator({
               <circle
                 cx="9"
                 cy="9"
-                r="6.5"
+                r="6.2"
                 pathLength="100"
                 stroke="currentColor"
                 strokeLinecap="round"

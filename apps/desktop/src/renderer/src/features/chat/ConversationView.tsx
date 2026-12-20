@@ -1,293 +1,14 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Collapsible } from 'radix-ui'
-import { ChevronRight, Copy, Loader2, MessagesSquare, Quote } from 'lucide-react'
-import {
-  formatDurationZh,
-  createTimelineProjector,
-  type ProjectedTurn,
-  type ProjectedTurnItem
-} from '@renderer/sdk/event-projection'
-import { copyText } from '@renderer/ui/clipboard'
-import { useSessionStore } from '@renderer/stores/session-store'
-import { openSideChat } from '@renderer/stores/sidebar-store'
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Loader2, MessagesSquare } from 'lucide-react'
+import { createTimelineProjector } from '@renderer/sdk/event-projection'
 import { useChatStore } from './chat-store'
 import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
-import { toast } from '@renderer/ui/toast'
-import { MarkdownRenderer } from '@renderer/ui/markdown/MarkdownRenderer'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import { ComposerCard } from './ComposerCard'
-import { ForkReplyButton } from './ForkReplyButton'
-import { OutgoingPrompt, UserMessageBubble } from './UserMessageBubble'
+import { OutgoingPrompt } from './UserMessageBubble'
 import { InteractionBanner } from './InteractionBanner'
-import { ActivityCluster, type ActivityStep } from './ToolGroupSummary'
-
-type GroupedRenderBlock =
-  | { id: string; kind: 'activity'; steps: ActivityStep[] }
-  | Extract<ProjectedTurnItem, { kind: 'text' | 'notice' }>
-
-/**
- * Merge consecutive silent thinking + tool_group steps into a single collapsible ActivityCluster,
- * while preserving exact chronological interleaving around visible narration texts and notices.
- */
-function groupConsecutiveActivity(
-  items: ProjectedTurnItem[],
-  streaming: boolean
-): GroupedRenderBlock[] {
-  const blocks: GroupedRenderBlock[] = []
-  for (const item of items) {
-    if (item.kind === 'thinking' || item.kind === 'tool_group') {
-      const last = blocks[blocks.length - 1]
-      if (last && last.kind === 'activity') {
-        last.steps.push(item)
-      } else {
-        // 启动提示与首个思考或工具共用组件，保留文字和箭头的过渡状态。
-        const id = blocks.length === 0 ? 'cluster:first' : `cluster:${item.id}`
-        blocks.push({ id, kind: 'activity', steps: [item] })
-      }
-    } else {
-      blocks.push(item)
-    }
-  }
-  if (!blocks.length && streaming) {
-    blocks.push({ id: 'cluster:first', kind: 'activity', steps: [] })
-  }
-  return blocks
-}
-
-function TurnItemList({
-  items,
-  streaming = false
-}: {
-  items: ProjectedTurnItem[]
-  /** 本轮仍在运行：最后一个正文块逐字动画。 */
-  streaming?: boolean
-}): React.JSX.Element {
-  const blocks = useMemo(() => groupConsecutiveActivity(items, streaming), [items, streaming])
-
-  return (
-    <div className="space-y-3">
-      {blocks.map((block, idx) => {
-        switch (block.kind) {
-          case 'activity':
-            return (
-              <ActivityCluster
-                key={block.id}
-                steps={block.steps}
-                active={streaming && idx === blocks.length - 1}
-              />
-            )
-          case 'text':
-            return (
-              <MarkdownRenderer
-                key={block.id}
-                content={block.text}
-                streaming={streaming && idx === blocks.length - 1}
-              />
-            )
-          case 'notice':
-            return (
-              <div key={block.id} className="flex flex-wrap gap-1.5">
-                <span className="rounded-full bg-subtle px-2.5 py-0.5 text-caption text-fg-muted">
-                  {block.text}
-                </span>
-              </div>
-            )
-        }
-      })}
-    </div>
-  )
-}
-
-function ReplyActionBar({
-  content,
-  question,
-  messageId,
-  visible
-}: {
-  content: string
-  question?: string
-  messageId?: string
-  visible: boolean
-}): React.JSX.Element {
-  const side = useChatStore((s) => !!s.afterMessageId)
-  const sourceId = useChatStore((s) =>
-    s.activeSessionId && !s.submittingSessionIds[s.activeSessionId] ? s.activeSessionId : null
-  )
-  const action =
-    'inline-flex size-7 cursor-pointer items-center justify-center rounded-control text-fg-secondary transition-colors hover:bg-hover hover:text-fg disabled:pointer-events-none disabled:opacity-40'
-  function quoteReply(): void {
-    const main = useSessionStore.getState()
-    if (!main.activeSessionId) return
-    const draft = main.drafts[main.activeSessionId]?.text
-    const quote = content
-      .split('\n')
-      .map((line) => '> ' + line)
-      .join('\n')
-    main.setDraft({ text: [draft, quote].filter(Boolean).join('\n\n') + '\n\n' })
-    const input = document.querySelector<HTMLTextAreaElement>(
-      '[data-chat-view="main"] [data-chat-input]'
-    )
-    if (input) input.focus()
-    else toast.success('已引用到主会话草稿')
-  }
-  return (
-    <div
-      aria-hidden={!visible}
-      className={cn(
-        '-ml-1.5 flex items-center gap-1 pt-0.5 transition-opacity duration-150',
-        visible ? 'opacity-100' : 'pointer-events-none opacity-0'
-      )}
-    >
-      <button
-        type="button"
-        tabIndex={visible ? 0 : -1}
-        disabled={!visible}
-        onClick={() => void copyText(content)}
-        title="复制"
-        aria-label="复制"
-        className={action}
-      >
-        <Copy className="h-4 w-4" strokeWidth={1.85} />
-      </button>
-      {messageId &&
-        (side ? (
-          <button
-            type="button"
-            className={action}
-            disabled={!visible}
-            onClick={quoteReply}
-            title="引用到主会话"
-            aria-label="引用到主会话"
-          >
-            <Quote className="size-4" strokeWidth={1.85} />
-          </button>
-        ) : (
-          <>
-            <ForkReplyButton
-              sessionId={visible ? sourceId : null}
-              messageId={messageId}
-              className={action}
-            />
-            <button
-              type="button"
-              className={action}
-              disabled={!visible || !sourceId}
-              onClick={() => openSideChat(messageId, question?.trim() || content)}
-              title="在侧边提问"
-              aria-label="在侧边提问"
-            >
-              <MessagesSquare className="size-4" strokeWidth={1.85} />
-            </button>
-          </>
-        ))}
-    </div>
-  )
-}
-
-const TurnItem = memo(function TurnItem({
-  turn,
-  canEditUserMessage
-}: {
-  turn: ProjectedTurn
-  canEditUserMessage: boolean
-}): React.JSX.Element {
-  const isRunning = turn.status === 'running'
-  // 运行中默认展开挂载，结束时切为 false 触发 Radix Collapsible 平滑收起；历史轮次初始即折叠。
-  const [processOpen, setProcessOpen] = useState(isRunning)
-  const [wasRunning, setWasRunning] = useState(isRunning)
-  const [expandedAfterFinish, setExpandedAfterFinish] = useState(false)
-  if (isRunning && !wasRunning) {
-    setWasRunning(true)
-    setProcessOpen(true)
-    setExpandedAfterFinish(false)
-  } else if (!isRunning && wasRunning) {
-    setWasRunning(false)
-    setProcessOpen(false)
-  }
-
-  const lastItem = turn.items[turn.items.length - 1]
-  const textTail = lastItem?.kind === 'text' ? lastItem : null
-  const reply =
-    textTail ?? (turn.replyMessageId && turn.items.findLast((item) => item.kind === 'text'))
-  const finalItem = !isRunning ? textTail : null
-  const processItems = textTail ? turn.items.slice(0, -1) : turn.items
-  const showProcess = processItems.length > 0 || (isRunning && !turn.error && !textTail)
-  const canCollapse = Boolean(finalItem && processItems.length > 0)
-
-  const durationText = formatDurationZh(turn.durationMs)
-  const collapsedLabel = durationText ? `用时 ${durationText}` : '执行过程'
-
-  return (
-    <div className="space-y-2">
-      {turn.user && (
-        <UserMessageBubble
-          user={turn.user}
-          startedAt={turn.startedAt}
-          canEdit={canEditUserMessage}
-        />
-      )}
-
-      <div className="space-y-3">
-        {showProcess && (
-          <Collapsible.Root
-            open={canCollapse ? processOpen : true}
-            onOpenChange={(next) => {
-              setProcessOpen(next)
-              if (canCollapse && next) setExpandedAfterFinish(true)
-            }}
-            className={cn(
-              'border-b transition-colors duration-300',
-              canCollapse ? 'border-hairline' : 'border-transparent'
-            )}
-          >
-            <div
-              aria-hidden={!canCollapse}
-              className={cn(
-                'tewio-process-trigger grid',
-                canCollapse
-                  ? 'grid-rows-[1fr] opacity-100'
-                  : 'pointer-events-none grid-rows-[0fr] opacity-0'
-              )}
-            >
-              <div className="overflow-hidden">
-                <div className="pb-3">
-                  <Collapsible.Trigger
-                    tabIndex={canCollapse ? 0 : -1}
-                    disabled={!canCollapse}
-                    className="inline-flex items-center gap-1 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary"
-                  >
-                    <span>{collapsedLabel}</span>
-                    <ChevronRight
-                      className={cn('tewio-chevron h-4 w-4', processOpen && 'rotate-90')}
-                    />
-                  </Collapsible.Trigger>
-                </div>
-              </div>
-            </div>
-            <Collapsible.Content className="tewio-collapsible">
-              <div className={cn(expandedAfterFinish && 'pb-3')}>
-                <TurnItemList items={processItems} streaming={isRunning && !textTail} />
-              </div>
-            </Collapsible.Content>
-          </Collapsible.Root>
-        )}
-
-        {textTail && <TurnItemList items={[textTail]} streaming={isRunning} />}
-        {reply && (
-          <ReplyActionBar
-            content={reply.text}
-            question={turn.user?.text}
-            messageId={turn.status === 'completed' ? turn.replyMessageId : undefined}
-            visible={!isRunning}
-          />
-        )}
-
-        <InlineNotice message={turn.error} />
-      </div>
-    </div>
-  )
-})
+import { TurnItem, TurnItemList } from './TurnItem'
 
 export function ConversationView({ header }: { header?: ReactNode }): React.JSX.Element {
   const activeSessionId = useChatStore((s) => s.activeSessionId)
@@ -301,7 +22,10 @@ export function ConversationView({ header }: { header?: ReactNode }): React.JSX.
   const loadingSession = useChatStore((s) => s.loadingSession)
   const error = useChatStore((s) => s.error)
 
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const dockRef = useRef<HTMLDivElement | null>(null)
+  const dockHeightRef = useRef(0)
   const positionedSessionRef = useRef<string | null>(null)
   const inheritedUsage = useChatStore((s) => s.inheritedUsage)
   const projectSessionToTimeline = useMemo(
@@ -327,6 +51,34 @@ export function ConversationView({ header }: { header?: ReactNode }): React.JSX.
     }
     return null
   }, [timeline.turns])
+
+  // 输入区浮于消息流底部上方，动态同步底部占位高度并在贴底增高时保持最新消息可见。
+  useLayoutEffect(() => {
+    const container = containerRef.current
+    const dock = dockRef.current
+    if (!container || !dock) return
+
+    const syncDockHeight = (): void => {
+      const next = Math.ceil(dock.getBoundingClientRect().height)
+      const prev = dockHeightRef.current
+      if (next === prev) return
+      const scroller = scrollContainerRef.current
+      const nearBottom =
+        prev > 0 && scroller
+          ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 24
+          : false
+      dockHeightRef.current = next
+      container.style.setProperty('--composer-dock-height', `${next}px`)
+      if (scroller && nearBottom && next > prev) {
+        scroller.scrollTop = scroller.scrollHeight
+      }
+    }
+
+    syncDockHeight()
+    const observer = new ResizeObserver(syncDockHeight)
+    observer.observe(dock)
+    return () => observer.disconnect()
+  }, [])
 
   useLayoutEffect(() => {
     const el = scrollContainerRef.current
@@ -355,11 +107,11 @@ export function ConversationView({ header }: { header?: ReactNode }): React.JSX.
   ])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <ScrollArea
         ref={scrollContainerRef}
         className={cn(
-          'flex-1 [scrollbar-gutter:stable_both-edges]',
+          'flex-1 scroll-pb-(--composer-dock-height) [scrollbar-gutter:stable_both-edges]',
           side ? 'scroll-pt-16 px-3' : 'px-6'
         )}
         contentClassName={cn('mx-auto max-w-[760px]', side ? 'space-y-5 py-4' : 'space-y-8 py-6')}
@@ -397,11 +149,22 @@ export function ConversationView({ header }: { header?: ReactNode }): React.JSX.
         {/* 同一次失败可能同时来自最后一条回复和会话终态，只补充回复中未显示的错误。 */}
         {error !== timeline.turns.at(-1)?.error && <InlineNotice message={error} />}
 
-        <div className="h-4" />
+        <div aria-hidden style={{ height: 'calc(var(--composer-dock-height, 0px) + 16px)' }} />
       </ScrollArea>
 
-      <div className={cn('shrink-0 pb-4 pt-1', side ? 'px-3.5' : 'px-[30px]')}>
-        <div className="mx-auto max-w-[760px]">
+      <div
+        ref={dockRef}
+        className={cn(
+          'pointer-events-none absolute inset-x-0 bottom-0 z-20',
+          side ? 'px-3' : 'px-6'
+        )}
+      >
+        {/* 仅遮住输入框下半部与底部留白，避免文字从底角漏出，同时让顶部圆角自然遮挡正文。 */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-2 bottom-0 h-16 bg-linear-to-t from-canvas from-70% to-transparent"
+        />
+        <div className="pointer-events-auto relative mx-auto max-w-[760px] pb-4">
           <InteractionBanner
             key={activeSessionId ?? 'none'}
             pendingInteractions={timeline.pendingInteractions}

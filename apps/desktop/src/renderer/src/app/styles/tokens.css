@@ -78,11 +78,11 @@
     0 0 0 0.5px rgba(0, 0, 0, 0.08),
     0 var(--floating-offset, 1px) var(--floating-blur, 2px) rgba(15, 23, 42, 0.06);
   --shadow-composer:
-    0 0 0 0.5px rgba(0, 0, 0, 0.09), 0 2px 6px rgba(15, 23, 42, 0.045),
-    0 6px 22px -2px rgba(15, 23, 42, 0.085);
+    0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(15, 23, 42, 0.025),
+    0 4px 14px -2px rgba(15, 23, 42, 0.045);
   --shadow-composer-focus:
-    0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(15, 23, 42, 0.055),
-    0 8px 24px -2px rgba(15, 23, 42, 0.1);
+    0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 2px 4px rgba(15, 23, 42, 0.03),
+    0 6px 18px -2px rgba(15, 23, 42, 0.06);
   --shadow-tab: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
