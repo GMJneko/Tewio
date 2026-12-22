@@ -12,6 +12,7 @@ import { useSessionStore } from '@renderer/stores/session-store'
 import { openSideChat } from '@renderer/stores/sidebar-store'
 import { useChatStore } from './chat-store'
 import { cn } from '@renderer/ui/cn'
+import { CollapsibleContent, Disclosure } from '@renderer/ui/primitives/Disclosure'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { toast } from '@renderer/ui/toast'
 import { MarkdownRenderer } from '@renderer/ui/markdown/MarkdownRenderer'
@@ -212,6 +213,7 @@ export const TurnItem = memo(function TurnItem({
   const showProcess = processItems.length > 0 || (isRunning && !turn.error && !textTail)
   const canCollapse = Boolean(finalItem && processItems.length > 0)
 
+  const showProcessContent = !canCollapse || processOpen
   const durationText = formatDurationZh(turn.durationMs)
   const collapsedLabel = durationText ? `用时 ${durationText}` : '执行过程'
 
@@ -228,7 +230,7 @@ export const TurnItem = memo(function TurnItem({
       <div className="space-y-3">
         {showProcess && (
           <Collapsible.Root
-            open={canCollapse ? processOpen : true}
+            open={showProcessContent}
             onOpenChange={(next) => {
               setProcessOpen(next)
               if (canCollapse && next) setExpandedAfterFinish(true)
@@ -238,35 +240,25 @@ export const TurnItem = memo(function TurnItem({
               canCollapse ? 'border-hairline' : 'border-transparent'
             )}
           >
-            <div
-              aria-hidden={!canCollapse}
-              className={cn(
-                'tewio-process-trigger grid',
-                canCollapse
-                  ? 'grid-rows-[1fr] opacity-100'
-                  : 'pointer-events-none grid-rows-[0fr] opacity-0'
-              )}
-            >
-              <div className="overflow-hidden">
-                <div className="pb-3">
-                  <Collapsible.Trigger
-                    tabIndex={canCollapse ? 0 : -1}
-                    disabled={!canCollapse}
-                    className="inline-flex items-center gap-1 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary"
-                  >
-                    <span>{collapsedLabel}</span>
-                    <ChevronRight
-                      className={cn('tewio-chevron h-4 w-4', processOpen && 'rotate-90')}
-                    />
-                  </Collapsible.Trigger>
-                </div>
+            <Disclosure open={canCollapse}>
+              <div className="pb-3">
+                <Collapsible.Trigger
+                  tabIndex={canCollapse ? 0 : -1}
+                  disabled={!canCollapse}
+                  className="tewio-collapsible-trigger inline-flex items-center gap-1 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary"
+                >
+                  <span>{collapsedLabel}</span>
+                  <ChevronRight
+                    className={cn('tewio-chevron h-4 w-4', processOpen && 'rotate-90')}
+                  />
+                </Collapsible.Trigger>
               </div>
-            </div>
-            <Collapsible.Content className="tewio-collapsible">
+            </Disclosure>
+            <CollapsibleContent open={showProcessContent}>
               <div className={cn(expandedAfterFinish && 'pb-3')}>
                 <TurnItemList items={processItems} streaming={isRunning && !textTail} />
               </div>
-            </Collapsible.Content>
+            </CollapsibleContent>
           </Collapsible.Root>
         )}
 

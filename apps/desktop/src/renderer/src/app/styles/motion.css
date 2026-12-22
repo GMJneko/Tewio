@@ -39,7 +39,6 @@
   --tewio-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --tewio-ease-popover: cubic-bezier(0.16, 1, 0.3, 1);
   --tewio-ease-in: cubic-bezier(0.42, 0, 1, 1);
-  --tewio-blur: 4px;
   --tewio-sweep-base: var(--text-secondary);
   --tewio-sweep-light: #d0d1d7;
 }
@@ -59,24 +58,6 @@
   }
   to {
     opacity: 0;
-  }
-}
-
-@keyframes tewio-blur-in {
-  from {
-    filter: blur(var(--tewio-blur));
-  }
-  to {
-    filter: blur(0);
-  }
-}
-
-@keyframes tewio-blur-out {
-  from {
-    filter: blur(0);
-  }
-  to {
-    filter: blur(var(--tewio-blur));
   }
 }
 
@@ -234,24 +215,6 @@
   }
 }
 
-@keyframes tewio-disclosure-height-in {
-  from {
-    height: 0;
-  }
-  to {
-    height: var(--radix-collapsible-content-height);
-  }
-}
-
-@keyframes tewio-disclosure-height-out {
-  from {
-    height: var(--radix-collapsible-content-height);
-  }
-  to {
-    height: 0;
-  }
-}
-
 .tewio-menu {
   transform-origin: var(
     --radix-dropdown-menu-content-transform-origin,
@@ -364,52 +327,42 @@
   animation-name: tewio-dialog-out;
 }
 
-.tewio-collapsible {
-  overflow: hidden;
+/* 高度和箭头共用 S 形曲线，反向切换时从当前进度接续。 */
+.tewio-collapsible,
+.tewio-collapsible-trigger {
+  --disclosure-ease: cubic-bezier(0.36, 0, 0.28, 1);
+  --disclosure-duration: 280ms;
 }
 
-/* Open uses `backwards` (NOT `both`) so `height` releases back to `auto` once finished,
-   allowing nested collapsibles inside to expand freely without clipping. */
-.tewio-collapsible[data-state='open'] {
-  animation:
-    tewio-disclosure-height-in 420ms var(--tewio-ease) backwards,
-    tewio-fade-in 300ms var(--tewio-ease) backwards,
-    tewio-blur-in 360ms var(--tewio-ease) backwards;
+.tewio-collapsible[data-state='closed'],
+.tewio-collapsible-trigger[data-state='closed'] {
+  --disclosure-duration: 240ms;
+}
+
+.tewio-collapsible-trigger .tewio-chevron {
+  transition: rotate var(--disclosure-duration) var(--disclosure-ease);
+}
+
+.tewio-collapsible {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--disclosure-duration) var(--disclosure-ease);
 }
 
 .tewio-collapsible[data-state='closed'] {
-  animation:
-    tewio-disclosure-height-out 340ms var(--tewio-ease) both,
-    tewio-fade-out 240ms var(--tewio-ease) both,
-    tewio-blur-out 280ms var(--tewio-ease) both;
-}
-
-/* 左侧项目会话列表的展开/收起：grid 高度过渡可随时打断，配合轻微位移与透明度变化。 */
-.tewio-tree-disclosure {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 280ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.tewio-tree-disclosure[data-state='closed'] {
   grid-template-rows: 0fr;
-  transition-duration: 240ms;
 }
 
-.tewio-tree-disclosure-inner {
-  opacity: 1;
-  transform: none;
+/* 仅移动本层内容。淡入略早于高度展开完成，收起时保留文字到接近折叠结束。 */
+.tewio-collapsible-inner {
   transition:
-    opacity 220ms cubic-bezier(0.32, 0.72, 0, 1),
-    transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+    opacity 200ms var(--disclosure-ease),
+    transform var(--disclosure-duration) var(--disclosure-ease);
 }
 
-.tewio-tree-disclosure[data-state='closed'] .tewio-tree-disclosure-inner {
+.tewio-collapsible[data-state='closed'] > div > .tewio-collapsible-inner {
   opacity: 0;
   transform: translateY(-4px);
-  transition:
-    opacity 160ms ease-out,
-    transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* Continuous split-pane width track (left sidebar, floating card slot, right docked panel) */
@@ -521,19 +474,12 @@
   transition: transform 300ms var(--tewio-ease);
 }
 
-.tewio-process-trigger {
-  transition:
-    grid-template-rows 340ms var(--tewio-ease),
-    opacity 240ms var(--tewio-ease);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .tewio-menu,
   .tewio-context-menu,
   .tewio-overlay,
   .tewio-toast,
   .tewio-dialog,
-  .tewio-collapsible,
   .tewio-fade-in-soft,
   .tewio-step-enter,
   .tewio-step-exit,
@@ -555,9 +501,8 @@
 
   .tewio-width-track,
   .tewio-chevron,
-  .tewio-process-trigger,
-  .tewio-tree-disclosure,
-  .tewio-tree-disclosure-inner {
+  .tewio-collapsible,
+  .tewio-collapsible-inner {
     transition: none !important;
   }
 }

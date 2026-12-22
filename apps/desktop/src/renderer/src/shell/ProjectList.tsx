@@ -16,6 +16,7 @@ import type { SessionSummary } from '@renderer/sdk/runtime-types'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { AnimatedTitle } from '@renderer/ui/AnimatedTitle'
 import { cn } from '@renderer/ui/cn'
+import { Disclosure } from '@renderer/ui/primitives/Disclosure'
 import { SessionActions } from './SessionActions'
 function baseName(dirPath: string): string {
   const parts = dirPath.replace(/[\\/]+$/, '').split(/[\\/]/)
@@ -116,6 +117,7 @@ export function ProjectList({
                 >
                   <button
                     type="button"
+                    aria-expanded={dirSessions.length > 0 ? isExpanded : undefined}
                     onClick={() => {
                       if (dirSessions.length > 0) {
                         toggleProjectDir(dir)
@@ -154,26 +156,19 @@ export function ProjectList({
                 </div>
 
                 {dirSessions.length > 0 && (
-                  <div
-                    data-state={isCollapsed ? 'closed' : 'open'}
-                    inert={isCollapsed || undefined}
-                    aria-hidden={isCollapsed}
-                    className="tewio-tree-disclosure"
-                  >
-                    <div className="min-h-0 overflow-hidden">
-                      <div className="tewio-tree-disclosure-inner ml-4 mt-0.5 space-y-0.5 border-l border-card pl-2">
-                        {dirSessions.map((s) => (
-                          <SessionRow
-                            key={s.session_id}
-                            session={s}
-                            unread={unread.has(s.session_id)}
-                            active={activePageId === 'chat' && activeSessionId === s.session_id}
-                            onSelect={() => void openSession(s)}
-                          />
-                        ))}
-                      </div>
+                  <Disclosure open={isExpanded} keepMounted>
+                    <div className="ml-4 mt-0.5 space-y-0.5 border-l border-card pl-2">
+                      {dirSessions.map((s) => (
+                        <SessionRow
+                          key={s.session_id}
+                          session={s}
+                          unread={unread.has(s.session_id)}
+                          active={activePageId === 'chat' && activeSessionId === s.session_id}
+                          onSelect={() => void openSession(s)}
+                        />
+                      ))}
                     </div>
-                  </div>
+                  </Disclosure>
                 )}
               </div>
             )

@@ -9,6 +9,7 @@ import { Collapsible } from 'radix-ui'
 import { ChevronDown } from 'lucide-react'
 import { useSessionStore } from '@renderer/stores/session-store'
 import { cn } from '@renderer/ui/cn'
+import { CollapsibleContent } from '@renderer/ui/primitives/Disclosure'
 import { RightSidebar } from './RightSidebar'
 import { ScrollArea } from '@renderer/ui/ScrollArea'
 import type { WorkbenchContext } from './contracts'
@@ -67,14 +68,11 @@ export function InspectorDrawer(): React.JSX.Element | null {
             onOpenChange={(next) => setOpenSections((prev) => ({ ...prev, [widget.id]: next }))}
             className="py-2.5 first:pt-1"
           >
-            <Collapsible.Trigger className="flex w-full items-center justify-between py-1 text-left">
+            <Collapsible.Trigger className="tewio-collapsible-trigger flex w-full items-center justify-between py-1 text-left">
               <span className="inline-flex items-center gap-1.5 text-ui font-semibold text-fg">
                 {widget.title}
                 <ChevronDown
-                  className={cn(
-                    'tewio-chevron h-3.5 w-3.5 text-fg-muted',
-                    !isOpen && '-rotate-90'
-                  )}
+                  className={cn('tewio-chevron h-3.5 w-3.5 text-fg-muted', !isOpen && '-rotate-90')}
                 />
               </span>
               {badge !== null && badge !== undefined && (
@@ -83,11 +81,11 @@ export function InspectorDrawer(): React.JSX.Element | null {
                 </span>
               )}
             </Collapsible.Trigger>
-            <Collapsible.Content className="tewio-collapsible">
+            <CollapsibleContent open={isOpen}>
               <div className="pt-2">
                 <WidgetComponent sessionId={activeSessionId} workspaceDir={activeWorkspaceDir} />
               </div>
-            </Collapsible.Content>
+            </CollapsibleContent>
           </Collapsible.Root>
         )
       })}

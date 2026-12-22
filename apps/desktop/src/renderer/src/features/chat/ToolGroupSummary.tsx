@@ -19,6 +19,7 @@ import {
 } from '@renderer/sdk/event-projection'
 import { ToolRendererContext } from '@renderer/shell/contracts'
 import { cn } from '@renderer/ui/cn'
+import { CollapsibleContent } from '@renderer/ui/primitives/Disclosure'
 import {
   formatCallPreview,
   resolveActivityPresentation,
@@ -225,16 +226,16 @@ export function ThinkingBlock({
 
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="inline-flex items-center gap-2 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
+      <Collapsible.Trigger className="tewio-collapsible-trigger inline-flex items-center gap-2 rounded-control py-0.5 text-body text-fg-muted transition-colors hover:text-fg-secondary">
         <Brain className="h-4 w-4 shrink-0" strokeWidth={1.65} />
         <span className={cn(item.streaming && 'tewio-step-shimmer')}>{label}</span>
         <SlidingChevron open={open} changeKey={label} className="-ml-0.5" />
       </Collapsible.Trigger>
-      <Collapsible.Content className="tewio-collapsible">
+      <CollapsibleContent open={open}>
         <div className="pb-1.5 pt-1 text-ui text-fg-secondary whitespace-pre-wrap select-text">
           {item.text}
         </div>
-      </Collapsible.Content>
+      </CollapsibleContent>
     </Collapsible.Root>
   )
 }
@@ -279,20 +280,21 @@ export function ActivityCluster({
   const presentation = resolveActivityPresentation(steps, active)
   const singleThinking = steps.length === 1 && steps[0]?.kind === 'thinking' ? steps[0] : null
   const canExpand = steps.length > 0 && (!singleThinking || !!singleThinking.text)
+  const expanded = canExpand && open
   const customRenderers = listToolRenderers()
 
   return (
-    <Collapsible.Root disabled={!canExpand} open={canExpand && open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="inline-flex max-w-full items-center gap-1.5 rounded-control py-0.5 text-body text-fg-muted transition-colors enabled:hover:text-fg-secondary disabled:cursor-default">
+    <Collapsible.Root disabled={!canExpand} open={expanded} onOpenChange={setOpen}>
+      <Collapsible.Trigger className="tewio-collapsible-trigger inline-flex max-w-full items-center gap-1.5 rounded-control py-0.5 text-body text-fg-muted transition-colors enabled:hover:text-fg-secondary disabled:cursor-default">
         <AnimatedStepStatus presentation={presentation} />
         <SlidingChevron
-          open={open}
+          open={expanded}
           changeKey={`${presentation.iconKind}:${presentation.label}`}
           className={cn('text-fg-muted', !canExpand && 'invisible')}
         />
       </Collapsible.Trigger>
 
-      <Collapsible.Content className="tewio-collapsible">
+      <CollapsibleContent open={expanded}>
         {singleThinking ? (
           <div className="pb-1 pt-1.5 text-ui text-fg-secondary whitespace-pre-wrap select-text">
             {singleThinking.text}
@@ -314,7 +316,7 @@ export function ActivityCluster({
             })}
           </div>
         )}
-      </Collapsible.Content>
+      </CollapsibleContent>
     </Collapsible.Root>
   )
 }
@@ -325,7 +327,7 @@ function DefaultToolRow({ call }: { call: ProjectedToolCall }): React.JSX.Elemen
 
   return (
     <Collapsible.Root open={expanded} onOpenChange={setExpanded} className="text-ui">
-      <Collapsible.Trigger className="flex w-full items-center justify-between gap-2 rounded-control py-0.5 text-left text-fg-muted transition-colors hover:text-fg-secondary">
+      <Collapsible.Trigger className="tewio-collapsible-trigger flex w-full items-center justify-between gap-2 rounded-control py-0.5 text-left text-fg-muted transition-colors hover:text-fg-secondary">
         <div className="flex min-w-0 items-center gap-2">
           <ToolCategoryIcon category={call.category} status={call.status} />
           <span className="truncate font-mono text-code">{preview}</span>
@@ -336,7 +338,7 @@ function DefaultToolRow({ call }: { call: ProjectedToolCall }): React.JSX.Elemen
         </div>
       </Collapsible.Trigger>
 
-      <Collapsible.Content className="tewio-collapsible">
+      <CollapsibleContent open={expanded}>
         <div className="mt-1.5 space-y-2 rounded-card border border-hairline bg-surface concentric-p-2">
           {Object.keys(call.arguments).length > 0 && (
             <pre className="overflow-x-auto rounded-nested bg-subtle p-2 font-mono text-code text-fg-secondary select-text">
@@ -354,7 +356,7 @@ function DefaultToolRow({ call }: { call: ProjectedToolCall }): React.JSX.Elemen
             </pre>
           )}
         </div>
-      </Collapsible.Content>
+      </CollapsibleContent>
     </Collapsible.Root>
   )
 }
