@@ -106,8 +106,12 @@ export interface TewioDesktopBridge {
   /** 打开系统选择器，返回 Extension 文件或 Plugin 目录的绝对路径；取消时返回 null。 */
   pickPluginSource: (kind: 'file' | 'directory') => Promise<string | null>
   pickWorkspaceDirectory: () => Promise<string | null>
-  getGitSummary: (workspaceDir: string) => Promise<GitWorkspaceSummary>
-  getGitFileDiff: (workspaceDir: string, filePath: string) => Promise<string>
-  listWorkspaceFiles: (workspaceDir: string, relativePath?: string) => Promise<WorkspaceFileEntry[]>
-  openInExternalApp: (workspaceDir: string, app: ExternalAppKind) => Promise<void>
+  /** 以下工作区操作仅在项目根目录已不存在时返回 null。 */
+  getGitSummary: (workspaceDir: string) => Promise<GitWorkspaceSummary | null>
+  getGitFileDiff: (workspaceDir: string, filePath: string) => Promise<string | null>
+  listWorkspaceFiles: (
+    workspaceDir: string,
+    relativePath?: string
+  ) => Promise<WorkspaceFileEntry[] | null>
+  openInExternalApp: (workspaceDir: string, app: ExternalAppKind) => Promise<void | null>
 }

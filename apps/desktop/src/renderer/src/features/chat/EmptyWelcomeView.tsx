@@ -1,6 +1,6 @@
 import { toast } from '@renderer/ui/toast'
 import { desktop } from '@renderer/sdk/desktop-bridge'
-import { useWorkspaceStore } from '@renderer/stores/workspace-store'
+import { useMissingWorkspaces, useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { useGitStore, refreshGit } from '@renderer/stores/git-store'
 import { DropdownMenu } from 'radix-ui'
@@ -30,8 +30,10 @@ export function EmptyWelcomeView(): React.JSX.Element {
   const sessionError = useSessionStore((s) => s.error)
   const clearError = useSessionStore((s) => s.clearError)
 
+  const missingDirs = useMissingWorkspaces()
+  const missing = !!selectedWorkspaceDir && missingDirs.has(selectedWorkspaceDir)
   const activeBranch = useGitStore((s) =>
-    s.dir === selectedWorkspaceDir ? s.summary?.branch : null
+    !missing && s.dir === selectedWorkspaceDir ? s.summary?.branch : null
   )
   const gitError = useGitStore((s) => (s.dir === selectedWorkspaceDir ? s.error : null))
 
@@ -77,9 +79,10 @@ export function EmptyWelcomeView(): React.JSX.Element {
               <DropdownMenu.Trigger asChild>
                 <button
                   type="button"
-                  className="group inline-flex max-w-[260px] cursor-default items-center gap-1.5 rounded-nested px-2 py-1 text-left text-fg transition-colors hover:bg-black/[0.06] data-[state=open]:bg-black/[0.08]"
+                  data-missing={missing || undefined}
+                  className="group inline-flex max-w-[260px] cursor-default items-center gap-1.5 rounded-nested px-2 py-1 text-left text-fg data-missing:text-fg-muted transition-colors hover:bg-black/[0.06] data-[state=open]:bg-black/[0.08]"
                 >
-                  <Folder className="h-4 w-4 shrink-0 text-fg" strokeWidth={1.7} />
+                  <Folder className="h-4 w-4 shrink-0" strokeWidth={1.7} />
                   <span className="truncate font-normal">
                     {selectedWorkspaceDir ? baseName(selectedWorkspaceDir) : '选择项目目录'}
                   </span>
@@ -93,6 +96,7 @@ export function EmptyWelcomeView(): React.JSX.Element {
                     icon={<Folder className="h-4 w-4" strokeWidth={1.65} />}
                     label={baseName(dir)}
                     description={dir}
+                    muted={missingDirs.has(dir)}
                     selected={selectedWorkspaceDir === dir}
                     onSelect={() => {
                       setSelectedWorkspace(dir)
@@ -114,6 +118,14 @@ export function EmptyWelcomeView(): React.JSX.Element {
               <span>本地</span>
             </span>
 
+            {missing && (
+              <button
+                className="text-fg-muted hover:text-fg"
+                onClick={() => refreshGit(selectedWorkspaceDir)}
+              >
+                项目目录不存在 · 刷新
+              </button>
+            )}
             {activeBranch && (
               <span className="inline-flex items-center gap-1.5 text-ui text-fg">
                 <GitBranch className="h-3.5 w-3.5 text-fg" strokeWidth={1.7} />

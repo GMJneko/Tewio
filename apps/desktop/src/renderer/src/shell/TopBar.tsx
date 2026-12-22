@@ -1,7 +1,11 @@
 import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useNavigationStore } from '@renderer/stores/navigation-store'
 import { useLayoutStore } from '@renderer/stores/layout-store'
-import { useWorkspaceStore } from '@renderer/stores/workspace-store'
+import {
+  openWorkspaceInApp,
+  useWorkspaceMissing,
+  useWorkspaceStore
+} from '@renderer/stores/workspace-store'
 import { DropdownMenu } from 'radix-ui'
 import {
   ChevronDown,
@@ -62,12 +66,13 @@ export function TopBar(): React.JSX.Element {
   const activeSession = sessions.find((s) => s.session_id === activeSessionId) ?? null
   const activePage = pageRegistry.get(activePageId)
   const workspaceDir = activeWorkspaceDir || selectedWorkspaceDir
+  const missing = useWorkspaceMissing(workspaceDir)
   const isMac = desktop().platform === 'darwin'
   const showChatHeader = activePageId === 'chat' && Boolean(activeSessionId)
 
   const handleOpenExternal = (app: ExternalAppKind): void => {
     if (!workspaceDir) return
-    void desktop().openInExternalApp(workspaceDir, app).catch(toast.error)
+    void openWorkspaceInApp(workspaceDir, app).catch(toast.error)
   }
 
   return (
@@ -115,12 +120,16 @@ export function TopBar(): React.JSX.Element {
       <div className="app-no-drag flex items-center gap-1.5">
         {showChatHeader && workspaceDir && (
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
+            <DropdownMenu.Trigger asChild disabled={missing}>
               <button
                 type="button"
-                className="group inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-hairline bg-surface px-2.5 text-ui text-fg transition-colors hover:bg-hover data-[state=open]:bg-hover"
+                title={missing ? '项目目录不存在' : undefined}
+                className="group inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-hairline bg-surface px-2.5 text-ui text-fg transition-colors enabled:hover:bg-hover disabled:cursor-default disabled:text-fg-muted data-[state=open]:bg-hover"
               >
-                <FolderOpen className="h-4 w-4 text-fg-secondary" strokeWidth={1.7} />
+                <FolderOpen
+                  className="h-4 w-4 text-fg-secondary group-disabled:text-fg-muted"
+                  strokeWidth={1.7}
+                />
                 <span>打开位置</span>
                 <ChevronDown className="tewio-chevron h-3.5 w-3.5 text-fg-muted group-data-[state=open]:rotate-180" />
               </button>

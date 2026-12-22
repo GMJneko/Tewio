@@ -1,15 +1,11 @@
 /** 按平台从固定列表选择外部应用。 */
 import { shell } from 'electron'
 import { EXTERNAL_APPS, type ExternalAppKind } from '@shared/ipc-contracts'
-import { workspaceRoot } from './path-guard'
+import { inWorkspace } from './path-guard'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 const execFileAsync = promisify(execFile)
-export async function openInExternalApp(
-  workspaceDir: string,
-  target: ExternalAppKind
-): Promise<void> {
-  const root = workspaceRoot(workspaceDir)
+export const openInExternalApp = inWorkspace(async (root, target: ExternalAppKind) => {
   if (!EXTERNAL_APPS.includes(target)) throw Error('无效的外部应用')
   if (target === 'finder') {
     const error = await shell.openPath(root)
@@ -35,4 +31,4 @@ export async function openInExternalApp(
     idea: 'idea'
   }
   await execFileAsync(cliMap[target], [root])
-}
+})

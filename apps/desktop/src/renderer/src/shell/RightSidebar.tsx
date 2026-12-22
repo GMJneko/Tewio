@@ -2,6 +2,7 @@
 import { ChevronRight, X } from 'lucide-react'
 import type { SidebarTab } from '@shared/inspector'
 import { emptyGroup, openTab, report, useSidebar } from '@renderer/stores/sidebar-store'
+import { useWorkspaceMissing } from '@renderer/stores/workspace-store'
 import { cn } from '@renderer/ui/cn'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
 import { SidebarTabBar } from './SidebarTabBar'
@@ -13,6 +14,7 @@ export function RightSidebar({
   sessionId: string
   workspaceDir: string | null
 }): React.JSX.Element {
+  const missing = useWorkspaceMissing(workspaceDir)
   const { tabs, activeId, error } = useSidebar((s) => s.get(sessionId) ?? emptyGroup)
   const active = tabs.find((t) => t.id === activeId)
 
@@ -48,7 +50,7 @@ export function RightSidebar({
                 <button
                   key={id}
                   type="button"
-                  disabled={!workspaceDir && id !== 'browser'}
+                  disabled={(!workspaceDir || missing) && id !== 'browser'}
                   className="group flex w-full cursor-pointer items-center gap-3 rounded-card border border-card/80 bg-surface px-4 py-4.5 text-left shadow-tab shadow-fg/3 transition-colors enabled:hover:border-card enabled:hover:bg-hover/40 enabled:active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={() => openTab({ kind: id })}
                 >

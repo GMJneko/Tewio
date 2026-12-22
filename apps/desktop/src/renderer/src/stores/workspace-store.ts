@@ -1,7 +1,29 @@
 /** 已保存的工作目录与下一次新建任务使用的目录。历史列表刷新只补充目录。 */
+import type { ExternalAppKind } from '@shared/ipc-contracts'
+import { desktop } from '@renderer/sdk/desktop-bridge'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { preferences } from './persist'
+
+// 目录可用性只在当前进程有效。保留失效项目及其会话，供用户查看历史。
+export const useMissingWorkspaces = create<ReadonlySet<string>>(() => new Set<string>())
+
+export function setWorkspaceMissing(dir: string, missing: boolean): void {
+  const current = useMissingWorkspaces.getState()
+  if (current.has(dir) === missing) return
+  const next = new Set(current)
+  if (missing) next.add(dir)
+  else next.delete(dir)
+  useMissingWorkspaces.setState(next, true)
+}
+
+export function useWorkspaceMissing(dir: string | null): boolean {
+  return useMissingWorkspaces((dirs) => !!dir && dirs.has(dir))
+}
+
+export async function openWorkspaceInApp(dir: string, app: ExternalAppKind): Promise<void> {
+  if ((await desktop().openInExternalApp(dir, app)) === null) setWorkspaceMissing(dir, true)
+}
 
 interface Workspaces {
   savedWorkspaces: string[]

@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Compass, Plus, X } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { fileName, type SidebarTab } from '@shared/inspector'
 import { closeTab, openTab, selectTab } from '@renderer/stores/sidebar-store'
+import { useWorkspaceMissing } from '@renderer/stores/workspace-store'
 import { cn } from '@renderer/ui/cn'
 import { FileTypeIcon } from '@renderer/ui/FileTypeIcon'
 import { MenuContent, MenuItem } from '@renderer/ui/Menu'
@@ -44,6 +45,7 @@ export function SidebarTabBar({
   tabs: SidebarTab[]
   activeId: string | null
 }): React.JSX.Element {
+  const missing = useWorkspaceMissing(workspaceDir)
   const strip = useRef<HTMLDivElement>(null)
   const [left, setLeft] = useState(false)
   const [right, setRight] = useState(false)
@@ -190,7 +192,7 @@ export function SidebarTabBar({
                 key={id}
                 label={label}
                 icon={<Icon className={cn('size-4', iconClass)} />}
-                disabled={!workspaceDir && id !== 'browser'}
+                disabled={(!workspaceDir || missing) && id !== 'browser'}
                 onSelect={() => openTab({ kind: id })}
               />
             ))}

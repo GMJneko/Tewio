@@ -1,5 +1,6 @@
 import { desktop } from '@renderer/sdk/desktop-bridge'
 import type { TokenUsage } from '@renderer/sdk/runtime-types'
+import { useWorkspaceMissing, useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useConnectionStore } from '@renderer/stores/connection-store'
 import { openTab } from '@renderer/stores/sidebar-store'
 import { useRef } from 'react'
@@ -87,7 +88,9 @@ export function ComposerCard({
   const abortActiveTurn = useChatStore((s) => s.abortActiveTurn)
 
   const runtimeReady = connection?.status === 'ready' || connection?.status === 'attached'
-  const canSubmit = runtimeReady && !submitting
+  const selectedDir = useWorkspaceStore((s) => s.selectedWorkspaceDir)
+  const missing = useWorkspaceMissing(useChatStore((s) => s.activeWorkspaceDir) ?? selectedDir)
+  const canSubmit = runtimeReady && !submitting && !missing
 
   const effectivePlaceholder =
     placeholder ??
@@ -201,9 +204,15 @@ export function ComposerCard({
       )}
       <ComposerInput
         ref={input}
-        disabled={!runtimeReady}
+        disabled={!runtimeReady || missing}
         readOnly={submitting}
-        placeholder={runtimeReady ? effectivePlaceholder : '正在连接本地 Agent Runtime...'}
+        placeholder={
+          missing
+            ? '项目目录不存在，请恢复目录或选择其他项目'
+            : runtimeReady
+              ? effectivePlaceholder
+              : '正在连接本地 Agent Runtime...'
+        }
         onSend={(mode) => void handleSend(mode)}
       />
 

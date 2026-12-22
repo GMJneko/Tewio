@@ -3,6 +3,7 @@ import { GitBranch, ExternalLink, Loader2, RefreshCw } from 'lucide-react'
 import type { GitWorkspaceSummary } from '@shared/ipc-contracts'
 import type { SidebarViewProps } from '@renderer/shell/contracts'
 import { desktop } from '@renderer/sdk/desktop-bridge'
+import { setWorkspaceMissing, useWorkspaceMissing } from '@renderer/stores/workspace-store'
 import { openTab } from '@renderer/stores/sidebar-store'
 import { useGitStore, refreshGit, refreshGitOnOpen } from '@renderer/stores/git-store'
 import { InlineNotice } from '@renderer/ui/InlineNotice'
@@ -28,7 +29,9 @@ function useFileDiff(
     void desktop()
       .getGitFileDiff(workspaceDir, selectedPath)
       .then((text) => {
-        if (!cancelled) setDiffState({ path: selectedPath, text })
+        if (cancelled) return
+        if (text === null) setWorkspaceMissing(workspaceDir, true)
+        else setDiffState({ path: selectedPath, text })
       })
       .catch((err) => {
         if (!cancelled)
@@ -130,7 +133,8 @@ function DiffDetailView({
 
 export function DiffView({ workspaceDir }: SidebarViewProps): React.JSX.Element {
   const dir = useGitStore((s) => s.dir)
-  const summary = useGitStore((s) => s.summary)
+  const missing = useWorkspaceMissing(workspaceDir)
+  const summary = useGitStore((s) => (missing ? undefined : s.summary))
   const error = useGitStore((s) => s.error)
   const refreshing = useGitStore((s) => s.refreshing)
   const [selection, setSelectedPath] = useState<string | null>(null)
@@ -186,7 +190,11 @@ export function DiffView({ workspaceDir }: SidebarViewProps): React.JSX.Element 
         </div>
       </div>
       <div className="min-h-0 flex-1">
-        {!ready || (!summary && !error) ? (
+        {missing ? (
+          <div className="flex h-full items-center justify-center p-6 text-ui text-fg-muted">
+            项目目录不存在
+          </div>
+        ) : !ready || (!summary && !error) ? (
           <div className="flex h-full items-center justify-center gap-2 text-ui text-fg-muted">
             <Loader2 className="size-3.5 animate-spin" />
             正在检查工作区变更…

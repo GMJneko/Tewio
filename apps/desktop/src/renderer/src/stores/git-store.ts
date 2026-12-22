@@ -2,6 +2,8 @@
 import { create } from 'zustand'
 import type { GitWorkspaceSummary } from '@shared/ipc-contracts'
 import { desktop } from '@renderer/sdk/desktop-bridge'
+import { setWorkspaceMissing } from './workspace-store'
+
 interface GitState {
   dir: string | null
   summary?: GitWorkspaceSummary
@@ -29,11 +31,14 @@ export function refreshGit(dir: string | null): void {
     .getGitSummary(dir)
     .then(
       (summary) => {
-        if (sequence === token) useGitStore.setState({ summary, refreshing: false })
+        if (sequence !== token) return
+        setWorkspaceMissing(dir, summary === null)
+        useGitStore.setState({ summary: summary ?? undefined, refreshing: false })
       },
       (error) => {
-        if (sequence === token)
-          useGitStore.setState({ summary: undefined, refreshing: false, error: String(error) })
+        if (sequence !== token) return
+        setWorkspaceMissing(dir, false)
+        useGitStore.setState({ summary: undefined, refreshing: false, error: String(error) })
       }
     )
 }

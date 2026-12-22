@@ -18,7 +18,13 @@ export function ChatPage({ header }: { header?: ReactNode }): React.JSX.Element 
     if (side) return
     if (streaming) refreshGitOnOpen(workspace)
     else refreshGit(workspace)
-  }, [workspace, streaming, side])
+  }, [workspace, streaming, side, activeSessionId])
+  useEffect(() => {
+    if (side || !workspace) return
+    const refresh = (): void => refreshGitOnOpen(workspace)
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [workspace, side])
   const addAttachments = useChatStore((s) => s.addAttachments)
   const [dragging, setDragging] = useState(false)
 

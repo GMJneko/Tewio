@@ -4,7 +4,7 @@ import { _electron, type Page, type Locator, type ElectronApplication } from 'pl
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, mkdir, readFile, writeFile, symlink } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rename, rmdir, writeFile, symlink } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -271,6 +271,30 @@ try {
   await checkMcp(page, run, root)
   manifest.mcp = 'manual discovery, project scope, credentials, edit, toggle and delete'
   await session('A')
+  const moved = join(run, 'moved')
+  const changes = page.getByRole('button', { name: /^变更/ })
+  const openLocation = page.getByRole('button', { name: '打开位置' })
+  const refreshGit = page.getByRole('button', { name: '刷新 Git 状态' })
+  await refreshGit.waitFor()
+  await rename(root, moved)
+  await refreshGit.click()
+  await changes.getByText('项目目录不存在').waitFor()
+  assert.ok(await changes.isDisabled())
+  assert.ok(await openLocation.isDisabled())
+  assert.equal(await page.getByRole('alert').count(), 0)
+  await page.screenshot({ path: join(run, 'missing-project.png'), scale: 'css' })
+  await mkdir(root)
+  await refreshGit.click()
+  await changes.getByText('非 Git 仓库').waitFor()
+  assert.ok(await openLocation.isEnabled())
+  await rmdir(root)
+  await refreshGit.click()
+  await changes.getByText('项目目录不存在').waitFor()
+  await rename(moved, root)
+  await refreshGit.click()
+  await page.getByRole('button', { name: /^变更/, disabled: false }).waitFor()
+  assert.ok(await openLocation.isEnabled())
+  manifest.workspace = 'rename, non-repository, removal and restoration'
   await click('展开右侧详情边栏')
   const launcher = page.getByRole('group', { name: '侧栏启动页' })
   await launcher.getByRole('button', { name: '打开当前工作区' }).waitFor()

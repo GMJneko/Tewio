@@ -3,6 +3,12 @@ import { ChevronRight, Folder, FolderOpen, Loader2, RefreshCw } from 'lucide-rea
 import type { WorkspaceFileEntry } from '@shared/ipc-contracts'
 import type { SidebarViewProps } from '@renderer/shell/contracts'
 import { desktop } from '@renderer/sdk/desktop-bridge'
+import {
+  openWorkspaceInApp,
+  setWorkspaceMissing,
+  useWorkspaceMissing
+} from '@renderer/stores/workspace-store'
+import { refreshGit } from '@renderer/stores/git-store'
 import { openTab } from '@renderer/stores/sidebar-store'
 import { fileName, type SidebarTab } from '@shared/inspector'
 import { FileTypeIcon } from '@renderer/ui/FileTypeIcon'
@@ -28,7 +34,9 @@ function useDirectory(root: string, path: string) {
       .listWorkspaceFiles(root, path)
       .then(
         (entries) => {
-          if (current) setItems(entries)
+          if (!current) return
+          if (entries === null) setWorkspaceMissing(root, true)
+          else setItems(entries)
         },
         (err) => {
           if (current) setError(String(err))
@@ -111,6 +119,7 @@ function Directory({
   )
 }
 export function WorkspaceView({ tab, workspaceDir }: SidebarViewProps): React.JSX.Element | null {
+  const missing = useWorkspaceMissing(workspaceDir)
   const [epoch, setEpoch] = useState(0)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
     () => expansion.get(tab) ?? new Set()
@@ -142,9 +151,10 @@ export function WorkspaceView({ tab, workspaceDir }: SidebarViewProps): React.JS
           <button
             type="button"
             title="在系统文件管理器中打开"
+            disabled={missing}
             className={actionClass}
             onClick={() => {
-              void desktop().openInExternalApp(workspaceDir, 'finder').catch(toast.error)
+              void openWorkspaceInApp(workspaceDir, 'finder').catch(toast.error)
             }}
           >
             <FolderOpen className="size-3.5" strokeWidth={1.75} />
@@ -153,21 +163,28 @@ export function WorkspaceView({ tab, workspaceDir }: SidebarViewProps): React.JS
             type="button"
             title="刷新工作区目录"
             className={actionClass}
-            onClick={() => setEpoch((n) => n + 1)}
+            onClick={() => {
+              if (missing) refreshGit(workspaceDir)
+              else setEpoch((n) => n + 1)
+            }}
           >
             <RefreshCw className="size-3.5" strokeWidth={1.75} />
           </button>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2 font-mono">
-        <Directory
-          key={epoch}
-          root={workspaceDir}
-          path=""
-          level={0}
-          expanded={expanded}
-          toggle={toggle}
-        />
+        {missing ? (
+          <div className="p-4 text-ui text-fg-muted">项目目录不存在</div>
+        ) : (
+          <Directory
+            key={epoch}
+            root={workspaceDir}
+            path=""
+            level={0}
+            expanded={expanded}
+            toggle={toggle}
+          />
+        )}
       </div>
     </>
   )

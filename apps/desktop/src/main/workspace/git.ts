@@ -1,6 +1,6 @@
 /** Git 摘要与文件 Diff。未跟踪文件只读取预览所需的字节。 */
 import { open, stat } from 'node:fs/promises'
-import { workspaceRoot, workspacePath, existingWorkspacePath } from './path-guard'
+import { inWorkspace, workspacePath, existingWorkspacePath } from './path-guard'
 import type { GitFileChange, GitWorkspaceSummary } from '@shared/ipc-contracts'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -15,8 +15,7 @@ async function runGit(cwd: string, args: string[]): Promise<string> {
   return stdout
 }
 
-export async function getGitSummary(workspaceDir: string): Promise<GitWorkspaceSummary> {
-  const root = workspaceRoot(workspaceDir)
+export const getGitSummary = inWorkspace(async (root): Promise<GitWorkspaceSummary> => {
   try {
     const inside = (await runGit(root, ['rev-parse', '--is-inside-work-tree'])).trim()
     if (inside !== 'true') {
@@ -77,10 +76,9 @@ export async function getGitSummary(workspaceDir: string): Promise<GitWorkspaceS
     totalAdditions,
     totalDeletions
   }
-}
+})
 
-export async function getGitFileDiff(workspaceDir: string, filePath: string): Promise<string> {
-  const root = workspaceRoot(workspaceDir)
+export const getGitFileDiff = inWorkspace(async (root, filePath: string) => {
   if (!filePath) throw Error('缺少 Git 文件路径')
   workspacePath(root, filePath)
   const unstaged = await runGit(root, ['diff', '--no-renames', '--', filePath])
@@ -116,4 +114,4 @@ export async function getGitFileDiff(workspaceDir: string, filePath: string): Pr
   } finally {
     await file.close()
   }
-}
+})

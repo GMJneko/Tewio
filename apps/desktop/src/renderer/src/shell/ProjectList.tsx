@@ -1,7 +1,7 @@
 import { toast } from '@renderer/ui/toast'
 import { desktop } from '@renderer/sdk/desktop-bridge'
 import { useNavigationStore } from '@renderer/stores/navigation-store'
-import { useWorkspaceStore } from '@renderer/stores/workspace-store'
+import { useMissingWorkspaces, useWorkspaceStore } from '@renderer/stores/workspace-store'
 import { useMemo, useState } from 'react'
 import {
   Folder,
@@ -31,6 +31,7 @@ export function ProjectList({
   unread: Set<string>
 }): React.JSX.Element {
   const activePageId = useNavigationStore((s) => s.activePageId)
+  const missingDirs = useMissingWorkspaces()
   const savedWorkspaces = useWorkspaceStore((s) => s.savedWorkspaces)
   const addWorkspace = useWorkspaceStore((s) => s.addWorkspace)
   const selectedWorkspaceDir = useWorkspaceStore((s) => s.selectedWorkspaceDir)
@@ -100,6 +101,7 @@ export function ProjectList({
           </button>
         ) : (
           groupedByWorkspace.map(([dir, dirSessions]) => {
+            const missing = missingDirs.has(dir)
             const isCollapsed = Boolean(collapsedDirs[dir])
             const isExpanded = !isCollapsed && dirSessions.length > 0
             const isSelectedDir = selectedWorkspaceDir === dir && activeSessionId === null
@@ -122,14 +124,22 @@ export function ProjectList({
                       setSelectedWorkspace(dir)
                       startNewTask()
                     }}
-                    title={dir}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                    title={missing ? '项目目录不存在 · ' + dir : dir}
+                    disabled={missing && !dirSessions.length}
+                    className={cn(
+                      'flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left disabled:cursor-default',
+                      missing && 'text-fg-muted'
+                    )}
                   >
-                    <FolderIcon className="h-4 w-4 shrink-0 text-fg-secondary" strokeWidth={1.75} />
+                    <FolderIcon
+                      className={cn('h-4 w-4 shrink-0', !missing && 'text-fg-secondary')}
+                      strokeWidth={1.75}
+                    />
                     <span className="truncate">{baseName(dir)}</span>
                   </button>
                   <button
                     type="button"
+                    disabled={missing}
                     onClick={() => {
                       setCollapsedDirs((prev) => (prev[dir] ? { ...prev, [dir]: false } : prev))
                       setSelectedWorkspace(dir)
@@ -137,7 +147,7 @@ export function ProjectList({
                     }}
                     title={`在 ${baseName(dir)} 中新建会话`}
                     aria-label={`在 ${baseName(dir)} 中新建会话`}
-                    className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-chip text-fg-muted opacity-0 transition-all group-hover/project:opacity-100 hover:bg-black/[0.06] hover:text-fg focus-visible:opacity-100"
+                    className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-chip text-fg-muted opacity-0 transition-all disabled:invisible group-hover/project:opacity-100 hover:bg-black/[0.06] hover:text-fg focus-visible:opacity-100"
                   >
                     <SquarePen size={14} strokeWidth={1.7} />
                   </button>

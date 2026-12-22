@@ -3,7 +3,7 @@ import { readdir } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { dialog } from 'electron'
 import type { WorkspaceFileEntry } from '@shared/ipc-contracts'
-import { workspaceRoot, existingWorkspacePath } from './path-guard'
+import { inWorkspace, existingWorkspacePath } from './path-guard'
 const IGNORED_DIRS = new Set(['.git', 'node_modules', '.venv', '__pycache__', 'dist', 'out'])
 export async function pickWorkspaceDirectory(): Promise<string | null> {
   const result = await dialog.showOpenDialog({
@@ -14,11 +14,7 @@ export async function pickWorkspaceDirectory(): Promise<string | null> {
   return result.filePaths[0] ?? null
 }
 
-export async function listWorkspaceFiles(
-  workspaceDir: string,
-  relativePath = ''
-): Promise<WorkspaceFileEntry[]> {
-  const root = workspaceRoot(workspaceDir)
+export const listWorkspaceFiles = inWorkspace(async (root, relativePath: string = '') => {
   const targetDir = await existingWorkspacePath(root, relativePath)
   const dirents = await readdir(targetDir, { withFileTypes: true })
   const entries: WorkspaceFileEntry[] = []
@@ -37,4 +33,4 @@ export async function listWorkspaceFiles(
     if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1
     return a.name.localeCompare(b.name)
   })
-}
+})
