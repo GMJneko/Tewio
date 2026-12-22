@@ -21,20 +21,20 @@ function ToastItem({ id, kind, text }: ToastMessage): React.JSX.Element {
         )
         useToasts.setState((items) => items.filter((item) => item.id !== id), true)
       }}
-      className="tewio-toast app-no-drag pointer-events-auto flex w-fit max-w-full items-start gap-2.5 overflow-hidden rounded-panel bg-surface py-2.5 pr-2.5 pl-3.5 text-ui text-fg"
+      className="tewio-toast app-no-drag pointer-events-auto flex w-fit max-w-full items-center gap-2.5 overflow-hidden rounded-full bg-surface py-3 pr-2.5 pl-3.5 text-ui text-fg"
     >
       {failed ? (
-        <CircleAlert className="mt-0.5 size-5 shrink-0 text-danger" />
+        <CircleAlert className="size-5 shrink-0 text-danger" />
       ) : (
-        <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" />
+        <CircleCheck className="size-5 shrink-0 text-success" />
       )}
-      <Toast.Description className="max-h-[22vh] min-w-0 overflow-y-auto py-0.5 wrap-anywhere whitespace-pre-wrap select-text">
+      <Toast.Description className="max-h-[min(22vh,5lh)] min-w-0 overflow-y-auto wrap-anywhere whitespace-pre-wrap select-text">
         {text}
       </Toast.Description>
       <Toast.Close
         aria-label="关闭通知"
         onMouseDown={(event) => event.preventDefault()}
-        className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-chip text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+        className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-fg-muted transition-colors hover:bg-hover hover:text-fg"
       >
         <X className="size-4" strokeWidth={1.75} />
       </Toast.Close>
